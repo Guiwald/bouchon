@@ -7,6 +7,6 @@ MQ_DIR=$(cargo metadata --format-version 1 | python3 -c 'import json,sys; m=json
 rm -rf dist && mkdir -p dist
 cp target/wasm32-unknown-unknown/release/bouchon.wasm dist/
 cp "$MQ_DIR/js/mq_js_bundle.js" dist/
-cp web/index.html web/bouchon_storage.js dist/
-[ -f web/icon.png ] && cp web/icon.png dist/ || true
+cp web/index.html web/bouchon_storage.js web/manifest.webmanifest dist/
+cp web/icon-*.png dist/ 2>/dev/null || true
 ls -la dist

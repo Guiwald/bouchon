@@ -75,6 +75,12 @@ impl SaveData {
 
 #[cfg(target_arch = "wasm32")]
 mod backend {
+    /// Version du plugin JS `bouchon_storage` (vérifiée par le chargeur de miniquad).
+    #[no_mangle]
+    pub extern "C" fn bouchon_storage_crate_version() -> u32 {
+        1
+    }
+
     extern "C" {
         fn bouchon_storage_get(key_ptr: *const u8, key_len: u32) -> u32;
         fn bouchon_storage_take(dst: *mut u8, len: u32);

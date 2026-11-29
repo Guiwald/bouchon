@@ -1,0 +1,14 @@
+{
+  "name": "Bouchon !",
+  "short_name": "Bouchon",
+  "description": "Puzzle de parking et de foule colorée.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#80C468",
+  "theme_color": "#80C468",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
