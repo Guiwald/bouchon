@@ -178,7 +178,8 @@ async fn main() {
                 }
             }
             Screen::Play(p) => {
-                let action = p.update(&mut ctx, click);
+                let input = play::PlayInput { pos: mouse, pressed: click.is_some(), released: is_mouse_button_released(MouseButton::Left), down: is_mouse_button_down(MouseButton::Left) };
+                let action = p.update(&mut ctx, input);
                 p.draw(&ctx, view, mouse);
                 match action {
                     PlayAction::None => {}
@@ -313,8 +314,9 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
 
     let camp = ctx.campaign();
     let n_levels = camp.len();
-    let next_level = (ctx.save.unlocked() as usize).min(n_levels.saturating_sub(1));
-    let all_done = ctx.save.unlocked() as usize >= n_levels;
+    let next = ctx.save.next_level(n_levels);
+    let all_done = next.is_none();
+    let next_level = next.unwrap_or(n_levels.saturating_sub(1));
     let play_r = Rect::new(150.0, 676.0, 420.0, 110.0);
     let endless_r = Rect::new(150.0, 808.0, 420.0, 110.0);
     let levels_r = Rect::new(150.0, 940.0, 205.0, 86.0);
@@ -501,6 +503,16 @@ fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Optio
     let n = camp.len();
     let pages = n.div_ceil(LEVELS_PER_PAGE).max(1);
     *page = (*page).min(pages - 1);
+    // Une page par chapitre : son numéro, et ce qui ouvre le chapitre 2 s'il est fermé.
+    if pages > 1 {
+        let t = fill(tr(lang, T::ChapterN), &[&(*page + 1).to_string()]);
+        text_c(font, &t, V_W * 0.5, 134.0, 22.0, shade(INK, 1.3));
+        if *page == 1 && !ctx.save.chapter2_open() {
+            let t = fill(tr(lang, T::Chapter2Locked), &[&save::CHAPTER2_STARS.to_string(), &ctx.save.chapter1_stars().to_string()]);
+            let rows2 = (n - LEVELS_PER_PAGE).div_ceil(LEVEL_COLS) as f32;
+            text_wrap_c(font, &t, V_W * 0.5, LEVELS_TOP + rows2 * (bh + gap) + 10.0, 24.0, 560.0, INK);
+        }
+    }
     let cols = LEVEL_COLS;
     let x0 = V_W * 0.5 - (cols as f32 * bw + (cols - 1) as f32 * gap) * 0.5;
     let y0 = LEVELS_TOP;
@@ -512,7 +524,7 @@ fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Optio
             break;
         }
         let r = Rect::new(x0 + (k % cols) as f32 * (bw + gap), y0 + (k / cols) as f32 * (bh + gap), bw, bh);
-        let unlocked = i as u32 <= ctx.save.unlocked();
+        let unlocked = ctx.save.level_open(i);
         let done = ctx.save.is_done(i);
         let tier = camp[i].tier;
         let col = if !unlocked {

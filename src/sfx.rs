@@ -16,6 +16,9 @@ pub enum Sfx {
     Unlock,
     Magnet,
     Spawn,
+    /// Klaxon d'un départ en cascade (un et deux demi-tons plus haut).
+    Honk2,
+    Honk3,
 }
 
 pub struct Audio {
@@ -37,7 +40,9 @@ impl Audio {
             (Sfx::Go, synth_go()),
             (Sfx::Bump, synth_bump()),
             (Sfx::NoSlot, synth_noslot()),
-            (Sfx::Honk, synth_honk()),
+            (Sfx::Honk, synth_honk(1.0)),
+            (Sfx::Honk2, synth_honk(1.0595)),
+            (Sfx::Honk3, synth_honk(1.1225)),
             (Sfx::Win, synth_win()),
             (Sfx::Lose, synth_lose()),
             (Sfx::Click, synth_click()),
@@ -193,7 +198,7 @@ fn synth_noslot() -> Vec<f32> {
         .collect()
 }
 
-fn synth_honk() -> Vec<f32> {
+fn synth_honk(pitch: f32) -> Vec<f32> {
     let dur = 0.34;
     let mut ph1 = 0.0f32;
     let mut ph2 = 0.0f32;
@@ -202,8 +207,8 @@ fn synth_honk() -> Vec<f32> {
         .map(|i| {
             let t = i as f32 / RATE as f32;
             let on = t < 0.13 || (0.17..0.32).contains(&t);
-            ph1 += 392.0 / RATE as f32;
-            ph2 += 494.0 / RATE as f32;
+            ph1 += 392.0 * pitch / RATE as f32;
+            ph2 += 494.0 * pitch / RATE as f32;
             let raw = if on { 0.5 * sq(ph1) + 0.5 * sq(ph2) } else { 0.0 };
             lp += (raw - lp) * 0.35;
             lp * 0.2

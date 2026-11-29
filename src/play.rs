@@ -92,6 +92,17 @@ pub const CROWD_BOTTOM: f32 = 528.0;
 pub const BAY_W: f32 = 90.0;
 pub const BAY_H: f32 = 122.0;
 const PERSON_STEP: f32 = 9.0;
+/// Écart supplémentaire entre deux séries de couleurs dans la file.
+const RUN_GAP: f32 = 5.0;
+
+/// Nombre de séries de couleurs (changements de couleur + 1) d'une file.
+fn color_runs(queue: &[u8]) -> usize {
+    if queue.is_empty() {
+        0
+    } else {
+        1 + queue.windows(2).filter(|w| w[0] != w[1]).count()
+    }
+}
 const ROAD: f32 = 26.0;
 
 pub struct Layout {
@@ -107,7 +118,8 @@ pub struct Layout {
 impl Layout {
     pub fn new(level: &LevelDef) -> Layout {
         // La foule ne prend que les rangées dont elle a besoin ; le parking récupère le reste.
-        let rows = crowd_rows(level.queue.len());
+        let extra = (color_runs(&level.queue) as f32 * RUN_GAP / PERSON_STEP).ceil() as usize;
+        let rows = crowd_rows(level.queue.len() + extra);
         let crowd_bottom = crowd_bottom(rows);
         let bay_y = crowd_bottom + 24.0;
         let zone_top = bay_y + BAY_H + 58.0;
@@ -317,6 +329,25 @@ struct Particle {
     shape: u8,
 }
 
+/// Entrées de l'écran de jeu : position, appui, relâchement, bouton tenu.
+#[derive(Clone, Copy, Debug)]
+pub struct PlayInput {
+    pub pos: Vec2,
+    pub pressed: bool,
+    pub released: bool,
+    pub down: bool,
+}
+
+/// Véhicule tenu sous le doigt (aperçu de son trajet, joué au relâchement).
+#[derive(Clone, Copy, Debug)]
+struct Hold {
+    id: usize,
+    t: f32,
+}
+
+/// Durée d'appui avant d'afficher l'aperçu.
+const PREVIEW_DELAY: f32 = 0.15;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayKind {
     Campaign(usize),
@@ -363,6 +394,11 @@ pub struct Play {
     banner: Option<(String, f32)>,
     hint_seq: Vec<usize>,
     hint_i: usize,
+    /// Premier temps du coup de pouce : le véhicule qu'il faudra atteindre.
+    hint_goal: Option<usize>,
+    /// Départs en cascade : nombre, temps depuis le dernier, et pastille « ×n » à afficher.
+    combo: (u32, f32),
+    combo_pop: Option<(u32, f32, Vec2)>,
     tutorial: bool,
     slot_flash: f32,
     unlock_flash: Vec<f32>,
@@ -376,11 +412,19 @@ pub struct Play {
     /// Plus grand nombre de places occupées en même temps, mesuré comme le solveur (embarquements
     /// en attente faits d'abord) : sert à la 3e étoile.
     peak: usize,
-    /// Un bonus a servi : plus que 1 étoile possible.
+    /// + Place ou Aimant a servi : plus que 1 étoile possible.
     boosted: bool,
+    /// Annuler (ou « Reprendre là ») a servi : plus que 2 étoiles possibles.
+    undone: bool,
     /// Étoiles obtenues, et nouvelles étoiles gagnées (à la victoire).
     stars: u8,
     star_gain: u32,
+    skill: Skill,
+    /// Après une défaite : indice, dans l'historique d'Annuler, du dernier état encore gagnable.
+    no_return: Option<usize>,
+    hold: Option<Hold>,
+    /// Appui long sur une personne ou un véhicule garé : sa couleur, et depuis quand.
+    focus: Option<(u8, f32)>,
 }
 
 impl Play {
@@ -408,6 +452,9 @@ impl Play {
             banner: None,
             hint_seq: Vec::new(),
             hint_i: 0,
+            hint_goal: None,
+            combo: (0, 99.0),
+            combo_pop: None,
             tutorial: false,
             slot_flash: 0.0,
             unlock_flash: vec![0.0; n_slots],
@@ -417,16 +464,32 @@ impl Play {
             booster_pulse: [0.0; BOOSTERS],
             peak: 0,
             boosted: false,
+            undone: false,
             stars: 0,
             star_gain: 0,
+            skill,
+            no_return: None,
+            hold: None,
+            focus: None,
         };
         p.sync_visuals();
         p.intro_hints(ctx);
         p.booster_intro(ctx);
-        if fails >= [2, 3, 4, 5][skill.index()] {
-            p.compute_hint();
-            if !p.hint_seq.is_empty() {
-                p.banner = Some((tr(ctx.lang, T::HintHelp).into(), 6.0));
+        // Coup de pouce gradué : d'abord le véhicule à atteindre, puis le premier coup, puis trois
+        // coups (Expert : les deux premiers temps seulement).
+        let threshold = [2, 3, 4, 5][skill.index()];
+        if fails >= threshold {
+            let max_stage = if skill == Skill::Expert { 1 } else { 2 };
+            let stage = (fails - threshold).min(max_stage);
+            p.compute_hint(stage);
+            let text = match stage {
+                0 if p.hint_goal.is_some() => Some(T::HintGoal),
+                1 if !p.hint_seq.is_empty() => Some(T::HintFirst),
+                _ if !p.hint_seq.is_empty() => Some(T::HintHelp),
+                _ => None,
+            };
+            if let Some(t) = text {
+                p.banner = Some((tr(ctx.lang, t).into(), 6.0));
             }
         }
         p
@@ -482,9 +545,15 @@ impl Play {
         }
     }
 
-    fn compute_hint(&mut self) {
+    fn compute_hint(&mut self, stage: u32) {
         if let Solve::Solved(mut seq) = solve_state(&self.st, 300_000) {
-            seq.truncate(3);
+            if stage == 0 {
+                // Le premier véhicule de la couleur de tête que la solution fait sortir.
+                let head = self.st.head_color();
+                self.hint_goal = seq.iter().copied().find(|&v| Some(self.st.vehicles[v].color) == head).or(seq.first().copied());
+                return;
+            }
+            seq.truncate(if stage == 1 { 1 } else { 3 });
             self.hint_seq = seq;
             self.hint_i = 0;
         }
@@ -521,9 +590,10 @@ impl Play {
     // Mise à jour
     // -----------------------------------------------------------------------------------------------
 
-    pub fn update(&mut self, ctx: &mut Ctx, mouse: Option<Vec2>) -> PlayAction {
+    pub fn update(&mut self, ctx: &mut Ctx, input: PlayInput) -> PlayAction {
         let dt = get_frame_time().min(1.0 / 20.0);
         self.time += dt;
+        let mouse = if input.pressed { Some(input.pos) } else { None };
         // Le conseil du niveau attend que la carte d'un nouveau bonus soit fermée.
         if self.intro_card.is_some() {
             self.card_t += dt;
@@ -550,10 +620,38 @@ impl Play {
                 return a;
             }
         }
+        // Couleur tenue (appui long sur la file ou sur une place)
+        if let Some((_, t)) = &mut self.focus {
+            if input.down {
+                *t += dt;
+            } else {
+                self.focus = None;
+            }
+        }
+        // Véhicule tenu : aperçu, puis coup au relâchement s'il est relâché sur lui.
+        if let Some(h) = &mut self.hold {
+            if !input.pressed {
+                h.t += dt;
+            }
+            let id = h.id;
+            if input.released || !input.down {
+                self.hold = None;
+                if input.released && self.vehicle_at(input.pos) == Some(id) && self.outcome.is_none() && self.intro_card.is_none() {
+                    self.tap(ctx, id);
+                }
+            }
+        }
 
         self.update_cars(ctx, dt);
         self.update_boarding(ctx, dt);
         self.update_particles(dt);
+        self.combo.1 += dt;
+        if let Some(c) = &mut self.combo_pop {
+            c.1 += dt;
+            if c.1 > 1.1 {
+                self.combo_pop = None;
+            }
+        }
 
         // Fin de partie
         if self.outcome.is_none() {
@@ -578,6 +676,7 @@ impl Play {
                         self.win_effect();
                     } else {
                         self.outcome = Some(Outcome::Lost);
+                        self.no_return = self.find_no_return();
                         ctx.audio.play(Sfx::Lose);
                     }
                     self.outcome_t = 0.0;
@@ -592,10 +691,12 @@ impl Play {
     }
 
     /// Étoiles encore possibles : 1 si un bonus a servi, 2 si le par a été dépassé, sinon 3.
+    /// Étoiles encore possibles : 1 après + Place ou Aimant, 2 après une annulation ou si le par a
+    /// été dépassé, sinon 3.
     fn potential_stars(&self) -> u8 {
         if self.boosted {
             1
-        } else if self.peak > self.level.par_or_open() as usize {
+        } else if self.undone || self.peak > self.level.par_or_open() as usize {
             2
         } else {
             3
@@ -639,13 +740,18 @@ impl Play {
                     }
                 }
                 Outcome::Lost => {
-                    if r1.contains(m) {
+                    let _ = (r1, r2, r3);
+                    let (resume, retry, rescue) = lose_buttons();
+                    if retry.contains(m) {
                         ctx.audio.play(Sfx::Click);
                         self.fails += 1;
                         return Some(PlayAction::Retry);
                     }
+                    if resume.contains(m) && self.no_return.is_some() {
+                        self.resume(ctx);
+                    }
                     // Continuer avec un bonus
-                    if r2.contains(m) {
+                    if rescue.contains(m) {
                         if let Some(b) = self.rescue_booster(ctx) {
                             if self.use_booster(ctx, b) {
                                 self.outcome = None;
@@ -653,7 +759,6 @@ impl Play {
                             }
                         }
                     }
-                    let _ = r3;
                 }
             }
             return None;
@@ -665,15 +770,116 @@ impl Play {
                 return None;
             }
         }
-        // Parking
-        if let Some(c) = self.lay.cell_at(m) {
-            if let Cell::Vehicle(id) = self.st.cell(c) {
-                self.tap(ctx, id);
-            } else if let Some(id) = self.nearest_vehicle(m) {
-                self.tap(ctx, id);
-            }
+        // File ou places : appui long pour repérer une couleur.
+        if let Some(c) = self.color_at(m) {
+            self.focus = Some((c, 0.0));
+            return None;
+        }
+        // Parking : on tient le véhicule ; il part au relâchement (voir `update`).
+        if let Some(id) = self.vehicle_at(m) {
+            self.hold = Some(Hold { id, t: 0.0 });
         }
         None
+    }
+
+    /// Couleur d'une personne de la file ou d'un véhicule garé sous le doigt.
+    fn color_at(&self, m: Vec2) -> Option<u8> {
+        for (i, b) in self.lay.bays.iter().enumerate() {
+            if b.contains(m) {
+                return self.st.slots.get(i).copied().flatten().map(|id| self.st.vehicles[id].color);
+            }
+        }
+        if m.y > self.lay.crowd_bottom || m.y < CROWD_TOP {
+            return None;
+        }
+        let order = &self.st.queue_order[self.st.head..];
+        let (mut g, mut best) = (0.0, None);
+        let mut bd = 20.0f32;
+        for k in 0..order.len() {
+            let c = self.st.queue[order[k]];
+            if k > 0 && c != self.st.queue[order[k - 1]] {
+                g += RUN_GAP;
+            }
+            let s = (k as f32 + self.queue_shift) * PERSON_STEP + g;
+            if s > self.lay.crowd.len() {
+                break;
+            }
+            let d = self.lay.crowd.at(s).0.distance(m);
+            if d < bd {
+                bd = d;
+                best = Some(c);
+            }
+        }
+        best
+    }
+
+    /// Véhicule du parking sous le doigt (avec la tolérance de `nearest_vehicle`).
+    fn vehicle_at(&self, m: Vec2) -> Option<usize> {
+        let c = self.lay.cell_at(m)?;
+        if let Cell::Vehicle(id) = self.st.cell(c) {
+            Some(id)
+        } else {
+            self.nearest_vehicle(m)
+        }
+    }
+
+    /// Aperçu du coup : trajet jusqu'au bord ou jusqu'à l'obstacle, place visée et passagers qui
+    /// monteraient tout de suite.
+    fn draw_preview(&self, ctx: &Ctx, id: usize) {
+        let font = &ctx.fonts.main;
+        let v = &self.st.vehicles[id];
+        if v.state != VState::Lot {
+            return;
+        }
+        let k = ((self.hold.map_or(0.0, |h| h.t) - PREVIEW_DELAY) / 0.12).clamp(0.0, 1.0);
+        let (dx, dy) = v.dir.delta();
+        let blocked = self.st.obstacle(id);
+        let free = blocked.as_ref().map_or(i32::MAX, |(_, f)| *f);
+        let col = if blocked.is_some() { Color::new(0.95, 0.3, 0.25, 0.9 * k) } else { Color::new(0.3, 0.85, 0.4, 0.9 * k) };
+        let (mut x, mut y, mut n) = (v.x + dx, v.y + dy, 0);
+        while x >= 0 && y >= 0 && x < self.level.w && y < self.level.h && n < free {
+            let c = self.lay.cell_center((x, y));
+            draw_circle(c.x, c.y, self.lay.cell * 0.1, col);
+            x += dx;
+            y += dy;
+            n += 1;
+        }
+        let cell = self.lay.cell;
+        match blocked {
+            Some((Blocker::Vehicle(j), _)) => {
+                for c in self.st.vehicles[j].cells() {
+                    let p = self.lay.cell_center(c);
+                    rrect(p.x - cell * 0.47, p.y - cell * 0.47, cell * 0.94, cell * 0.94, cell * 0.2, Color::new(1.0, 0.3, 0.25, 0.35 * k));
+                }
+            }
+            Some((Blocker::Garage(g), _)) => {
+                let p = self.lay.cell_center((self.st.garages[g].x, self.st.garages[g].y));
+                draw_circle_lines(p.x, p.y, cell * 0.5, 4.0, Color::new(1.0, 0.3, 0.25, 0.9 * k));
+            }
+            #[allow(unreachable_patterns)]
+            Some(_) => {}
+            None => {
+                // Place visée et passagers qui monteraient tout de suite.
+                let mut sim = self.st.clone();
+                sim.board_all();
+                if let TapResult::Exit { slot, .. } = sim.tap(id) {
+                    sim.board_all();
+                    let b = self.lay.bays[slot];
+                    rrect(b.x + 4.0, b.y + 4.0, b.w - 8.0, b.h - 8.0, 16.0, Color::new(0.3, 0.85, 0.4, 0.3 * k));
+                    let n = sim.vehicles[id].filled;
+                    if n > 0 {
+                        let c = vec2(b.x + b.w * 0.5, b.y - 22.0);
+                        rrect(c.x - 30.0, c.y - 17.0, 60.0, 34.0, 17.0, Color::new(0.2, 0.6, 0.3, 0.95 * k));
+                        text_c(font, &format!("+{n}"), c.x, c.y, 24.0, Color::new(1.0, 1.0, 1.0, k));
+                    }
+                } else {
+                    // Aucune place libre.
+                    for b in self.lay.bays.iter().take(self.st.unlocked) {
+                        rrect(b.x + 4.0, b.y + 4.0, b.w - 8.0, b.h - 8.0, 16.0, Color::new(1.0, 0.3, 0.25, 0.25 * k));
+                    }
+                }
+            }
+        }
     }
 
     /// Tolérance : un tap dans une case vide tout près d'un véhicule le sélectionne.
@@ -699,6 +905,9 @@ impl Play {
         let before = self.st.clone();
         match self.st.tap(id) {
             TapResult::Exit { id, mut slot, spawned } => {
+                if self.hint_goal == Some(id) {
+                    self.hint_goal = None;
+                }
                 // Occupation des places comme la mesure le solveur : les embarquements possibles sont
                 // faits avant le coup (un joueur rapide n'est pas pénalisé par les animations).
                 let mut sim = before.clone();
@@ -747,6 +956,7 @@ impl Play {
                         self.hint_i += 1;
                     } else {
                         self.hint_seq.clear();
+                        self.hint_goal = None;
                     }
                 }
             }
@@ -801,6 +1011,58 @@ impl Play {
         }
     }
 
+    /// Dernier état gagnable de l'historique d'Annuler, par dichotomie : une partie perdue le reste,
+    /// les états gagnables forment donc un début d'historique. `None` : aucun.
+    fn find_no_return(&self) -> Option<usize> {
+        let ok = |s: &GameState| matches!(solve_state(s, 50_000), Solve::Solved(_));
+        let n = self.undo.len();
+        if n == 0 || !ok(&self.undo[0]) {
+            return None;
+        }
+        let (mut lo, mut hi) = (0usize, n);
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if ok(&self.undo[mid]) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        Some(lo)
+    }
+
+    /// « Reprendre là » coûte une charge d'Annuler en Difficile et en Expert.
+    fn resume_paid(&self) -> bool {
+        self.skill.index() >= Skill::Hard.index()
+    }
+
+    fn can_resume(&self, ctx: &Ctx) -> bool {
+        self.no_return.is_some() && (!self.resume_paid() || (ctx.save.booster_unlocked(B_UNDO) && ctx.save.boosters[B_UNDO] > 0))
+    }
+
+    /// Revient au dernier état gagnable (compte comme une annulation pour les étoiles).
+    fn resume(&mut self, ctx: &mut Ctx) {
+        let Some(k) = self.no_return else { return };
+        if !self.can_resume(ctx) {
+            ctx.audio.play(Sfx::NoSlot);
+            return;
+        }
+        if self.resume_paid() {
+            ctx.save.boosters[B_UNDO] -= 1;
+            ctx.save.store();
+        }
+        self.st = self.undo[k].clone();
+        self.undo.truncate(k);
+        self.sync_visuals();
+        self.hint_seq.clear();
+        self.hint_goal = None;
+        self.outcome = None;
+        self.settle = 0.0;
+        self.undone = true;
+        self.no_return = None;
+        ctx.audio.play(Sfx::Unlock);
+    }
+
     fn magnet_useful(&self) -> bool {
         let mut s = self.st.clone();
         s.magnet() > 0 && s.queue_order != self.st.queue_order
@@ -833,6 +1095,7 @@ impl Play {
                     self.st = prev;
                     self.sync_visuals();
                     self.hint_seq.clear();
+                    self.hint_goal = None;
                     ctx.audio.play(Sfx::Click);
                 }
             }
@@ -866,7 +1129,11 @@ impl Play {
         }
         ctx.save.boosters[b] -= 1;
         ctx.save.store();
-        self.boosted = true;
+        if b == B_UNDO {
+            self.undone = true;
+        } else {
+            self.boosted = true;
+        }
         true
     }
 
@@ -951,7 +1218,17 @@ impl Play {
                         if car.leave_delay > 0.12 {
                             let from = car.pos;
                             car.mode = Mode::Leaving { t: 0.0, from, slot: sl };
-                            ctx.audio.play_vol(Sfx::Honk, 0.8);
+                            // Départs en cascade : klaxon qui monte et pastille « ×n ».
+                            self.combo = if self.combo.1 < 1.0 { (self.combo.0 + 1, 0.0) } else { (1, 0.0) };
+                            let honk = match self.combo.0 {
+                                0 | 1 => Sfx::Honk,
+                                2 => Sfx::Honk2,
+                                _ => Sfx::Honk3,
+                            };
+                            ctx.audio.play_vol(honk, 0.8);
+                            if self.combo.0 >= 2 {
+                                self.combo_pop = Some((self.combo.0, 0.0, from + vec2(0.0, -70.0)));
+                            }
                             let col = palette(v.color);
                             for _ in 0..22 {
                                 self.parts.push(confetti_part(from, col, vec2(rand::gen_range(-220.0, 220.0), rand::gen_range(-380.0, -120.0))));
@@ -1095,6 +1372,12 @@ impl Play {
                 if p != pass {
                     continue;
                 }
+                if pass == 0 && Some(id) == self.hint_goal {
+                    let pulse = 0.5 + 0.5 * (self.time * 4.0).sin();
+                    let (l, w) = car.dims;
+                    let r = (l.max(w) * 0.5 + 12.0 + pulse * 5.0).min(self.lay.cell * 1.8);
+                    draw_circle_lines(car.pos.x, car.pos.y, r, 4.0, Color::new(0.35, 0.75, 1.0, 0.9));
+                }
                 if pass == 0 && (Some(id) == hint_target || Some(id) == tut_target) {
                     let pulse = 0.5 + 0.5 * (self.time * 6.0).sin();
                     let (l, w) = car.dims;
@@ -1102,6 +1385,31 @@ impl Play {
                     rrect_xf(&xf, 0.0, 0.0, w + 14.0 + pulse * 6.0, l + 14.0 + pulse * 6.0, w * 0.5, Color::new(1.0, 0.95, 0.4, 0.55 + 0.3 * pulse));
                 }
                 self.draw_car(ctx, id, car);
+            }
+        }
+        // Couleur repérée : les autres véhicules du parking s'estompent.
+        if let Some((fc, t)) = self.focus {
+            if t > 0.25 {
+                for (id, car) in self.cars.iter().enumerate() {
+                    if !matches!(car.mode, Mode::Lot) {
+                        continue;
+                    }
+                    let (l, w) = car.dims;
+                    let xf = Xf::new(car.pos, car.angle, 1.0);
+                    if self.st.vehicles[id].color == fc {
+                        let pulse = 0.5 + 0.5 * (self.time * 6.0).sin();
+                        rrect_xf(&xf, 0.0, 0.0, w + 10.0 + 4.0 * pulse, l + 10.0 + 4.0 * pulse, w * 0.5, Color::new(1.0, 0.95, 0.4, 0.35));
+                        self.draw_car(ctx, id, car);
+                    } else {
+                        rrect_xf(&xf, 0.0, 0.0, w + 2.0, l + 2.0, w * 0.34, Color::new(0.08, 0.09, 0.16, 0.55));
+                    }
+                }
+                for g in &self.st.garages {
+                    if g.cars.get(g.next).map(|&id| self.st.vehicles[id].color) == Some(fc) {
+                        let p = self.lay.cell_center((g.x, g.y));
+                        draw_circle_lines(p.x, p.y, self.lay.cell * 0.52, 4.0, Color::new(1.0, 0.95, 0.4, 0.9));
+                    }
+                }
             }
         }
         for h in &self.hops {
@@ -1125,6 +1433,16 @@ impl Play {
                 }
             } else {
                 draw_circle(p.pos.x, p.pos.y, p.size * (0.6 + p.life / p.max), alpha(p.color, a * 0.7));
+            }
+        }
+        if let Some((n, t, p)) = self.combo_pop {
+            let a = 1.0 - (t / 1.1).powi(2);
+            let s = 1.0 + 0.3 * ease_out_back((t / 0.3).min(1.0));
+            text_c_outline(font, &format!("×{n}"), p.x, p.y - 40.0 * t, 34.0 * s, alpha(rgb(255, 214, 64), a), alpha(rgb(160, 80, 20), a));
+        }
+        if let Some(h) = self.hold {
+            if h.t >= PREVIEW_DELAY && self.outcome.is_none() {
+                self.draw_preview(ctx, h.id);
             }
         }
         self.draw_hud(ctx, mouse_pos);
@@ -1221,12 +1539,21 @@ impl Play {
         // Passagers, de l'arrière vers l'avant (l'avant est dessiné par-dessus).
         let walking = self.queue_shift > 0.02;
         let colors: Vec<(usize, u8)> = self.st.queue_order[self.st.head..].iter().map(|&p| (p, self.st.queue[p])).collect();
-        let max_k = ((total / PERSON_STEP) as usize).min(colors.len());
+        // Décalage de chaque personne : un petit écart entre deux séries de couleurs.
+        let mut gaps = Vec::with_capacity(colors.len());
+        let mut g = 0.0;
+        for k in 0..colors.len() {
+            if k > 0 && colors[k].1 != colors[k - 1].1 {
+                g += RUN_GAP;
+            }
+            gaps.push(g);
+        }
+        let max_k = colors.len();
         let waiting = self.st.boarding_target().is_none() && self.outcome.is_none();
         let head_block = if waiting && !colors.is_empty() { colors.iter().take_while(|(_, c)| *c == colors[0].1).count().min(24) } else { 0 };
         for k in (0..max_k).rev() {
             let (person, c) = colors[k];
-            let s = (k as f32 + self.queue_shift) * PERSON_STEP;
+            let s = (k as f32 + self.queue_shift) * PERSON_STEP + gaps[k];
             if s > total {
                 continue;
             }
@@ -1241,6 +1568,26 @@ impl Play {
             };
             let pos = p + nrm * lateral_of(person) + vec2(0.0, bob);
             draw_person(pos, palette(c), 1.0);
+        }
+        // Séries de 3 et plus : « ×n » au-dessus de leur milieu.
+        let mut k0 = 0;
+        let mut shown = 0;
+        while k0 < colors.len() && shown < 10 {
+            let c = colors[k0].1;
+            let len = colors[k0..].iter().take_while(|(_, d)| *d == c).count();
+            if len >= 3 && k0 > 0 {
+                let mid = k0 + len / 2;
+                let s = (mid as f32 + self.queue_shift) * PERSON_STEP + gaps[mid];
+                if s < total {
+                    let (p, _) = path.at(s);
+                    let t = format!("×{len}");
+                    let w = text_size(font, &t, 17.0).x + 14.0;
+                    rrect(p.x - w * 0.5, p.y - 30.0, w, 20.0, 10.0, alpha(shade(palette(c), 0.55), 0.9));
+                    text_c(font, &t, p.x, p.y - 20.0, 17.0, WHITE);
+                    shown += 1;
+                }
+            }
+            k0 += len;
         }
         // Tête de file : bulle avec sa couleur
         if let Some(c) = self.st.head_color() {
@@ -1449,7 +1796,77 @@ impl Play {
         text_c_outline(font, t, r.x + r.w * 0.5, r.y + r.h * 0.5 - 7.0, fit_size(font, t, 34.0, r.w - 30.0), WHITE, rgb(40, 120, 60));
     }
 
+    /// Défaite : le plateau reste visible, la cause s'éclaire, un panneau en bas propose de reprendre
+    /// au dernier moment gagnable, de recommencer ou d'utiliser un bonus.
+    fn draw_lose(&self, ctx: &Ctx) {
+        let font = &ctx.fonts.main;
+        let lang = ctx.lang;
+        let k = ease_out_back((self.outcome_t / 0.35).min(1.0));
+        let pulse = 0.5 + 0.5 * (self.time * 6.0).sin();
+        // La cause, en place : places pleines et tête de file sans véhicule.
+        for b in self.lay.bays.iter().take(self.st.unlocked) {
+            dashed_rrect(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0, 18.0, 4.0, 10.0, Color::new(1.0, 0.35, 0.3, 0.6 + 0.4 * pulse));
+        }
+        let (hp, _) = self.lay.crowd.at(self.queue_shift * PERSON_STEP);
+        draw_circle_lines(hp.x, hp.y, 18.0 + 4.0 * pulse, 4.0, Color::new(1.0, 0.3, 0.25, 0.9));
+        // Panneau
+        let s = lose_sheet();
+        let off = (1.0 - k) * 420.0;
+        let sy = s.y + off;
+        rrect(s.x + 4.0, sy + 8.0, s.w, s.h, 34.0, Color::new(0.0, 0.0, 0.1, 0.3));
+        rrect(s.x, sy, s.w, s.h, 34.0, rgb(255, 250, 240));
+        let t = tr(lang, T::Jam);
+        text_c_outline(font, t, V_W * 0.5, sy + 46.0, fit_size(font, t, 54.0, s.w - 60.0), rgb(255, 120, 100), rgb(140, 30, 30));
+        text_wrap_c(font, tr(lang, T::LoseReason), V_W * 0.5, sy + 82.0, 23.0, s.w - 70.0, INK);
+        // Frise des coups : verts tant que la partie restait gagnable, puis le coup fatal.
+        let n = self.undo.len();
+        if let Some(nr) = self.no_return {
+            let shown = n.min(26);
+            let first = n - shown;
+            let step = ((s.w - 80.0) / shown.max(1) as f32).min(24.0);
+            let x0 = V_W * 0.5 - step * (shown as f32 - 1.0) * 0.5;
+            for j in first..n {
+                let c = vec2(x0 + (j - first) as f32 * step, sy + 164.0);
+                let col = if j < nr {
+                    rgb(76, 190, 100)
+                } else if j == nr {
+                    rgb(232, 76, 61)
+                } else {
+                    rgb(220, 190, 186)
+                };
+                draw_circle(c.x, c.y, if j == nr { 8.0 } else { 6.0 }, col);
+            }
+        }
+        let (resume, retry, rescue) = lose_buttons();
+        let shift = |r: Rect| Rect::new(r.x, r.y + off, r.w, r.h);
+        let (resume, retry, rescue) = (shift(resume), shift(retry), shift(rescue));
+        let can = self.can_resume(ctx);
+        let col = if can { rgb(76, 190, 100) } else { rgb(190, 192, 200) };
+        button_face(resume, col, false, 26.0);
+        let t = tr(lang, T::ResumeThere);
+        let tx = if self.resume_paid() && self.no_return.is_some() { resume.x + resume.w * 0.5 - 22.0 } else { resume.x + resume.w * 0.5 };
+        text_c_outline(font, t, tx, resume.y + resume.h * 0.5 - 6.0, fit_size(font, t, 30.0, resume.w - 70.0), WHITE, shade(col, 0.5));
+        if self.resume_paid() && self.no_return.is_some() {
+            icon_undo(vec2(resume.x + resume.w - 40.0, resume.y + resume.h * 0.5 - 6.0), 30.0, WHITE, 4.0);
+        }
+        button_face(retry, rgb(90, 150, 240), false, 26.0);
+        let t = tr(lang, T::Retry);
+        text_c_outline(font, t, retry.x + retry.w * 0.5, retry.y + retry.h * 0.5 - 6.0, fit_size(font, t, 30.0, retry.w - 30.0), WHITE, rgb(40, 80, 150));
+        if let Some(b) = self.rescue_booster(ctx) {
+            let labels = [tr(lang, T::RescueUndo), tr(lang, T::RescueSlot), tr(lang, T::RescueMagnet)];
+            button_face(rescue, rgb(250, 180, 50), false, 24.0);
+            let t = format!("{} ({})", labels[b], ctx.save.boosters[b]);
+            text_c_outline(font, &t, rescue.x + rescue.w * 0.5, rescue.y + rescue.h * 0.5 - 6.0, fit_size(font, &t, 26.0, rescue.w - 30.0), WHITE, rgb(160, 90, 10));
+        } else {
+            text_c(font, tr(lang, T::NoRescue), V_W * 0.5, rescue.y + rescue.h * 0.5 - 4.0, 22.0, shade(INK, 1.5));
+        }
+    }
+
     fn draw_outcome(&self, ctx: &Ctx, o: Outcome) {
+        if o == Outcome::Lost {
+            self.draw_lose(ctx);
+            return;
+        }
         let font = &ctx.fonts.main;
         let k = ease_out_back((self.outcome_t / 0.35).min(1.0));
         draw_rectangle(-1000.0, -1000.0, 3000.0, 4000.0, Color::new(0.06, 0.07, 0.15, 0.45 * (self.outcome_t / 0.25).min(1.0)));
@@ -1502,6 +1919,7 @@ impl Play {
                 let gift = match self.gift {
                     WinGift::Unlocked(b) => Some((fill(tr(ctx.lang, T::BonusUnlocked), &[names[b]]), BOOSTER_COLORS[b])),
                     WinGift::Reward(b) => Some((fill(tr(ctx.lang, T::BonusWon), &[names[b]]), INK)),
+                    WinGift::Star => Some((tr(ctx.lang, T::ReserveStar).to_string(), rgb(214, 128, 20))),
                     WinGift::None => None,
                 };
                 if let Some((t, col)) = gift {
@@ -1514,22 +1932,7 @@ impl Play {
                 let t = tr(ctx.lang, T::Menu);
                 text_c_outline(font, t, r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, fit_size(font, t, 30.0, r2.w - 30.0), WHITE, rgb(80, 90, 120));
             }
-            Outcome::Lost => {
-                let t = tr(ctx.lang, T::Jam);
-                text_c_outline(font, t, V_W * 0.5, cy + 80.0, fit_size(font, t, 72.0, 480.0), rgb(255, 120, 100), rgb(140, 30, 30));
-                text_wrap_c(font, tr(ctx.lang, T::LoseReason), V_W * 0.5, cy + 140.0, 26.0, 470.0, INK);
-                button_face(r1, rgb(76, 190, 100), false, 26.0);
-                let t = tr(ctx.lang, T::Retry);
-                text_c_outline(font, t, r1.x + r1.w * 0.5, r1.y + r1.h * 0.5 - 7.0, fit_size(font, t, 34.0, r1.w - 30.0), WHITE, rgb(40, 120, 60));
-                if let Some(b) = self.rescue_booster(ctx) {
-                    let labels = [tr(ctx.lang, T::RescueUndo), tr(ctx.lang, T::RescueSlot), tr(ctx.lang, T::RescueMagnet)];
-                    button_face(r2, rgb(250, 180, 50), false, 26.0);
-                    text_c_outline(font, labels[b], r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, fit_size(font, labels[b], 26.0, r2.w - 30.0), WHITE, rgb(160, 90, 10));
-                    text_c(font, &fill(tr(ctx.lang, T::InReserve), &[&ctx.save.boosters[b].to_string()]), V_W * 0.5, r2.y + r2.h + 26.0, 20.0, shade(INK, 1.4));
-                } else {
-                    text_c(font, tr(ctx.lang, T::NoRescue), V_W * 0.5, r2.y + r2.h * 0.5 - 4.0, 22.0, shade(INK, 1.5));
-                }
-            }
+            Outcome::Lost => {}
         }
     }
 }
@@ -1611,6 +2014,17 @@ fn booster_rect(b: usize) -> Rect {
     let gap = 15.0;
     let x0 = V_W * 0.5 - (3.0 * w + 2.0 * gap) * 0.5;
     Rect::new(x0 + b as f32 * (w + gap), 1186.0, w, 72.0)
+}
+
+fn lose_sheet() -> Rect {
+    Rect::new(16.0, 862.0, V_W - 32.0, 410.0)
+}
+
+/// Reprendre là, Recommencer, bonus de secours.
+fn lose_buttons() -> (Rect, Rect, Rect) {
+    let s = lose_sheet();
+    let w = (s.w - 64.0) * 0.5;
+    (Rect::new(s.x + 24.0, s.y + 192.0, w, 84.0), Rect::new(s.x + s.w - 24.0 - w, s.y + 192.0, w, 84.0), Rect::new(s.x + 24.0, s.y + 296.0, s.w - 48.0, 74.0))
 }
 
 fn end_buttons() -> (Rect, Rect, Rect) {

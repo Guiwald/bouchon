@@ -2,9 +2,48 @@
 //! de victoire. Chaque article apparaît après un certain nombre de victoires, puis s'achète avec des
 //! étoiles. Aucun ne change les couleurs de jeu.
 
+use bouchon::logic::LevelDef;
+use bouchon::skill::Skill;
+
 use crate::gfx::{set_look, Look};
-use crate::i18n::Lang;
-use crate::save::SaveData;
+use crate::i18n::{Lang, T};
+use crate::save::{SaveData, CHAPTER_LEN};
+
+/// Prouesse qui fait apparaître un article de prestige (au lieu d'un nombre de victoires).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feat {
+    /// Un niveau Expert à 3 étoiles.
+    ExpertPerfect,
+    /// Un chapitre 2 fini (dernier niveau d'une campagne de plus de 40 niveaux).
+    Chapter2Done,
+    /// 10 niveaux Difficile à 3 étoiles.
+    HardPerfect10,
+    /// Un niveau « très difficile » à 3 étoiles.
+    VeryHardPerfect,
+}
+
+impl Feat {
+    pub fn text(self) -> T {
+        match self {
+            Feat::ExpertPerfect => T::FeatExpert,
+            Feat::Chapter2Done => T::FeatChapter2,
+            Feat::HardPerfect10 => T::FeatHard10,
+            Feat::VeryHardPerfect => T::FeatVeryHard,
+        }
+    }
+
+    pub fn done(self, save: &SaveData, campaigns: &[Vec<LevelDef>]) -> bool {
+        let perfect = |sk: usize| save.stars.get(sk).map_or(0, |v| v.iter().filter(|&&s| s >= 3).count());
+        match self {
+            Feat::ExpertPerfect => perfect(Skill::Expert.index()) > 0,
+            Feat::HardPerfect10 => perfect(Skill::Hard.index()) >= 10,
+            Feat::Chapter2Done => campaigns.iter().enumerate().any(|(sk, c)| c.len() > CHAPTER_LEN && save.done.get(sk).and_then(|d| d.get(c.len() - 1)).copied().unwrap_or(false)),
+            Feat::VeryHardPerfect => campaigns.iter().enumerate().any(|(sk, c)| {
+                save.stars.get(sk).is_some_and(|st| st.iter().enumerate().any(|(i, &s)| s >= 3 && c.get(i).is_some_and(|l| l.tier >= 2)))
+            }),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cat {
@@ -25,6 +64,8 @@ pub struct Item {
     pub wins: u32,
     /// Prix en étoiles (0 : offert).
     pub price: u32,
+    /// Article de prestige : la prouesse qui le fait apparaître.
+    pub feat: Option<Feat>,
     /// Noms : français, anglais, italien, castillan, valencien, irlandais.
     names: [&'static str; 6],
 }
@@ -36,7 +77,11 @@ impl Item {
 }
 
 const fn item(id: &'static str, cat: Cat, idx: u8, wins: u32, price: u32, names: [&'static str; 6]) -> Item {
-    Item { id, cat, idx, wins, price, names }
+    Item { id, cat, idx, wins, price, feat: None, names }
+}
+
+const fn prestige(id: &'static str, cat: Cat, idx: u8, feat: Feat, price: u32, names: [&'static str; 6]) -> Item {
+    Item { id, cat, idx, wins: 0, price, feat: Some(feat), names }
 }
 
 pub const ITEMS: &[Item] = &[
@@ -45,21 +90,21 @@ pub const ITEMS: &[Item] = &[
     item("car_dots", Cat::Car, 2, 12, 15, ["Pois", "Polka dots", "Pois", "Lunares", "Pics", "Poncanna"]),
     item("car_checker", Cat::Car, 3, 20, 25, ["Damier", "Checkers", "Scacchi", "Cuadros", "Escacs", "Seiceanna"]),
     item("car_flames", Cat::Car, 4, 35, 40, ["Flammes", "Flames", "Fiamme", "Llamas", "Flames", "Lasracha"]),
-    item("car_stars", Cat::Car, 5, 50, 60, ["Étoiles", "Stars", "Stelle", "Estrellas", "Estreles", "Réaltaí"]),
+    prestige("car_stars", Cat::Car, 5, Feat::ExpertPerfect, 60, ["Étoiles", "Stars", "Stelle", "Estrellas", "Estreles", "Réaltaí"]),
     item("lot_classic", Cat::Lot, 0, 0, 0, ["Classique", "Classic", "Classico", "Clásico", "Clàssic", "Clasaiceach"]),
     item("lot_night", Cat::Lot, 1, 8, 12, ["Nuit", "Night", "Notte", "Noche", "Nit", "Oíche"]),
     item("lot_beach", Cat::Lot, 2, 18, 25, ["Plage", "Beach", "Spiaggia", "Playa", "Platja", "Trá"]),
     item("lot_snow", Cat::Lot, 3, 30, 35, ["Neige", "Snow", "Neve", "Nieve", "Neu", "Sneachta"]),
-    item("lot_candy", Cat::Lot, 4, 45, 50, ["Bonbon", "Candy", "Caramella", "Caramelo", "Caramel", "Milseán"]),
+    prestige("lot_candy", Cat::Lot, 4, Feat::Chapter2Done, 50, ["Bonbon", "Candy", "Caramella", "Caramelo", "Caramel", "Milseán"]),
     item("crowd_none", Cat::Crowd, 0, 0, 0, ["Tête nue", "Bare heads", "Senza cappello", "Sin sombrero", "Sense barret", "Gan hata"]),
     item("crowd_caps", Cat::Crowd, 1, 6, 10, ["Casquettes", "Caps", "Berretti", "Gorras", "Gorres", "Caipíní"]),
     item("crowd_party", Cat::Crowd, 2, 15, 20, ["Chapeaux de fête", "Party hats", "Cappelli da festa", "Gorros de fiesta", "Barrets de festa", "Hataí cóisire"]),
     item("crowd_bows", Cat::Crowd, 3, 25, 30, ["Nœuds", "Bows", "Fiocchi", "Lazos", "Llaços", "Ribíní"]),
-    item("crowd_crowns", Cat::Crowd, 4, 40, 50, ["Couronnes", "Crowns", "Corone", "Coronas", "Corones", "Corónacha"]),
+    prestige("crowd_crowns", Cat::Crowd, 4, Feat::HardPerfect10, 50, ["Couronnes", "Crowns", "Corone", "Coronas", "Corones", "Corónacha"]),
     item("win_confetti", Cat::Win, 0, 0, 0, ["Confettis", "Confetti", "Coriandoli", "Confeti", "Confeti", "Coinfití"]),
     item("win_stars", Cat::Win, 1, 10, 12, ["Pluie d'étoiles", "Star shower", "Pioggia di stelle", "Lluvia de estrellas", "Pluja d'estreles", "Cith réaltaí"]),
     item("win_hearts", Cat::Win, 2, 22, 25, ["Cœurs", "Hearts", "Cuori", "Corazones", "Cors", "Croíthe"]),
-    item("win_fireworks", Cat::Win, 3, 38, 40, ["Feu d'artifice", "Fireworks", "Fuochi d'artificio", "Fuegos artificiales", "Focs artificials", "Tinte ealaíne"]),
+    prestige("win_fireworks", Cat::Win, 3, Feat::VeryHardPerfect, 40, ["Feu d'artifice", "Fireworks", "Fuochi d'artificio", "Fuegos artificiales", "Focs artificials", "Tinte ealaíne"]),
 ];
 
 /// Prix d'un bonus (Annuler, + Place, Aimant) dans la boutique.
@@ -73,9 +118,9 @@ pub fn owns(save: &SaveData, it: &Item) -> bool {
     it.price == 0 || save.owned.iter().any(|o| o == it.id)
 }
 
-/// L'article apparaît-il déjà dans la boutique ?
-pub fn available(save: &SaveData, it: &Item) -> bool {
-    save.wins >= it.wins
+/// L'article apparaît-il déjà dans la boutique ? (Un article acheté reste acquis.)
+pub fn available(save: &SaveData, campaigns: &[Vec<LevelDef>], it: &Item) -> bool {
+    owns(save, it) || (save.wins >= it.wins && it.feat.is_none_or(|f| f.done(save, campaigns)))
 }
 
 /// Article choisi dans une catégorie (le gratuit par défaut).
@@ -128,8 +173,10 @@ mod tests {
             assert_eq!((list[0].idx, list[0].wins, list[0].price), (0, 0, 0), "{cat:?} : le premier est offert");
             for (k, it) in list.iter().enumerate() {
                 assert_eq!(it.idx as usize, k, "{}", it.id);
-                assert!(k == 0 || (it.price > 0 && it.wins > 0), "{}", it.id);
+                assert!(k == 0 || (it.price > 0 && (it.wins > 0 || it.feat.is_some())), "{}", it.id);
             }
+            // Le dernier de chaque rayon est un article de prestige.
+            assert!(list.last().unwrap().feat.is_some(), "{cat:?}");
         }
         let font = include_bytes!("../assets/fonts/LilitaOne-Regular.ttf");
         let face = ttf_parser::Face::parse(font, 0).expect("police");

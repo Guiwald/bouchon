@@ -115,9 +115,13 @@ fn touch(ctx: &mut Ctx, s: &mut ShopState, p: Pick) {
     match p {
         Pick::Item(k) => {
             let it = &cosmetics::ITEMS[k];
-            if !cosmetics::available(&ctx.save, it) {
+            if !cosmetics::available(&ctx.save, &ctx.campaigns, it) {
                 ctx.audio.play(Sfx::NoSlot);
-                toast(s, fill(tr(ctx.lang, T::AfterWins), &[&it.wins.to_string()]));
+                let t = match it.feat {
+                    Some(f) => tr(ctx.lang, f.text()).to_string(),
+                    None => fill(tr(ctx.lang, T::AfterWins), &[&it.wins.to_string()]),
+                };
+                toast(s, t);
             } else if cosmetics::owns(&ctx.save, it) {
                 ctx.audio.play(Sfx::Click);
                 cosmetics::equip(&mut ctx.save, it);
@@ -314,7 +318,7 @@ fn preview(it: &Item, r: Rect, time: f32) {
 fn item_card(ctx: &Ctx, r: Rect, it: &Item, sel: bool, _mouse: Vec2) {
     let font = &ctx.fonts.main;
     let lang = ctx.lang;
-    let avail = cosmetics::available(&ctx.save, it);
+    let avail = cosmetics::available(&ctx.save, &ctx.campaigns, it);
     let owned = cosmetics::owns(&ctx.save, it);
     let equipped = cosmetics::equipped(&ctx.save, it.cat).id == it.id;
     card_face(r, sel, equipped);
@@ -332,7 +336,10 @@ fn item_card(ctx: &Ctx, r: Rect, it: &Item, sel: bool, _mouse: Vec2) {
     } else if owned {
         text_c(font, tr(lang, T::Equip), r.x + r.w * 0.5, y, 22.0, shade(INK, 1.6));
     } else if !avail {
-        let t = fill(tr(lang, T::AfterWins), &[&it.wins.to_string()]);
+        let t = match it.feat {
+            Some(f) => tr(lang, f.text()).to_string(),
+            None => fill(tr(lang, T::AfterWins), &[&it.wins.to_string()]),
+        };
         text_c(font, &t, r.x + r.w * 0.5, y, fit_size(font, &t, 22.0, r.w - 30.0), shade(INK, 1.7));
     } else {
         price_tag(ctx, vec2(r.x + r.w * 0.5, y), it.price);

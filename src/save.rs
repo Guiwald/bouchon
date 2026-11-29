@@ -53,7 +53,15 @@ pub struct SaveData {
     /// Cosmétiques choisis (un par catégorie au plus).
     #[nserde(default)]
     pub equipped: Vec<String>,
+    /// Par difficulté : progression dans le chapitre 2 (index du niveau suivant, 40 au départ).
+    #[nserde(default)]
+    pub unlocked2: Vec<u32>,
 }
+
+/// Niveaux du chapitre 1 ; le chapitre 2 suit.
+pub const CHAPTER_LEN: usize = 40;
+/// Étoiles du chapitre 1 qui ouvrent le chapitre 2 sans finir le niveau 40.
+pub const CHAPTER2_STARS: u32 = 60;
 
 /// Étoiles gagnées (au total) qui ouvrent le mode Expert.
 pub const EXPERT_STARS: u32 = 45;
@@ -75,6 +83,8 @@ pub enum WinGift {
     Unlocked(usize),
     /// Un exemplaire de plus d'un bonus déjà débloqué.
     Reward(usize),
+    /// Réserves pleines : une étoile à dépenser à la place (elle n'avance pas les seuils).
+    Star,
     None,
 }
 
@@ -99,6 +109,7 @@ impl Default for SaveData {
             stars_init: true,
             owned: Vec::new(),
             equipped: Vec::new(),
+            unlocked2: vec![CHAPTER_LEN as u32; SKILLS],
         }
     }
 }
@@ -128,6 +139,7 @@ impl SaveData {
         }
         s.boosters.resize(BOOSTERS, 0);
         s.stars.resize(SKILLS, Vec::new());
+        s.unlocked2.resize(SKILLS, CHAPTER_LEN as u32);
         // Sauvegarde d'avant les étoiles : ses victoires passées valent des étoiles.
         let mut changed = false;
         if !s.stars_init {
@@ -150,6 +162,7 @@ impl SaveData {
                 s.unlocked[sk] = 0;
                 s.done[sk].clear();
                 s.stars[sk].clear();
+                s.unlocked2[sk] = CHAPTER_LEN as u32;
                 s.campaign_ver[sk] = CAMPAIGN_VERSION[sk];
                 changed = true;
             }
@@ -176,7 +189,42 @@ impl SaveData {
             d.resize(i + 1, false);
         }
         d[i] = true;
-        self.unlocked[sk] = self.unlocked[sk].max(i as u32 + 1);
+        // Chaque chapitre a sa propre progression : gagner un niveau du chapitre 2 atteint par les
+        // étoiles n'ouvre pas les niveaux sautés du chapitre 1.
+        if i < CHAPTER_LEN {
+            self.unlocked[sk] = self.unlocked[sk].max(i as u32 + 1);
+        } else {
+            self.unlocked2[sk] = self.unlocked2[sk].max(i as u32 + 1);
+        }
+    }
+
+    /// Étoiles des niveaux du chapitre 1, pour la difficulté choisie.
+    pub fn chapter1_stars(&self) -> u32 {
+        (0..CHAPTER_LEN).map(|i| self.level_stars(i) as u32).sum()
+    }
+
+    /// Le chapitre 2 s'ouvre au niveau 40 fini, ou avec assez d'étoiles dans le chapitre 1.
+    pub fn chapter2_open(&self) -> bool {
+        self.is_done(CHAPTER_LEN - 1) || self.chapter1_stars() >= CHAPTER2_STARS
+    }
+
+    /// Un niveau de campagne est-il ouvert ?
+    pub fn level_open(&self, i: usize) -> bool {
+        if i < CHAPTER_LEN {
+            i as u32 <= self.unlocked[self.sk()]
+        } else {
+            self.chapter2_open() && i as u32 <= self.unlocked2[self.sk()].max(CHAPTER_LEN as u32)
+        }
+    }
+
+    /// Prochain niveau à jouer dans une campagne de `len` niveaux (`None` : tout est fini).
+    pub fn next_level(&self, len: usize) -> Option<usize> {
+        let u1 = self.unlocked[self.sk()] as usize;
+        if u1 < CHAPTER_LEN.min(len) {
+            return Some(u1);
+        }
+        let u2 = (self.unlocked2[self.sk()] as usize).max(CHAPTER_LEN);
+        (len > CHAPTER_LEN && self.chapter2_open() && u2 < len).then_some(u2)
     }
 
     pub fn unlocked(&self) -> u32 {
@@ -249,6 +297,10 @@ impl SaveData {
             Some(b) => {
                 self.boosters[b] += 1;
                 WinGift::Reward(b)
+            }
+            None if self.booster_unlocked(0) => {
+                self.star_wallet += 1;
+                WinGift::Star
             }
             None => WinGift::None,
         }
@@ -402,6 +454,29 @@ mod tests {
         assert!(!s.upgrade());
     }
 
+    /// Le chapitre 2 s'ouvre par le niveau 40 ou par les étoiles, et garde sa propre progression.
+    #[test]
+    fn chapter2_opening() {
+        let mut s = SaveData::default();
+        assert_eq!(s.next_level(60), Some(0));
+        assert!(!s.level_open(40));
+        // 60 étoiles dans le chapitre 1 (20 niveaux à 3 étoiles) ouvrent le chapitre 2...
+        for i in 0..20 {
+            s.campaign_won(i, 3);
+        }
+        assert!(s.chapter2_open() && s.level_open(40) && !s.level_open(41));
+        // ... sans ouvrir les niveaux sautés du chapitre 1.
+        s.campaign_won(40, 1);
+        assert!(s.level_open(41) && !s.level_open(25));
+        assert_eq!(s.next_level(60), Some(20));
+        // Chapitre 1 fini : on continue dans le chapitre 2.
+        for i in 20..40 {
+            s.campaign_won(i, 1);
+        }
+        assert_eq!(s.next_level(60), Some(41));
+        assert_eq!(s.next_level(40), None);
+    }
+
     #[test]
     fn fresh_save_is_current() {
         let mut s = SaveData::default();
@@ -438,8 +513,9 @@ mod tests {
                     // Le bonus le moins fourni parmi ceux débloqués.
                     assert!((0..BOOSTERS).filter(|&c| s.booster_unlocked(c)).all(|c| before[b] <= before[c]));
                 }
-                // Rien : aucun bonus débloqué, ou toutes les réserves déjà pleines.
-                WinGift::None => assert!((0..BOOSTERS).filter(|&c| s.booster_unlocked(c)).all(|c| before[c] == MAX_BOOSTER)),
+                // Réserves pleines : une étoile à dépenser, sans avancer le total gagné.
+                WinGift::Star => assert!((0..BOOSTERS).filter(|&c| s.booster_unlocked(c)).all(|c| before[c] == MAX_BOOSTER)),
+                WinGift::None => assert!(w < BOOSTER_UNLOCK[0]),
             }
             assert!(s.boosters.iter().all(|&n| n <= MAX_BOOSTER));
             for b in 0..BOOSTERS {
