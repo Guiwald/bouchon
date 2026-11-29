@@ -133,7 +133,7 @@ fn mech_cost(n: u32, skill: Skill, l: &LevelDef, m: &Mech) -> f32 {
     if let Some(g) = &m.no_groups {
         let need = 1 + (l.tier > 0) as usize;
         if m.traps < need {
-            c += 0.3 * (need - m.traps) as f32;
+            c += 0.6 * (need - m.traps) as f32;
         }
         let drop = g.lookahead_win - m.d.lookahead_win;
         if drop < MECH_DROP {
@@ -144,7 +144,7 @@ fn mech_cost(n: u32, skill: Skill, l: &LevelDef, m: &Mech) -> f32 {
         let drop = b.lookahead_win - m.d.lookahead_win;
         let more_slots = matches!((m.d.min_slots, b.min_slots), (Some(x), Some(y)) if x > y);
         if drop < MECH_DROP && !more_slots {
-            c += 0.4 + (MECH_DROP - drop).min(0.3);
+            c += 0.8 + (MECH_DROP - drop).min(0.3);
         }
         if m.decoys == 0 {
             c += 1.0;

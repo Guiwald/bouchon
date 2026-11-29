@@ -839,6 +839,18 @@ impl GameState {
         if self.group_vehicle.is_none() && self.lost_seat().is_some() {
             return None;
         }
+        self.board_next(ready)
+    }
+
+    /// Fait monter tout le monde possible sans s'arrêter sur un siège perdu (pour l'oracle des tests,
+    /// qui ne doit rien savoir de cette règle).
+    #[cfg(test)]
+    pub(crate) fn board_all_unchecked(&mut self) {
+        while self.board_next(|_| true).is_some() {}
+    }
+
+    /// `board_one` sans le test du siège perdu.
+    fn board_next(&mut self, ready: impl Fn(usize) -> bool) -> Option<Boarding> {
         let id = self.boarding_target()?;
         if !ready(id) {
             return None;

@@ -1244,7 +1244,8 @@ fn emit(m: &Model, s: &mut St, w: &mut Witness, parts: &mut [Vec<u8>], grouped: 
 /// si tous les véhicules dont la voie la traverse sortent après t(C, k), si t(C, k) tombe dans les deux
 /// premiers tiers du témoin, et si ce n'est ni un garage ni sa case de sortie : le témoin reste
 /// valable. On préfère un leurre (la voie d'un véhicule libre au départ, d'une couleur demandée avant
-/// t(C, k)), puis une couleur C différente de celles des véhicules barrés ; la première barrière doit
+/// t(C, k)), puis une couleur C différente de celles des véhicules barrés, puis une barrière qui reste
+/// fermée longtemps et coupe plusieurs voies ; la première barrière doit
 /// être un tel leurre, sinon la tentative est rejetée. Si `k` ne se place nulle part, on essaie
 /// `k - 1`.
 fn place_barriers(level: &LevelDef, moves: &[usize], count: u8, want_k: u8, rng: &mut Rng) -> Option<Vec<BarrierDef>> {
@@ -1302,7 +1303,9 @@ fn place_barriers(level: &LevelDef, moves: &[usize], count: u8, want_k: u8, rng:
                         continue;
                     }
                     let decoy = lanes.iter().any(|&v| s0.lot & bit(v) != 0 && m.lane[v] & s0.occ == 0 && first_pos[m.color[v] as usize] < head_after[t]);
-                    let score = 8 * decoy as u32 + 2 * (barred & (1 << c) == 0) as u32 + rng.below(3) as u32;
+                    // Puis : une barrière qui reste fermée longtemps et qui coupe plusieurs voies.
+                    let late = (6 * t / len.max(1)) as u32;
+                    let score = 32 * decoy as u32 + 8 * (barred & (1 << c) == 0) as u32 + 2 * late + 2 * lanes.len().min(3) as u32 + rng.below(2) as u32;
                     if best.is_none_or(|b| score > b.0) {
                         best = Some((score, cell, c, k));
                     }
@@ -1313,7 +1316,7 @@ fn place_barriers(level: &LevelDef, moves: &[usize], count: u8, want_k: u8, rng:
             }
         }
         let (score, cell, color, k) = best?;
-        if out.is_empty() && score < 8 {
+        if out.is_empty() && score < 32 {
             return None; // la première barrière doit barrer un véhicule libre au départ
         }
         banned |= bit(cell);

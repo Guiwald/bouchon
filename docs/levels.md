@@ -273,7 +273,7 @@ Leurs mécaniques sont données par `gen::chapter2_mechanics` :
 
 | Niveaux | Rôle | Contenu |
 |---|---|---|
-| 41 | respiration, fait main | groupes : une voiture et une camionnette vertes, libres ; une file 3, 3, puis 2, 2 (et 4 bleus). La camionnette d'abord gagne, la voiture d'abord perd un siège |
+| 41 | respiration, fait main | groupes : une voiture et une camionnette vertes, libres ; une file 3, 3, puis 2, 2. La camionnette d'abord gagne, la voiture d'abord perd un siège |
 | 42–44 | pratique | une couleur groupée, une marge d'au moins 2 places |
 | 45 | pic | deux couleurs groupées |
 | 46 | respiration, fait main | barrières : une barrière rouge, k = 1, coupe la voie de la seule voiture bleue ; une voiture rouge libre ; 4 rouges, puis 4 bleus |
@@ -300,7 +300,21 @@ Pour chaque niveau généré, l'outil de campagne exige en plus, au choix entre 
 - pratique : une marge d'au moins 2 places (vérifiée aussi par les tests) ;
 - en Facile, un anticipateur à au moins 0,7.
 
-Ce sont des pénalités, pas des refus : sur quelques niveaux, aucun candidat ne tient tout.
+Ce sont des pénalités, pas des refus, et elles ne sont pas toutes tenues. Recompte sur les campagnes
+livrées (400 parties par joueur, une graine ; Facile / Normal / Difficile / Expert) :
+
+| Exigence | Facile | Normal | Difficile | Expert |
+|---|---|---|---|---|
+| Groupes : assez de pièges | 10/12 | 12/12 | 12/12 | 14/14 |
+| Groupes : anticipateur − 0,05 | 11/12 | 11/12 | 11/12 | 12/14 |
+| Barrières : anticipateur − 0,05, ou places minimales + 1 | 7/11 | 5/11 | 5/11 | 8/12 |
+| Barrières : leurre | 11/11 | 11/11 | 11/11 | 12/12 |
+| Pratique : marge d'au moins 2 places | 6/6 | 6/6 | 6/6 | 2/2 |
+| Anticipateur dans sa bande (± 0,02), hors pratique | – | 11/12 | 12/12 | 16/16 |
+
+En mode infini, où les pièges ne sont qu'une pénalité, les niveaux à groupes en ont assez sauf en
+Facile (6 sur 22), où le plan sert vite chaque véhicule et laisse rarement une voiture de la couleur
+groupée libre au mauvais moment.
 
 ### Régénérer les campagnes
 
@@ -363,10 +377,10 @@ Mesures du mode infini (graines du jeu, 200 parties par joueur), glouton / antic
 
 | | Niveaux 1–10 | 11–20 | 21–40 | 41–60 |
 |---|---|---|---|---|
-| Facile | 1,00 / 1,00 | 0,87 / 1,00 | 0,87 / 0,99 | 0,80 / 1,00 |
-| Normal | 0,61 / 0,95 | 0,50 / 0,89 | 0,20 / 0,71 | 0,16 / 0,69 |
-| Difficile | 0,27 / 0,85 | 0,17 / 0,60 | 0,07 / 0,50 | 0,05 / 0,49 |
-| Expert | 0,02 / 0,40 | 0,02 / 0,31 | 0,01 / 0,33 | 0,02 / 0,32 |
+| Facile | 1,00 / 1,00 | 0,87 / 1,00 | 0,84 / 0,97 | 0,80 / 1,00 |
+| Normal | 0,61 / 0,95 | 0,50 / 0,89 | 0,22 / 0,72 | 0,14 / 0,66 |
+| Difficile | 0,27 / 0,85 | 0,17 / 0,60 | 0,06 / 0,48 | 0,04 / 0,50 |
+| Expert | 0,02 / 0,40 | 0,02 / 0,29 | 0,02 / 0,32 | 0,02 / 0,31 |
 
 Avant les mécaniques, la v0.2.3 donnait en Normal 0,59 / 0,94 (11–20), 0,23 / 0,74 (21–40) et
 0,19 / 0,73 (41–60) ; en Difficile 0,19 / 0,63, 0,08 / 0,55 et 0,07 / 0,45.
@@ -375,7 +389,7 @@ Le générateur ne mesure l'anticipateur que sur 12 parties : la bande est visé
 campagne, et environ la moitié des niveaux tombent exactement dedans.
 
 Temps de génération en natif (`timing_sweep` : niveaux 1 à 60, 25 graines chacun, sur un Mac
-Apple Silicon) : moyenne 0,7 / 11,1 / 14,6 / 8,2 ms, pire cas 8 / 39 / 44 / 38 ms (Facile /
+Apple Silicon) : moyenne 0,7 / 11,0 / 14,6 / 8,0 ms, pire cas 8 / 63 / 60 / 39 ms (Facile /
 Normal / Difficile / Expert). Les mécaniques coûtent peu : un placement de barrières, le compte des
 pièges et un élagage de plus dans le solveur. Le module WASM est environ 1,5 fois plus lent :
 largement sous le budget de 300 ms.
@@ -387,34 +401,34 @@ retirées) :
 
 | | Facile | Normal | Difficile | Expert |
 |---|---|---|---|---|
-| Chapitre 2, niveaux à groupes (12 ; 14 en Expert) | 0,89 / 1,00 | 0,72 / 0,94 | 0,58 / 0,81 | 0,31 / 0,51 |
-| Chapitre 2, niveaux à barrières (11 ; 12 en Expert) | 0,94 / 0,97 | 0,79 / 0,79 | 0,60 / 0,66 | 0,35 / 0,45 |
-| Mode infini, niveaux à groupes | 0,98 / 1,00 | 0,69 / 0,85 | 0,49 / 0,74 | 0,33 / 0,44 |
-| Mode infini, niveaux à barrières | 0,98 / 0,98 | 0,70 / 0,67 | 0,47 / 0,47 | 0,31 / 0,29 |
+| Chapitre 2, niveaux à groupes (12 ; 14 en Expert) | 0,87 / 1,00 | 0,71 / 0,91 | 0,57 / 0,86 | 0,32 / 0,47 |
+| Chapitre 2, niveaux à barrières (11 ; 12 en Expert) | 0,91 / 0,94 | 0,78 / 0,82 | 0,59 / 0,66 | 0,35 / 0,45 |
+| Mode infini, niveaux à groupes | 0,98 / 1,00 | 0,69 / 0,85 | 0,51 / 0,73 | 0,33 / 0,43 |
+| Mode infini, niveaux à barrières | 0,98 / 0,97 | 0,68 / 0,67 | 0,46 / 0,50 | 0,29 / 0,25 |
 
 - **Les groupes comptent vraiment** : ils retirent 0,1 à 0,25 à l'anticipateur. Le glouton, qui prend
   un véhicule libre de la couleur de tête, tombe dans les pièges de remplissage ; l'anticipateur
   voit un siège perdu à deux coups, mais pas un remplissage qui se joue plus loin.
-- **Les barrières comptent peu pour l'anticipateur.** En mode infini, l'effet moyen est nul : elles
-  retirent des coups autant qu'elles en piègent, et le générateur n'y vérifie que le leurre (une
-  barrière qui barre un véhicule libre au départ), comme le prévoit la sélection. En campagne,
-  l'outil choisit les candidats où elles comptent : l'effet est net en Expert, faible en Difficile,
-  nul en moyenne en Normal. Rendre les barrières plus décisives (choisir la case par l'effet mesuré,
-  viser des couleurs C plus enfouies) reste à faire.
+- **Les barrières comptent peu pour l'anticipateur.** En mode infini, l'effet moyen est à peu près
+  nul : elles retirent des coups autant qu'elles en piègent, et le générateur n'y vérifie que le
+  leurre (une barrière qui barre un véhicule libre au départ), comme le prévoit la sélection. En
+  campagne, l'outil choisit les candidats où elles comptent, mais n'en trouve pas toujours. Rendre
+  les barrières plus décisives (choisir la case par l'effet mesuré, viser des couleurs C plus
+  enfouies) reste à faire.
 - Mesures du chapitre 2 par tier (120 parties par joueur ; les niveaux de pratique, plus lâches,
   sont dans le tier 0) :
 
 | Campagne | Niveaux | Hasard | Glouton | Anticipateur | Places minimales |
 |---|---|---|---|---|---|
-| Facile | normaux (14) | 0,43 | 0,77 | 0,94 | 1,5 |
-| Facile | difficiles (4) | 0,16 | 0,58 | 0,89 | 2,0 |
-| Normal | normaux (14) | 0,03 | 0,40 | 0,82 | 3,1 |
-| Normal | difficiles (2) | 0,00 | 0,03 | 0,66 | 4,0 |
-| Normal | très difficiles (2) | 0,00 | 0,06 | 0,56 | 5,0 |
-| Difficile | normaux (14) | 0,03 | 0,37 | 0,72 | 3,3 |
-| Difficile | difficiles (2) | 0,00 | 0,04 | 0,44 | 4,5 |
-| Difficile | très difficiles (2) | 0,00 | 0,01 | 0,26 | 4,0 |
-| Expert | normaux (14) | 0,01 | 0,15 | 0,42 | 3,4 (sur 4) |
+| Facile | normaux (14) | 0,48 | 0,79 | 0,94 | 1,6 |
+| Facile | difficiles (4) | 0,15 | 0,28 | 0,80 | 2,0 |
+| Normal | normaux (14) | 0,02 | 0,40 | 0,83 | 3,1 |
+| Normal | difficiles (2) | 0,00 | 0,04 | 0,58 | 4,0 |
+| Normal | très difficiles (2) | 0,00 | 0,06 | 0,52 | 4,5 |
+| Difficile | normaux (14) | 0,02 | 0,39 | 0,72 | 3,3 |
+| Difficile | difficiles (2) | 0,00 | 0,04 | 0,38 | 4,0 |
+| Difficile | très difficiles (2) | 0,00 | 0,01 | 0,25 | 4,0 |
+| Expert | normaux (14) | 0,00 | 0,13 | 0,42 | 3,3 (sur 4) |
 | Expert | difficiles (2) | 0,00 | 0,01 | 0,17 | 3,5 (sur 4) |
 | Expert | très difficiles (2) | 0,00 | 0,00 | 0,12 | 3,5 (sur 4) |
 

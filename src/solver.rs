@@ -1000,7 +1000,9 @@ mod tests {
         VehicleDef { x, y, dir: dir.to_u8(), kind: kind.to_u8(), color }
     }
 
-    /// L'ancien solveur naïf (sans mémoire ni élagage) sert d'oracle sur de petits niveaux.
+    /// L'ancien solveur naïf (sans mémoire ni élagage) sert d'oracle sur de petits niveaux. Il
+    /// embarque sans s'arrêter sur un siège perdu : il ne connaît pas cette règle, il constate
+    /// seulement qu'un tel état ne se gagne pas.
     fn oracle(level: &LevelDef) -> Option<bool> {
         fn dfs(st: &GameState, nodes: &mut usize) -> Option<bool> {
             if st.is_won() {
@@ -1017,7 +1019,7 @@ mod tests {
             for id in st.exitable() {
                 let mut s = st.clone();
                 s.tap(id);
-                s.board_all();
+                s.board_all_unchecked();
                 match dfs(&s, nodes) {
                     Some(true) => return Some(true),
                     Some(false) => {}
@@ -1031,7 +1033,7 @@ mod tests {
             }
         }
         let mut st = GameState::new(level);
-        st.board_all();
+        st.board_all_unchecked();
         dfs(&st, &mut 0)
     }
 

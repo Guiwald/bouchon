@@ -85,7 +85,7 @@ fn vehicle(x: i32, y: i32, dir: Dir, kind: Kind, color: u8) -> VehicleDef {
 /// Les deux niveaux qui présentent les mécaniques du chapitre 2, communs aux quatre campagnes (5 places
 /// ouvertes et 2 cadenassées, comme une respiration) :
 /// - niveau 41 ([`GROUPS_INTRO`]) : une voiture et une camionnette vertes, toutes deux libres, et une
-///   file de verts en groupes 3, 3, puis 2, 2 (suivis de 4 bleus seuls). Camionnette d'abord : les
+///   file de verts en groupes 3, 3, puis 2, 2. Camionnette d'abord : les
 ///   deux 3 la remplissent, puis les deux 2 la voiture. Voiture d'abord : le premier 3 lui laisse un
 ///   siège que personne ne remplira ;
 /// - niveau 46 ([`BARRIERS_INTRO`]) : une barrière rouge, k = 1, coupe la voie de la seule voiture
@@ -97,11 +97,11 @@ pub fn chapter2_intro_levels() -> [LevelDef; 2] {
     let groups = LevelDef {
         w: 4,
         h: 5,
-        vehicles: vec![vehicle(1, 1, Dir::Up, Kind::Van, green), vehicle(2, 3, Dir::Down, Kind::Car, green), vehicle(3, 1, Dir::Right, Kind::Car, blue)],
+        vehicles: vec![vehicle(1, 1, Dir::Up, Kind::Van, green), vehicle(2, 3, Dir::Down, Kind::Car, green)],
         slots: 5,
         locked: 2,
-        queue: run(green, 10).chain(run(blue, 4)).collect(),
-        groups: vec![3, 3, 2, 2, 1, 1, 1, 1],
+        queue: run(green, 10).collect(),
+        groups: vec![3, 3, 2, 2],
         ..Default::default()
     };
     let barriers = LevelDef {
@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn groups_intro_teaches_the_van_first() {
         let l = &chapter2_intro_levels()[0];
-        assert!(solver::replay(l, &[0, 1, 2]));
+        assert!(solver::replay(l, &[0, 1]));
         let mut s = GameState::new(l);
         assert!(matches!(s.tap(1), TapResult::Exit { .. }));
         s.board_all();
