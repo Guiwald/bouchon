@@ -58,11 +58,54 @@ fn window_conf() -> Conf {
         window_width: 450,
         window_height: 800,
         high_dpi: true,
-        // Sur Android, certains GPU n'offrent aucune configuration multi-échantillonnée : miniquad
-        // s'arrête alors au démarrage. On s'en passe (l'écran très dense masque l'aliasing).
-        sample_count: if cfg!(target_os = "android") { 1 } else { 4 },
+        #[cfg(target_os = "android")]
+        sample_count: android_sample_count(),
+        #[cfg(not(target_os = "android"))]
+        sample_count: 4,
         window_resizable: true,
         ..Default::default()
+    }
+}
+
+/// Android : l'anticrénelage (MSAA) si le GPU le permet, sinon rien.
+///
+/// miniquad passe `sample_count` tel quel à `EGL_SAMPLES`, qui est un minimum : avec 1, seules les
+/// configurations multi-échantillonnées conviennent, et s'il n'y en a aucune, miniquad s'arrête au
+/// démarrage (`assertion failed: cfg_count > 0` dans egl.rs ; c'est le cas de l'émulateur en rendu
+/// logiciel). Avec 0, tout convient, mais les bords ne sont plus lissés. On interroge donc EGL avec les
+/// critères de miniquad avant qu'il ne choisisse.
+#[cfg(target_os = "android")]
+fn android_sample_count() -> i32 {
+    use macroquad::miniquad::native::egl::*;
+    let msaa = unsafe {
+        match LibEgl::try_load() {
+            Err(_) => false,
+            Ok(egl) => {
+                let display = (egl.eglGetDisplay)(std::ptr::null_mut());
+                if display.is_null() || (egl.eglInitialize)(display, std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
+                    false
+                } else {
+                    #[rustfmt::skip]
+                    let attributes = [
+                        EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+                        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 0,
+                        EGL_DEPTH_SIZE, 16, EGL_STENCIL_SIZE, 0,
+                        EGL_SAMPLES, 1,
+                        EGL_NONE,
+                    ];
+                    // Sans tableau de sortie, EGL renvoie seulement le nombre de configurations qui conviennent.
+                    let mut count: EGLint = 0;
+                    (egl.eglChooseConfig)(display, attributes.as_ptr() as _, std::ptr::null_mut(), 0, &mut count) != 0 && count > 0
+                }
+            }
+        }
+    };
+    let message = std::ffi::CString::new(format!("bouchon : MSAA {}", if msaa { "disponible" } else { "indisponible, rendu sans anticrénelage" })).unwrap();
+    unsafe { macroquad::miniquad::native::android::console_info(message.as_ptr()) };
+    if msaa {
+        1
+    } else {
+        0
     }
 }
 

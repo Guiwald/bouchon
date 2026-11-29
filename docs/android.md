@@ -132,10 +132,14 @@ une fois, puis installer. Ensuite, les mises à jour passent toutes seules.
 
 ## Tester sur l'émulateur du Mac
 
-L'émulateur Apple Silicon fait tourner la version `arm64-v8a` de l'APK. Il faut le GPU du Mac (`-gpu host`) :
-avec le rendu logiciel (`-gpu swiftshader_indirect`), le jeu s'arrête au lancement : miniquad ne trouve aucune
-configuration EGL qui lui convient (`assertion failed: cfg_count > 0` dans `egl.rs`). Cause probable, non vérifiée :
-la configuration par défaut (`sample_count: 1`) demande un tampon multi-échantillonné que ce rendu n'offre pas.
+L'émulateur Apple Silicon fait tourner la version `arm64-v8a` de l'APK. Le GPU du Mac (`-gpu host`) est
+préférable : c'est le seul rendu avec anticrénelage (MSAA).
+
+Jusqu'à la v0.3.1, le jeu s'arrêtait au lancement avec le rendu logiciel (`-gpu swiftshader_indirect`) :
+`assertion failed: cfg_count > 0` dans `egl.rs` de miniquad. Cause, vérifiée le 29/11/2026 : `sample_count: 1`
+devient `EGL_SAMPLES = 1`, un minimum, et ce rendu n'a aucune configuration multi-échantillonnée. Depuis la
+v0.3.2, `window_conf()` interroge EGL avant miniquad et passe à 0 (sans MSAA) dans ce cas. Le journal dit
+lequel des deux : `bouchon : MSAA disponible` ou `bouchon : MSAA indisponible, rendu sans anticrénelage`.
 
 ```sh
 SDK=~/Library/Android/sdk
@@ -148,10 +152,11 @@ $SDK/platform-tools/adb logcat -d | grep -iE 'bouchon|FATAL|libc' | tail -50   #
 $SDK/platform-tools/adb exec-out screencap -p > capture.png
 ```
 
-## Construire en local (facultatif, non testé sur ce Mac)
+## Construire en local (facultatif)
 
 Il faut le NDK (environ 1 Go, via Android Studio → *SDK Manager* → *SDK Tools* → *NDK (Side by side)* 28.2) et
-la plateforme Android 36 (*SDK Platforms* → Android 16). Puis :
+la plateforme Android 36 (*SDK Platforms* → Android 16). Les **deux** cibles Rust sont nécessaires :
+cargo-quad-apk construit toutes les ABI de `build_targets`, même avec `--target`. Puis :
 
 ```sh
 cargo install --locked --git https://github.com/not-fl3/cargo-quad-apk \
@@ -165,8 +170,18 @@ cargo quad-apk build --release   # → target/android-artifacts/release/apk/bouc
 
 - **« Application non installée » / « conflit avec un paquet existant »** : la version installée est signée avec
   une autre clé (typiquement un APK de debug). Désinstaller Bouchon !, puis réinstaller.
-- **Le jeu s'ouvre puis se ferme** : brancher le téléphone (ou l'émulateur) et lire
-  `adb logcat -d | grep -iE 'bouchon|FATAL|panic'`.
+- **Le jeu s'ouvre puis se ferme** : brancher le téléphone (ou l'émulateur) et lire le journal des plantages,
+  `adb logcat -d -b crash`, puis `adb logcat -d | grep -E 'SAPP|quad-snd|bouchon|FATAL|panicked'`. Sans
+  ordinateur : options de développement → *Prendre un rapport de bug* (le zip contient le même journal). Repères :
+  - `quad-snd: sortie audio indisponible (…)` : la sortie audio ne s'ouvre pas, le jeu tourne sans son (v0.3.2+) ;
+  - `bouchon : MSAA …` : la configuration graphique choisie au démarrage (v0.3.2+) ;
+  - `SIGSEGV … null pointer dereference` sur le thread audio : le plantage audio corrigé en v0.3.2 ;
+  - `assertion failed: cfg_count > 0` : le plantage EGL corrigé en v0.3.2.
+- **Le jeu s'arrête quand Android recrée l'activité** (passage en mode nuit, taille de police, clavier physique…
+  pendant que le jeu tourne) : limite connue de miniquad 0.4, qui ne sait pas redémarrer dans le même processus
+  (double libération dans macroquad, `Arc<GlPipelineGuarded>::drop_slow`). cargo-quad-apk ne déclare que
+  `orientation|keyboardHidden|screenSize` dans `android:configChanges`, sans réglage pour en ajouter. Jusqu'à la
+  v0.3.1, c'était le thread audio qui paniquait le premier (`RecvError` dans `opensles_snd.rs`).
 - **Le run échoue à « Compiler l'APK »** après une mise à jour de dépendance : vérifier la version minimale de
   Rust demandée (`rust-version`) et monter `RUST_TOOLCHAIN` dans le workflow si besoin.
 - **Le dernier segment de `package_name`** (`bouchon`) doit rester égal au nom du binaire Cargo : cargo-quad-apk
