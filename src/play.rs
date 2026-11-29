@@ -805,6 +805,12 @@ impl Play {
                         ctx.audio.play(Sfx::Click);
                         return Some(PlayAction::Home);
                     }
+                    // Rejouer le niveau (pour une meilleure note), sans coup de pouce.
+                    if r3.contains(m) {
+                        ctx.audio.play(Sfx::Click);
+                        self.fails = 0;
+                        return Some(PlayAction::Retry);
+                    }
                 }
                 Outcome::Lost => {
                     let _ = (r1, r2, r3);
@@ -2049,10 +2055,11 @@ impl Play {
         let cy = card.y + (1.0 - k) * 300.0;
         rrect(card.x + 4.0, cy + 10.0, card.w, card.h, 34.0, Color::new(0.0, 0.0, 0.1, 0.25));
         rrect(card.x, cy, card.w, card.h, 34.0, rgb(255, 250, 240));
-        let (r1, r2, _) = end_buttons();
+        let (r1, r2, r3) = end_buttons();
         let off = cy - card.y;
         let r1 = Rect::new(r1.x, r1.y + off, r1.w, r1.h);
         let r2 = Rect::new(r2.x, r2.y + off, r2.w, r2.h);
+        let r3 = Rect::new(r3.x, r3.y + off, r3.w, r3.h);
         match o {
             Outcome::Won => {
                 let t = tr(ctx.lang, T::Bravo);
@@ -2106,6 +2113,10 @@ impl Play {
                 button_face(r2, rgb(150, 160, 190), false, 26.0);
                 let t = tr(ctx.lang, T::Menu);
                 text_c_outline(font, t, r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, fit_size(font, t, 30.0, r2.w - 30.0), WHITE, rgb(80, 90, 120));
+                button_face(r3, rgb(90, 150, 240), false, 26.0);
+                let t = tr(ctx.lang, T::Replay);
+                icon_restart(vec2(r3.x + 34.0, r3.y + r3.h * 0.5 - 6.0), 30.0, WHITE, 4.5);
+                text_c_outline(font, t, r3.x + r3.w * 0.5 + 16.0, r3.y + r3.h * 0.5 - 7.0, fit_size(font, t, 30.0, r3.w - 76.0), WHITE, rgb(40, 80, 150));
             }
             Outcome::Lost => {}
         }
@@ -2237,8 +2248,10 @@ fn lose_buttons() -> (Rect, Rect, Rect) {
     (Rect::new(s.x + 24.0, s.y + 192.0, w, 84.0), Rect::new(s.x + s.w - 24.0 - w, s.y + 192.0, w, 84.0), Rect::new(s.x + 24.0, s.y + 296.0, s.w - 48.0, 74.0))
 }
 
+/// Carte de victoire : Suivant, puis Menu et Rejouer côte à côte.
 fn end_buttons() -> (Rect, Rect, Rect) {
-    (Rect::new(150.0, 380.0 + 360.0, 420.0, 76.0), Rect::new(150.0, 380.0 + 360.0 + 96.0, 420.0, 64.0), Rect::new(0.0, 0.0, 0.0, 0.0))
+    let y2 = 380.0 + 360.0 + 96.0;
+    (Rect::new(150.0, 380.0 + 360.0, 420.0, 76.0), Rect::new(150.0, y2, 205.0, 64.0), Rect::new(365.0, y2, 205.0, 64.0))
 }
 
 pub fn round_button(r: Rect, col: Color, pressed: bool) {

@@ -99,6 +99,7 @@ pub enum T {
     BarriersIntro,
     GroupsIntro,
     Retry,
+    Replay,
     RescueUndo,
     RescueSlot,
     RescueMagnet,
@@ -149,7 +150,7 @@ pub enum T {
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 83] = [
+    pub const ALL: [T; 84] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -187,6 +188,7 @@ impl T {
         T::BarriersIntro,
         T::GroupsIntro,
         T::Retry,
+        T::Replay,
         T::RescueUndo,
         T::RescueSlot,
         T::RescueMagnet,
@@ -513,6 +515,13 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (Retry, Es) => "Reintentar",
         (Retry, Va) => "Reintentar",
         (Retry, Ga) => "Bain triail eile as",
+
+        (Replay, Fr) => "Rejouer",
+        (Replay, En) => "Replay",
+        (Replay, It) => "Rigioca",
+        (Replay, Es) => "Repetir",
+        (Replay, Va) => "Repetir",
+        (Replay, Ga) => "Athimirt",
 
         (RescueUndo, Fr) => "Annuler le dernier coup",
         (RescueUndo, En) => "Undo the last move",
