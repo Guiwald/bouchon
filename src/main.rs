@@ -291,8 +291,7 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     let levels_r = Rect::new(150.0, 940.0, 420.0, 86.0);
     let sub = if all_done { tr(lang, T::CampaignDone).to_string() } else { fill(tr(lang, T::LevelN), &[&(next_level + 1).to_string()]) };
     big_button(font, play_r, rgb(76, 190, 100), tr(lang, T::Play), &sub, mouse);
-    let (e, eb) = (ctx.save.endless(), ctx.save.endless_best());
-    let esub = if eb > 0 { fill(tr(lang, T::EndlessBest), &[&e.to_string(), &eb.to_string()]) } else { fill(tr(lang, T::LevelN), &[&e.to_string()]) };
+    let esub = fill(tr(lang, T::LevelN), &[&ctx.save.endless().to_string()]);
     big_button(font, endless_r, rgb(90, 150, 240), tr(lang, T::Endless), &esub, mouse);
     big_button(font, levels_r, rgb(250, 170, 50), tr(lang, T::Levels), "", mouse);
 
@@ -426,12 +425,20 @@ fn langs(ctx: &mut Ctx, view: Rect, mouse: Vec2, click: Option<Vec2>) -> Option<
 // Choix du niveau
 // ---------------------------------------------------------------------------------------------------
 
-const LEVELS_PER_PAGE: usize = 30;
+/// Toute une campagne (40 niveaux) tient sur une page.
+const LEVELS_PER_PAGE: usize = 40;
+const LEVEL_COLS: usize = 5;
+const LEVELS_TOP: f32 = 150.0;
+/// Bouton de niveau : largeur, hauteur, écart.
+const LEVEL_BTN: (f32, f32, f32) = (112.0, 94.0, 16.0);
 
 fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Option<Vec2>) -> Option<Screen> {
     let font = &ctx.fonts.main;
     let lang = ctx.lang;
-    play::draw_backdrop(view);
+    // Le cadre clair entoure la grille de la page la plus remplie (même hauteur sur toutes les pages).
+    let (bw, bh, gap) = LEVEL_BTN;
+    let rows = ctx.campaign().len().clamp(1, LEVELS_PER_PAGE).div_ceil(LEVEL_COLS);
+    play::draw_backdrop_to(view, LEVELS_TOP + rows as f32 * (bh + gap) - gap + 22.0);
     text_c_outline(font, tr(lang, T::Levels), V_W * 0.5, 44.0, 52.0, WHITE, INK);
     let sk = ctx.save.sk();
     let skill_name = [tr(lang, T::Easy), tr(lang, T::Normal), tr(lang, T::Hard)][sk];
@@ -442,10 +449,9 @@ fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Optio
     let n = camp.len();
     let pages = n.div_ceil(LEVELS_PER_PAGE).max(1);
     *page = (*page).min(pages - 1);
-    let cols = 5;
-    let (bw, bh, gap) = (112.0, 104.0, 18.0);
+    let cols = LEVEL_COLS;
     let x0 = V_W * 0.5 - (cols as f32 * bw + (cols - 1) as f32 * gap) * 0.5;
-    let y0 = 150.0;
+    let y0 = LEVELS_TOP;
     let mut chosen = None;
     let start = *page * LEVELS_PER_PAGE;
     for k in 0..LEVELS_PER_PAGE {
@@ -470,7 +476,7 @@ fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Optio
         button_face(r, col, pressed, 22.0);
         let dy = button_content_dy(pressed);
         if unlocked {
-            text_c_outline(font, &format!("{}", i + 1), r.x + r.w * 0.5, r.y + r.h * 0.5 + dy - 4.0, 44.0, WHITE, shade(col, 0.5));
+            text_c_outline(font, &format!("{}", i + 1), r.x + r.w * 0.5, r.y + r.h * 0.5 + dy - 4.0, 42.0, WHITE, shade(col, 0.5));
             if done {
                 icon_star(vec2(r.x + r.w - 18.0, r.y + 16.0 + dy), 13.0, rgb(255, 214, 64));
             }

@@ -54,6 +54,10 @@ pub struct GenParams {
     pub bus_share: f32,
     /// Difficulté affichée, recopiée dans `LevelDef::tier` (0 normal, 1 difficile, 2 très difficile).
     pub tier: u8,
+    /// Bande visée pour la part des parties gagnées par l'anticipateur (`lookahead_win`) ; (0, 1) :
+    /// aucune contrainte. C'est la vraie mesure de difficulté en Normal et en Difficile : un joueur qui
+    /// réfléchit joue au moins aussi bien que l'anticipateur.
+    pub look: (f32, f32),
 }
 
 impl Default for GenParams {
@@ -117,8 +121,8 @@ fn curve(skill: Skill) -> Curve {
             bus_share: 0.3,
             max_garages: 2,
             garage_cars: (3.0, 4.0),
-            tightness: (0.25, 0.6),
-            boost: (0.2, 0.3, 0.2),
+            tightness: (0.45, 0.85),
+            boost: (0.1, 0.15, 0.2),
             max_colors: (6, 7),
         },
         Skill::Hard => Curve {
@@ -130,8 +134,8 @@ fn curve(skill: Skill) -> Curve {
             bus_share: 0.35,
             max_garages: 2,
             garage_cars: (3.0, 4.0),
-            tightness: (0.5, 0.75),
-            boost: (0.12, 0.18, 0.15),
+            tightness: (0.7, 0.95),
+            boost: (0.05, 0.05, 0.15),
             max_colors: (6, 7),
         },
     }
@@ -174,6 +178,7 @@ fn shape(skill: Skill, k: f32, role: Role, garages: usize) -> GenParams {
         Role::VeryHard => 2,
         _ => 0,
     };
+    let tightness = tightness.clamp(0.0, 0.95);
     let mut p = GenParams {
         w,
         h,
@@ -184,12 +189,37 @@ fn shape(skill: Skill, k: f32, role: Role, garages: usize) -> GenParams {
         garage_cars: ((lerp(c.garage_cars, k) + 0.5) as usize).min(4),
         slots: 5,
         locked: 2,
-        tightness: tightness.clamp(0.0, 0.95),
+        tightness,
         bus_share: c.bus_share,
         tier,
+        look: look_band(skill, k, role, tightness),
     };
     set_density(&mut p, density);
     p
+}
+
+/// Bande visée pour la part des parties gagnées par l'anticipateur.
+///
+/// Facile garde l'ancienne règle : au-delà d'une `tightness` de 0,3, l'anticipateur doit gagner au
+/// moins 60 % de ses parties. En Normal et en Difficile, la bande descend au fil de la rampe et selon
+/// le rôle du niveau. Repère : avec la v0.1, un anticipateur gagnant 90 à 100 % de ses parties donnait
+/// des niveaux jugés « très faciles » (Normal) ou « assez faciles » (Difficile) par un joueur humain.
+pub fn look_band(skill: Skill, k: f32, role: Role, tightness: f32) -> (f32, f32) {
+    let (start, end) = match skill {
+        Skill::Easy => return if tightness >= 0.3 { (0.6, 1.0) } else { (0.0, 1.0) },
+        Skill::Normal => (0.9, 0.72),
+        Skill::Hard => (0.7, 0.45),
+    };
+    let base = lerp((start, end), unit(k));
+    let c = base
+        + match (skill, role) {
+            (_, Role::Normal) => 0.0,
+            (_, Role::Hard) => -0.15,
+            (_, Role::VeryHard) => -0.25,
+            (Skill::Hard, Role::Breather) => 0.15,
+            (_, Role::Breather) => 0.1,
+        };
+    ((c - 0.1).max(0.0), (c + 0.1).min(1.0))
 }
 
 /// Fixe le nombre de véhicules du parking pour occuper la part `density` des cases.
@@ -220,12 +250,20 @@ pub fn role(n: u32, skill: Skill) -> Role {
 
 /// Paramètres du n-ième niveau du mode infini (n commence à 1), pour un niveau de difficulté.
 ///
-/// Rampe lente sur 40 niveaux, en dents de scie (voir [`role`]). La grille plafonne à 7×9 pour
+/// Rampe lente sur 40 niveaux, en dents de scie (voir [`role`]), avec de l'avance en Normal et en
+/// Difficile. La grille plafonne à 7×9 pour
 /// rester lisible sur un téléphone (6×7 en Facile) ; en Normal et Difficile, une grille 8×10 moins
 /// dense apparaît un niveau sur dix à partir du 45e. Au plus 6 couleurs, 7 sur les pics (5 en Facile).
 pub fn endless_params(n: u32, skill: Skill) -> GenParams {
     let n = n.max(1);
-    let k = (n - 1).min(40) as f32 / 40.0;
+    // Le mode infini démarre plus loin sur la rampe en Normal et en Difficile : son niveau 1
+    // ressemble au niveau 9 (Normal) ou 16 (Difficile) de la campagne, pas à un tutoriel.
+    let head = match skill {
+        Skill::Easy => 0,
+        Skill::Normal => 5,
+        Skill::Hard => 12,
+    };
+    let k = (n - 1 + head).min(40) as f32 / 40.0;
     let garage_from = match skill {
         Skill::Easy => 12,
         Skill::Normal => 8,
@@ -290,6 +328,8 @@ const SOLVE_BUDGET: usize = 20_000;
 const PLAYOUTS: usize = 32;
 /// Parties de l'anticipateur (plus coûteuses), seulement pour les tentatives prometteuses.
 const LOOK_PLAYOUTS: usize = 8;
+/// Idem quand la bande visée a un plafond (Normal, Difficile).
+const LOOK_PLAYOUTS_BAND: usize = 12;
 /// Budget du solveur pour chaque mesure de marge (avec moins de places).
 const MARGIN_BUDGET: usize = 6_000;
 /// Travail total permis pour un jeu de paramètres (nœuds du solveur, plus une estimation pour les
@@ -328,7 +368,8 @@ pub fn generate_info(p: &GenParams, seed: u64) -> (LevelDef, GenInfo) {
 /// Bande de note visée pour une `tightness` donnée (voir [`solver::Difficulty::score`]).
 pub fn target_band(tightness: f32) -> (f32, f32) {
     let c = 0.05 + 0.8 * unit(tightness);
-    (c - 0.12, c + 0.12)
+    // Très serré : le glouton peut ne jamais gagner, la note monte alors à 1 sans être hors cible.
+    (c - 0.12, if tightness >= 0.7 { 1.0 } else { c + 0.12 })
 }
 
 /// Bande visée pour le nombre minimal de places nécessaires (`min_slots`), sur `open` places
@@ -434,14 +475,21 @@ fn evaluate(level: &LevelDef, p: &GenParams, best: Option<f32>, seed: u64, ctl: 
         ctl.hold = ctl.hold.saturating_sub(1).max(1);
         penalty += 0.15;
     }
-    // 3. Un niveau normal ou plus dur doit rester gagnable en réfléchissant un peu : l'anticipateur
-    //    doit gagner presque toujours (mesuré seulement si la tentative peut devenir la meilleure).
-    if p.tightness >= 0.3 {
+    // 3. L'anticipateur doit gagner une part de ses parties dans la bande visée (mesurée seulement si
+    //    la tentative peut devenir la meilleure). Trop facile : on serre ; trop dur : la pénalité suffit.
+    let (llo, lhi) = p.look;
+    if llo > 0.0 || lhi < 1.0 {
         if penalty < 0.1 && best.is_none_or(|b| penalty < b) {
-            let lw = m.lookahead_playouts(&s, LOOK_PLAYOUTS, solver::LOOKAHEAD_DEPTH, &mut rng) as f32 / LOOK_PLAYOUTS as f32;
-            ctl.work += LOOK_PLAYOUTS * m.n * 8;
-            if lw < 0.6 {
-                penalty += 0.5 * (0.6 - lw);
+            // Plus de parties quand la bande a aussi un plafond (Normal, Difficile) : la mesure est fine.
+            let n = if lhi < 1.0 { LOOK_PLAYOUTS_BAND } else { LOOK_PLAYOUTS };
+            let lw = m.lookahead_playouts(&s, n, solver::LOOKAHEAD_DEPTH, &mut rng) as f32 / n as f32;
+            ctl.work += n * m.n * 8;
+            if lw < llo {
+                penalty += 0.5 * (llo - lw);
+            } else if lw > lhi {
+                penalty += 0.5 * (lw - lhi);
+                ctl.t = (ctl.t + ctl.step).min(1.0);
+                ctl.hold = (ctl.hold + 1).min(m.open);
             }
         } else {
             penalty += 0.05;
@@ -851,6 +899,10 @@ fn sanitize(p: &GenParams) -> GenParams {
         tightness: unit(p.tightness),
         bus_share: unit(p.bus_share),
         tier: p.tier.min(2),
+        look: {
+            let lo = unit(p.look.0);
+            (lo, unit(p.look.1).max(lo))
+        },
     }
 }
 
@@ -860,6 +912,7 @@ fn relax(p: &GenParams, stage: u64) -> GenParams {
     if stage >= 1 {
         q.vehicles = (p.vehicles * 3 / 4).max(1);
         q.tightness = p.tightness * 0.6;
+        q.look = (0.0, 1.0);
     }
     if stage >= 2 {
         q.vehicles = (p.vehicles / 2).max(1);
@@ -1035,6 +1088,47 @@ mod calibrate {
                     l.w, l.h, l.color_count(), l.vehicle_count(), l.garages.len(), p.tightness, l.tier,
                     d.random_win, d.greedy_win, d.lookahead_win, d.peak_slots, d.mean_slots, d.min_slots, d.solver_nodes, ms
                 );
+            }
+        }
+    }
+
+    /// Sonde : que donne la construction brute (sans sélection) quand on la pousse au maximum ?
+    /// Répartition de l'anticipateur et du glouton par quintile de taux de victoire, et de `min_slots`
+    /// (indice 8 : budget épuisé). `cargo test --release --lib probe_hardness -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn probe_hardness() {
+        for skill in [Skill::Normal, Skill::Hard] {
+            for (open, locked) in [(5u8, 2u8), (4, 3)] {
+                for t in [0.75f32, 0.95] {
+                    let mut p = shape(skill, 1.0, Role::Normal, 1);
+                    p.slots = open;
+                    p.locked = locked;
+                    p.tightness = t;
+                    let hold = slot_band(t, open as usize).1;
+                    let mut look = [0usize; 5];
+                    let mut greedy = [0usize; 5];
+                    let mut mins = [0usize; 9];
+                    let (mut built, mut solved) = (0, 0);
+                    for seed in 0..120u64 {
+                        let Some(level) = build(&p, &Knobs::new(t, t, hold), seed * 7 + 3) else { continue };
+                        built += 1;
+                        let Some((m, st)) = Model::from_level(&level) else { continue };
+                        let (res, _) = m.solve(&st, m.open, 200_000);
+                        if !matches!(res, Solve::Solved(_)) {
+                            continue;
+                        }
+                        solved += 1;
+                        let d = solver::difficulty(&level, 40, seed);
+                        look[((d.lookahead_win * 4.999) as usize).min(4)] += 1;
+                        greedy[((d.greedy_win * 4.999) as usize).min(4)] += 1;
+                        mins[d.min_slots.map(|x| x as usize).unwrap_or(8).min(8)] += 1;
+                    }
+                    println!(
+                        "{skill:?} {}x{} coul {} veh {} | ouvertes {open} hold {hold} t {t:.2} | construits {built} résolus {solved} | anticipateur par quintile {look:?} | glouton {greedy:?} | min_slots {mins:?}",
+                        p.w, p.h, p.colors, p.vehicles
+                    );
+                }
             }
         }
     }

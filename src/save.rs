@@ -1,5 +1,6 @@
 //! Sauvegarde de la progression : localStorage sur le web, un fichier JSON ailleurs.
 
+use bouchon::campaign::CAMPAIGN_VERSION;
 use nanoserde::{DeJson, SerJson};
 
 #[derive(Clone, Debug, SerJson, DeJson)]
@@ -23,6 +24,10 @@ pub struct SaveData {
     pub symbols: bool,
     /// Conseils déjà montrés.
     pub hints: Vec<String>,
+    /// Par difficulté : version de la campagne à laquelle se rapportent `unlocked` et `done`
+    /// (voir [`CAMPAIGN_VERSION`]). Absente des sauvegardes de la v0.1 : version 1.
+    #[nserde(default)]
+    pub campaign_ver: Vec<u32>,
 }
 
 impl Default for SaveData {
@@ -38,6 +43,7 @@ impl Default for SaveData {
             sound: true,
             symbols: true,
             hints: Vec::new(),
+            campaign_ver: CAMPAIGN_VERSION.to_vec(),
         }
     }
 }
@@ -47,6 +53,17 @@ const KEY: &str = "bouchon_save_v2";
 impl SaveData {
     pub fn load() -> SaveData {
         let mut s = backend::read(KEY).and_then(|t| SaveData::deserialize_json(&t).ok()).unwrap_or_default();
+        if s.upgrade() {
+            s.store();
+        }
+        s
+    }
+
+    /// Remet d'aplomb une sauvegarde lue : tailles des tableaux, bornes, et progression effacée pour
+    /// chaque campagne dont les niveaux ont changé depuis. Renvoie `true` si une campagne a été remise
+    /// à zéro.
+    fn upgrade(&mut self) -> bool {
+        let s = self;
         s.boosters.resize(3, 1);
         s.unlocked.resize(3, 0);
         s.done.resize(3, Vec::new());
@@ -56,7 +73,17 @@ impl SaveData {
             *e = (*e).max(1);
         }
         s.skill = s.skill.min(2);
-        s
+        s.campaign_ver.resize(3, 1);
+        let mut reset = false;
+        for sk in 0..3 {
+            if s.campaign_ver[sk] != CAMPAIGN_VERSION[sk] {
+                s.unlocked[sk] = 0;
+                s.done[sk].clear();
+                s.campaign_ver[sk] = CAMPAIGN_VERSION[sk];
+                reset = true;
+            }
+        }
+        reset
     }
 
     pub fn store(&self) {
@@ -87,10 +114,6 @@ impl SaveData {
 
     pub fn endless(&self) -> u32 {
         self.endless[self.sk()]
-    }
-
-    pub fn endless_best(&self) -> u32 {
-        self.endless_best[self.sk()]
     }
 
     pub fn endless_won(&mut self, n: u32) {
@@ -189,5 +212,41 @@ mod backend {
             return None;
         }
         ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty() && v != "C" && v != "POSIX")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une sauvegarde de la v0.1 (sans `campaign_ver`) se lit encore ; seules les campagnes
+    /// régénérées perdent leur progression, le reste est gardé.
+    #[test]
+    fn old_save_keeps_settings_and_resets_changed_campaigns() {
+        let old = r#"{"skill":2,"lang":"fr","unlocked":[5,40,40],"done":[[true,true],[true],[true,true,true]],"endless":[1,3,4],"endless_best":[0,2,3],"boosters":[4,1,0],"sound":false,"symbols":true,"hints":["tap"]}"#;
+        let mut s = SaveData::deserialize_json(old).expect("ancienne sauvegarde illisible");
+        assert!(s.upgrade());
+        assert_eq!((s.skill, s.lang.as_str(), s.sound), (2, "fr", false));
+        assert_eq!(s.boosters, vec![4, 1, 0]);
+        assert_eq!(s.endless, vec![1, 3, 4]);
+        let before = [(5u32, 2usize), (40, 1), (40, 3)];
+        for sk in 0..3 {
+            if CAMPAIGN_VERSION[sk] != 1 {
+                assert_eq!((s.unlocked[sk], s.done[sk].len()), (0, 0), "difficulté {sk}");
+            } else {
+                assert_eq!((s.unlocked[sk], s.done[sk].len()), before[sk], "difficulté {sk}");
+            }
+        }
+        assert_eq!(s.campaign_ver, CAMPAIGN_VERSION.to_vec());
+        // Une fois à jour, plus rien ne bouge.
+        assert!(!s.upgrade());
+        let again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
+        assert_eq!(again.campaign_ver, CAMPAIGN_VERSION.to_vec());
+    }
+
+    #[test]
+    fn fresh_save_is_current() {
+        let mut s = SaveData::default();
+        assert!(!s.upgrade());
     }
 }

@@ -13,6 +13,11 @@ use crate::skill::Skill;
 /// Nombre de niveaux de chaque campagne.
 pub const CAMPAIGN_LEN: usize = 40;
 
+/// Version du contenu de chaque campagne (Facile, Normal, Difficile). À monter quand on régénère une
+/// campagne avec d'autres niveaux : la sauvegarde efface alors la progression de cette campagne-là,
+/// dont les étoiles se rapportaient aux anciens niveaux.
+pub const CAMPAIGN_VERSION: [u32; 3] = [1, 2, 2];
+
 const EASY: &str = include_str!("../assets/levels_easy.json");
 const NORMAL: &str = include_str!("../assets/levels_normal.json");
 const HARD: &str = include_str!("../assets/levels_hard.json");

@@ -309,10 +309,19 @@ pub fn text_c(font: &Font, text: &str, x: f32, y: f32, size: f32, color: Color) 
 
 /// Texte centré avec contour et ombre (titres, chiffres).
 pub fn text_c_outline(font: &Font, text: &str, x: f32, y: f32, size: f32, color: Color, outline: Color) {
-    let o = (size * 0.07).max(1.5);
+    // Contour un peu plus épais sur les grands titres : à 0,07, l'ouverture du « c » de « Bouchon ! »
+    // restait une petite île de fond dans le contour.
+    let o = (size * if size >= 80.0 { 0.085 } else { 0.07 }).max(1.5);
     text_c(font, text, x + o * 0.4, y + o * 1.6, size, Color::new(0.0, 0.0, 0.1, 0.25 * color.a));
-    for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7)] {
-        text_c(font, text, x + dx * o, y + dy * o, size, outline);
+    // Contour : copies décalées sur deux anneaux (16 directions au rayon `o`, 8 à mi-rayon), pour
+    // boucher aussi les creux étroits des lettres (l'ouverture du « c » des grands titres).
+    for i in 0..16 {
+        let a = i as f32 * std::f32::consts::TAU / 16.0;
+        text_c(font, text, x + a.cos() * o, y + a.sin() * o, size, outline);
+    }
+    for i in 0..8 {
+        let a = (i as f32 + 0.5) * std::f32::consts::TAU / 8.0;
+        text_c(font, text, x + a.cos() * o * 0.5, y + a.sin() * o * 0.5, size, outline);
     }
     text_c(font, text, x, y, size, color);
 }

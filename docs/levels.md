@@ -74,8 +74,9 @@ Une tentative se déroule ainsi :
      l'enfouissement : déterrages et blocages.
    - Le nombre minimal de places doit tomber dans `slot_band(tightness, places)`. Il dépend surtout
      de l'entrelacement : `hold`, la taille des paquets.
-   - Pour les niveaux normaux et plus durs, l'anticipateur doit gagner au moins 60 % de ses
-     parties.
+   - La part des parties gagnées par l'anticipateur doit tomber dans la bande `GenParams::look`
+     (voir plus bas). En Facile, c'est l'ancienne règle : au moins 60 % au-delà d'une `tightness` de
+     0,3. Trop facile, on serre les réglages ; trop dur, la pénalité suffit à écarter la tentative.
 
    Hors cible, on corrige les réglages et on recommence : au plus 12 tentatives, dans une limite de
    travail comptée en nœuds de solveur. Si aucune tentative n'est prouvée, on assouplit les
@@ -103,7 +104,13 @@ du 45ᵉ.
 | `score` | `1 - (0,3 × random_win + 0,7 × greedy_win)`, de 0 (trivial) à 1 |
 
 Un niveau **intéressant** est un niveau où le glouton échoue souvent alors que l'anticipateur gagne
-presque toujours : il faut réfléchir, mais un peu de réflexion suffit.
+assez souvent : il faut réfléchir, et réfléchir paie.
+
+**Leçon de la v0.1.** Les campagnes de la v0.1 visaient un anticipateur gagnant presque toujours
+(0,90 à 1,00). Le premier joueur humain a fini la campagne Difficile en la trouvant « assez facile »,
+et la Normale « très facile ». Un joueur qui réfléchit joue au moins aussi bien que l'anticipateur :
+la note `score` (hasard et glouton) ne suffit pas à régler un niveau dur. Depuis la v0.2, Normal et
+Difficile visent une bande sur `lookahead_win` (`gen::look_band`).
 
 Les bandes visées, pour une `tightness` t (avec 5 places ouvertes) :
 
@@ -125,24 +132,30 @@ de moins.
 | Cases occupées | 40 → 50 % | 50 → 70 % | 55 → 75 % |
 | Véhicules longs | 5 → 20 % | 10 → 30 % | 15 → 35 % |
 | Garages | 1 au plus, 2–3 voitures | 2 au plus, 3–4 voitures | 2 au plus, 3–4 voitures |
-| `tightness` | 0 → 0,2 (pics +0,12 / +0,2) | 0,25 → 0,6 (pics +0,2 / +0,3) | 0,5 → 0,75 (pics +0,12 / +0,18) |
+| `tightness` | 0 → 0,2 (pics +0,12 / +0,2) | 0,45 → 0,85 (pics +0,1 / +0,15) | 0,7 → 0,95 (pics +0,05) |
+| Anticipateur visé, niveaux normaux | ≥ 0,6 si `tightness` ≥ 0,3 | 0,9 → 0,72, ± 0,1 | 0,7 → 0,45, ± 0,1 |
+| Écart des pics (difficile / très difficile / respiration) | – | −0,15 / −0,25 / +0,1 | −0,15 / −0,25 / +0,15 |
 
-Mesures moyennes des campagnes livrées (niveaux 4 à 40, 120 parties par joueur) :
+Mesures moyennes des campagnes livrées (niveaux 4 à 40, 120 parties par joueur). Facile n'a pas
+changé depuis la v0.1 ; Normal et Difficile sont ceux de la v0.2 :
 
 | Campagne | Niveaux | Hasard | Glouton | Anticipateur | Places minimales |
 |---|---|---|---|---|---|
 | Facile | normaux (29) | 0,66 | 1,00 | 1,00 | 1,3 |
 | Facile | difficiles (8) | 0,41 | 0,95 | 1,00 | 2,0 |
-| Normal | normaux (29) | 0,23 | 0,83 | 1,00 | 2,4 |
-| Normal | difficiles (6) | 0,16 | 0,65 | 0,99 | 3,0 |
-| Normal | très difficiles (2) | 0,00 | 0,36 | 0,94 | 3,5 |
-| Difficile | normaux (29) | 0,10 | 0,64 | 0,99 | 3,1 |
-| Difficile | difficiles (5) | 0,03 | 0,49 | 0,96 | 3,6 |
-| Difficile | très difficiles (3) | 0,00 | 0,41 | 0,90 | 4,0 |
+| Normal | normaux (29) | 0,13 | 0,48 | 0,85 | 3,3 |
+| Normal | difficiles (6) | 0,03 | 0,28 | 0,72 | 3,5 |
+| Normal | très difficiles (2) | 0,00 | 0,08 | 0,54 | 4,5 |
+| Difficile | normaux (29) | 0,04 | 0,18 | 0,60 | 3,7 |
+| Difficile | difficiles (5) | 0,01 | 0,10 | 0,47 | 3,8 |
+| Difficile | très difficiles (3) | 0,00 | 0,06 | 0,32 | 4,0 |
 
-En Facile, le jeu au hasard gagne souvent et les places restent peu occupées. En Difficile, le
-glouton échoue nettement, l'anticipateur gagne presque toujours, et l'occupation des places
-approche la limite.
+Pour comparer, la v0.1 donnait en Difficile (niveaux normaux) : glouton 0,64, anticipateur 0,99 ; et
+en Normal : glouton 0,83, anticipateur 1,00. La nouvelle campagne Normale est donc déjà plus dure que
+l'ancienne Difficile.
+
+Le joueur a plus de marge que le solveur : 2 places verrouillées qu'un bonus peut ouvrir, et les
+bonus Annuler et Aimant. Un niveau dont la marge mesurée est nulle en garde donc 1 ou 2 en pratique.
 
 Note : la densité de 60 à 80 % des cases (Normal et Difficile) suit la demande du projet ; la note
 de recherche sur le genre conseillait plutôt 25 à 50 %. Facile reste entre 30 et 55 %.
@@ -171,14 +184,25 @@ Les mécaniques arrivent dans le même ordre dans les trois campagnes :
 cargo run --release --example genlevels
 ```
 
-Pour chaque niveau, l'outil génère 12 candidats avec des graines fixes, ce qui rend les fichiers
-reproductibles. Il mesure chacun avec `difficulty()` et garde le plus proche des cibles : note au
-centre de sa bande, `min_slots` dans sa bande, anticipateur au moins à 70 %. Il réécrit ensuite
-les trois fichiers et affiche un tableau par niveau : paramètres, voitures/camionnettes/bus,
-garages, places, passagers, densité, mesures. Il faut environ 20 secondes.
+On peut ne régénérer qu'une partie : `cargo run --release --example genlevels normal hard`.
 
-Pour changer la progression, modifier `campaign_params` ou les courbes (`curve`) dans `src/gen.rs`,
-relancer l'outil, puis `cargo test --lib`.
+Pour chaque niveau, l'outil génère des candidats avec des graines fixes, ce qui rend les fichiers
+reproductibles : 12 en Facile, 160 en Normal et en Difficile, mesurés en parallèle. Il mesure chacun
+avec `difficulty()` et garde le plus proche des cibles. En Facile : note au centre de sa bande,
+`min_slots` dans sa bande, anticipateur au moins à 70 %. En Normal et en Difficile : anticipateur
+dans sa bande (`GenParams::look`) et près de son centre, puis `min_slots` assez haut. Il réécrit
+ensuite les fichiers demandés et affiche un tableau par niveau : paramètres,
+voitures/camionnettes/bus, garages, places, passagers, densité, mesures avec la bande visée. Il faut
+moins d'une minute.
+
+Pour changer la progression, modifier `campaign_params` ou les courbes (`curve`, `look_band`) dans
+`src/gen.rs`, relancer l'outil, puis `cargo test --lib`. **Monter ensuite la version de la campagne
+régénérée** dans `campaign::CAMPAIGN_VERSION` : la sauvegarde efface alors la progression de cette
+campagne-là, dont les étoiles se rapportaient aux anciens niveaux.
+
+`cargo test --release --lib probe_hardness -- --ignored --nocapture` montre ce que la construction
+brute donne quand on la pousse au maximum, sans sélection : utile pour savoir si une cible est
+atteignable avant de la demander.
 
 ## Le mode infini
 
@@ -187,10 +211,22 @@ let level = gen::generate(&gen::endless_params(n, skill), graine);
 ```
 
 Pour qu'un même niveau soit reproductible, la graine doit dériver de `n` (et du profil si l'on
-veut). Temps mesurés sur 900 générations par difficulté (niveaux 1 à 60, 15 graines chacun), dans
-le module WASM en `--release` sous Node : moyenne 0,4 / 8,8 / 7,6 ms, pire cas 5 / 70 / 55 ms
-(Facile / Normal / Difficile). C'est largement sous le budget de 300 ms. En natif, c'est environ
-1,5 fois plus rapide.
+veut). Le mode infini démarre plus loin sur la rampe : 5 niveaux d'avance en Normal, 12 en
+Difficile. Son niveau 1 ressemble ainsi au niveau 9 ou 16 de la campagne.
+
+Mesures du mode infini (graines du jeu, 200 parties par joueur) :
+
+| | Niveaux 1–10 | 11–20 | 21–40 | 41–60 |
+|---|---|---|---|---|
+| Normal : glouton / anticipateur | 0,61 / 0,95 | 0,59 / 0,94 | 0,23 / 0,74 | 0,19 / 0,73 |
+| Difficile : glouton / anticipateur | 0,27 / 0,85 | 0,19 / 0,63 | 0,08 / 0,55 | 0,07 / 0,45 |
+
+Le générateur ne mesure l'anticipateur que sur 12 parties : la bande est visée de plus loin qu'en
+campagne, et environ la moitié des niveaux tombent exactement dedans.
+
+Temps de génération en natif (`timing_sweep` : niveaux 1 à 60, 25 graines chacun, sur un Mac
+Apple Silicon) : moyenne 0,2 / 8,6 / 11,1 ms, pire cas 3 / 38 / 48 ms (Facile / Normal /
+Difficile). Le module WASM est environ 1,5 fois plus lent : largement sous le budget de 300 ms.
 
 ## Tests
 

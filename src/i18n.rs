@@ -76,7 +76,6 @@ pub enum T {
     Hard,
     LevelN,
     EndlessN,
-    EndlessBest,
     CampaignDone,
     TierHard,
     TierVeryHard,
@@ -108,7 +107,7 @@ pub enum T {
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 42] = [
+    pub const ALL: [T; 41] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -123,7 +122,6 @@ impl T {
         T::Hard,
         T::LevelN,
         T::EndlessN,
-        T::EndlessBest,
         T::CampaignDone,
         T::TierHard,
         T::TierVeryHard,
@@ -270,13 +268,6 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (EndlessN, Es) => "Infinito · {}",
         (EndlessN, Va) => "Infinit · {}",
         (EndlessN, Ga) => "Gan teorainn · {}",
-
-        (EndlessBest, Fr) => "Niveau {} · record {}",
-        (EndlessBest, En) => "Level {} · best {}",
-        (EndlessBest, It) => "Livello {} · record {}",
-        (EndlessBest, Es) => "Nivel {} · récord {}",
-        (EndlessBest, Va) => "Nivell {} · rècord {}",
-        (EndlessBest, Ga) => "Leibhéal {} · curiarracht {}",
 
         (CampaignDone, Fr) => "Campagne terminée !",
         (CampaignDone, En) => "Campaign complete!",
