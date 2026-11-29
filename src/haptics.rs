@@ -24,12 +24,16 @@ mod android {
     use std::ffi::CString;
 
     /// `activity.getSystemService("vibrator").vibrate(ms)`. Toute erreur Java est effacée : une
-    /// vibration manquée ne doit jamais arrêter le jeu.
+    /// vibration manquée ne doit jamais arrêter le jeu. À n'appeler que depuis la boucle du jeu (le
+    /// thread principal, déjà attaché à la JVM).
     pub fn vibrate(ms: u32) {
+        if ms == 0 {
+            return;
+        }
         unsafe {
             let env = attach_jni_env();
             let activity = ACTIVITY;
-            if env.is_null() || activity.is_null() {
+            if env.is_null() || (*env).is_null() || activity.is_null() {
                 return;
             }
             let f = &**env;
@@ -45,6 +49,10 @@ mod android {
             ) else {
                 return;
             };
+            // Une exception Java déjà pendante n'est pas la nôtre : on n'appelle rien.
+            if exc_check(env) != 0 {
+                return;
+            }
             let clear = || {
                 if exc_check(env) != 0 {
                     exc_clear(env);
@@ -54,6 +62,9 @@ mod android {
                 }
             };
             let cls = get_class(env, activity);
+            if clear() || cls.is_null() {
+                return;
+            }
             let name = CString::new("getSystemService").unwrap();
             let sig = CString::new("(Ljava/lang/String;)Ljava/lang/Object;").unwrap();
             let mid = get_method(env, cls, name.as_ptr(), sig.as_ptr());
@@ -63,13 +74,23 @@ mod android {
             }
             let service = CString::new("vibrator").unwrap();
             let jservice = new_string(env, service.as_ptr());
+            if clear() || jservice.is_null() {
+                del(env, jservice);
+                del(env, cls);
+                return;
+            }
             let vib = call_object(env, activity, mid, jservice);
             del(env, jservice);
             del(env, cls);
             if clear() || vib.is_null() {
+                del(env, vib);
                 return;
             }
             let vcls = get_class(env, vib);
+            if clear() || vcls.is_null() {
+                del(env, vib);
+                return;
+            }
             let name = CString::new("vibrate").unwrap();
             let sig = CString::new("(J)V").unwrap();
             let vmid = get_method(env, vcls, name.as_ptr(), sig.as_ptr());
