@@ -24,7 +24,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - name: Tests
-        run: cargo test --lib --release
+        run: cargo test --release
       - name: Build web
         run: ./scripts/build_web.sh
       - uses: actions/upload-pages-artifact@v3

@@ -54,29 +54,30 @@ impl Path {
     }
 }
 
-/// Lissage de Chaikin (garde les extrémités).
-fn chaikin(pts: &[Vec2], iters: usize) -> Vec<Vec2> {
-    let mut p = pts.to_vec();
-    for _ in 0..iters {
-        if p.len() < 3 {
-            return p;
-        }
-        let mut q = Vec::with_capacity(p.len() * 2);
-        q.push(p[0]);
-        for i in 0..p.len() - 1 {
-            let a = p[i];
-            let b = p[i + 1];
-            if i > 0 {
-                q.push(a * 0.75 + b * 0.25);
-            }
-            if i < p.len() - 2 {
-                q.push(a * 0.25 + b * 0.75);
-            }
-        }
-        q.push(*p.last().unwrap());
-        p = q;
+/// Arrondit chaque angle d'une ligne brisée par un congé (courbe de Bézier quadratique) de rayon au plus
+/// `r`, pour que les virages restent sur la route (contrairement à un lissage global qui coupe les coins).
+fn fillet(pts: &[Vec2], r: f32, samples: usize) -> Vec<Vec2> {
+    if pts.len() < 3 {
+        return pts.to_vec();
     }
-    p
+    let mut out = vec![pts[0]];
+    for i in 1..pts.len() - 1 {
+        let (a, p, b) = (pts[i - 1], pts[i], pts[i + 1]);
+        let (da, db) = (a.distance(p), b.distance(p));
+        if da < 1e-3 || db < 1e-3 {
+            continue;
+        }
+        let a2 = p + (a - p) / da * r.min(da * 0.5);
+        let b2 = p + (b - p) / db * r.min(db * 0.5);
+        for k in 0..=samples {
+            let t = k as f32 / samples as f32;
+            let q = a2 * (1.0 - t) * (1.0 - t) + p * 2.0 * t * (1.0 - t) + b2 * t * t;
+            out.push(q);
+        }
+    }
+    out.push(*pts.last().unwrap());
+    out.dedup_by(|a, b| a.distance(*b) < 0.01);
+    out
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -201,7 +202,7 @@ impl Layout {
         pts.push(vec2(bay.x, (t.y + bay.y) * 0.5));
         pts.push(bay);
         pts.dedup_by(|a, b| a.distance(*b) < 1.0);
-        Path::new(chaikin(&pts, 3))
+        Path::new(fillet(&pts, 24.0, 8))
     }
 }
 
@@ -1405,5 +1406,60 @@ pub fn symbol(c: Vec2, r: f32, color_idx: u8, col: Color, rot: f32) {
             circle_xf(&xf, r * 0.48, -r * 0.25, r * 0.58, col);
             tri_xf(&xf, (-r * 1.02, -r * 0.05), (r * 1.02, -r * 0.05), (0.0, r * 1.05), col);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bouchon::logic::{LevelDef, VehicleDef};
+
+    fn level(w: i32, h: i32) -> LevelDef {
+        LevelDef { w, h, vehicles: vec![VehicleDef { x: 0, y: 0, dir: 0, kind: 0, color: 0 }], garages: vec![], slots: 5, locked: 2, queue: vec![0; 4], tier: 0 }
+    }
+
+    #[test]
+    fn exit_routes_reach_their_bay_from_everywhere() {
+        for (w, h) in [(3, 3), (6, 7), (8, 9)] {
+            let lay = Layout::new(&level(w, h));
+            for x in 0..w {
+                for y in 0..h {
+                    for dir in Dir::ALL {
+                        for slot in 0..lay.bays.len() {
+                            let from = lay.cell_center((x, y));
+                            let path = lay.exit_route(from, dir, slot);
+                            let (start, _) = path.at(0.0);
+                            let (end, tan) = path.at(path.len());
+                            assert!(start.distance(from) < 1.0, "départ {w}x{h} {x},{y} {dir:?} {slot}");
+                            assert!(end.distance(lay.bay_center(slot)) < 1.0, "arrivée {w}x{h} {x},{y} {dir:?} {slot}");
+                            assert!(tan.y < 0.0, "le véhicule doit arriver en montant");
+                            // Jamais à travers le parking, sauf sur sa propre voie de sortie au départ.
+                            let lot = lay.lot;
+                            let inner = Rect::new(lot.x + 1.0, lot.y + 1.0, lot.w - 2.0, lot.h - 2.0);
+                            let mut s = 0.0;
+                            let mut left_lot = false;
+                            while s < path.len() {
+                                let (p, _) = path.at(s);
+                                if !inner.contains(p) {
+                                    left_lot = true;
+                                } else {
+                                    assert!(!left_lot, "retour dans le parking {w}x{h} {x},{y} {dir:?} {slot} à {p:?}");
+                                }
+                                s += 4.0;
+                            }
+                            assert!(path.len() < 3000.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn crowd_path_is_long_enough() {
+        let p = crowd_path();
+        assert!(p.len() / PERSON_STEP > 400.0, "capacité {}", p.len() / PERSON_STEP);
+        let (front, _) = p.at(0.0);
+        assert!((front.x - V_W * 0.5).abs() < 1.0);
     }
 }
