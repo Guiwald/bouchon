@@ -25,11 +25,24 @@
 //!    [`ATTEMPTS`] tentatives, dans une limite de travail), puis on assouplit les paramètres, puis
 //!    on rend un niveau de secours trivial.
 //!
+//! **Mécaniques** (chapitre 2 et mode infini) :
+//! - **groupes** : des couleurs « groupées » ([`GenParams::grouped`]) ; quand le plan gare un véhicule
+//!   d'une telle couleur, il découpe sa capacité en parts de 2 et 3, écrites comme des groupes. Le
+//!   plan reste valable (chaque groupe vise le plus ancien véhicule garé de sa couleur qui a de la
+//!   place, comme le moteur). On compte les pièges de remplissage le long de la solution
+//!   ([`fill_traps`]) : il en faut 1 sur un niveau normal, 2 sur un pic ;
+//! - **barrières** ([`GenParams::barriers`]) : posées après le plan, sans toucher ni la disposition
+//!   ni la file, sur des cases que le témoin ne traverse qu'après le k-ième départ de leur couleur.
+//!   On demande qu'une barrière coupe la voie d'un véhicule libre au départ ([`barred_decoys`]).
+//!
+//! Les mécaniques tirent leurs hasards d'un flux à part : un niveau sans mécanique est exactement
+//! celui d'avant leur arrivée.
+//!
 //! Tout dépend seulement de `(params, seed)` : aucun chronomètre, aucun ordre de table de hachage,
 //! aucune fonction mathématique dont le résultat varie selon la plateforme. Les niveaux du mode
 //! infini sont identiques en natif et en WASM (vérifié par empreinte).
 
-use crate::logic::{Dir, GarageDef, Kind, LevelDef, VehicleDef, MAX_COLORS};
+use crate::logic::{BarrierDef, Dir, GarageDef, Kind, LevelDef, VehicleDef, MAX_BARRIERS, MAX_COLORS};
 use crate::rng::Rng;
 use crate::skill::Skill;
 use crate::solver::{self, bit, bits, Model, Solve, St};
@@ -58,6 +71,24 @@ pub struct GenParams {
     /// aucune contrainte. C'est la vraie mesure de difficulté en Normal et en Difficile : un joueur qui
     /// réfléchit joue au moins aussi bien que l'anticipateur.
     pub look: (f32, f32),
+    /// Couleurs groupées : leurs passagers voyagent par 2 ou par 3 (0 : tout le monde seul ; au plus 2).
+    pub grouped: u8,
+    /// Barrières de couleur à poser (0 à 2).
+    pub barriers: u8,
+    /// Départs nécessaires pour lever chaque barrière (1 à 3 ; moins si le témoin ne le permet pas).
+    pub barrier_k: u8,
+}
+
+/// Mécaniques d'un niveau.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mechanics {
+    /// Couleurs groupées (0, 1, ou 2 sur les pics).
+    pub grouped: u8,
+    /// Barrières (0 à 2) et départs nécessaires pour lever chacune.
+    pub barriers: u8,
+    pub barrier_k: u8,
+    /// Niveau de pratique du chapitre 2 : plus lâche, avec une marge d'au moins 2 places.
+    pub practice: bool,
 }
 
 impl Default for GenParams {
@@ -207,6 +238,9 @@ fn shape(skill: Skill, k: f32, role: Role, garages: usize) -> GenParams {
         bus_share: c.bus_share,
         tier,
         look: look_band(skill, k, role, tightness),
+        grouped: 0,
+        barriers: 0,
+        barrier_k: 1,
     };
     set_density(&mut p, density);
     p
@@ -278,20 +312,16 @@ pub fn endless_params(n: u32, skill: Skill) -> GenParams {
     let n = n.max(1);
     // Le mode infini démarre plus loin sur la rampe en Normal et en Difficile : son niveau 1
     // ressemble au niveau 9 (Normal) ou 16 (Difficile) de la campagne, pas à un tutoriel.
-    let head = match skill {
-        Skill::Easy => 0,
-        Skill::Normal => 5,
-        Skill::Hard => 12,
-        Skill::Expert => 20,
-    };
-    let k = (n - 1 + head).min(40) as f32 / 40.0;
+    let k = endless_progress(n, skill);
     let garage_from = match skill {
         Skill::Easy => 12,
         Skill::Normal => 8,
         Skill::Hard => 5,
         Skill::Expert => 3,
     };
-    let garages = if n < garage_from {
+    let mech = endless_mechanics(n, skill);
+    let garages = if n < garage_from || (mech.grouped > 0 && mech.barriers > 0) {
+        // Au plus 2 mécaniques par niveau (garages, groupes, barrières).
         0
     } else if n % 3 == 1 && k < 0.6 {
         0
@@ -304,7 +334,89 @@ pub fn endless_params(n: u32, skill: Skill) -> GenParams {
         p.h = 10;
         set_density(&mut p, 0.5);
     }
+    set_mechanics(&mut p, skill, mech);
     p
+}
+
+/// Recopie les mécaniques dans les paramètres. En Facile, un niveau à mécanique demande que
+/// l'anticipateur gagne au moins 60 % de ses parties, quelle que soit la `tightness`.
+fn set_mechanics(p: &mut GenParams, skill: Skill, mech: Mechanics) {
+    p.grouped = mech.grouped;
+    p.barriers = mech.barriers;
+    p.barrier_k = mech.barrier_k;
+    if skill == Skill::Easy && (mech.grouped > 0 || mech.barriers > 0) {
+        p.look = (p.look.0.max(0.6), 1.0);
+    }
+}
+
+/// Progression (0 à 1) du n-ième niveau du mode infini sur la rampe.
+fn endless_progress(n: u32, skill: Skill) -> f32 {
+    let head = match skill {
+        Skill::Easy => 0,
+        Skill::Normal => 5,
+        Skill::Hard => 12,
+        Skill::Expert => 20,
+    };
+    (n.max(1) - 1 + head).min(40) as f32 / 40.0
+}
+
+/// Seuils du mode infini : les groupes apparaissent à partir de ce niveau, puis les barrières.
+pub fn endless_mechanics_from(skill: Skill) -> (u32, u32) {
+    match skill {
+        Skill::Easy => (15, 25),
+        Skill::Expert => (1, 5),
+        _ => (10, 20),
+    }
+}
+
+/// Premier niveau du mode infini à présenter une mécanique, seule : le seuil, ou le niveau suivant si
+/// le seuil est un pic.
+fn endless_intro(from: u32, skill: Skill) -> u32 {
+    if matches!(role(from, skill), Role::Hard | Role::VeryHard) {
+        from + 1
+    } else {
+        from
+    }
+}
+
+/// Premiers niveaux du mode infini avec des groupes, puis avec des barrières (chacun seul).
+pub fn endless_mechanics_intro(skill: Skill) -> (u32, u32) {
+    let (g, b) = endless_mechanics_from(skill);
+    (endless_intro(g, skill), endless_intro(b, skill))
+}
+
+/// Mécaniques du n-ième niveau du mode infini, choisies par `(n, skill)` seulement :
+/// - groupes un niveau sur deux à partir de leur premier niveau ([`endless_mechanics_intro`]), une
+///   couleur groupée, deux sur les pics ;
+/// - barrières après leur premier niveau, sur les niveaux sans groupes et sur les pics (une barrière,
+///   deux sur les gros pics) ; `k` vaut 1, puis 2 en fin de rampe (Expert : +1 sur les gros pics ;
+///   Facile : toujours 1) ;
+/// - le premier niveau de chaque mécanique la présente seule.
+pub fn endless_mechanics(n: u32, skill: Skill) -> Mechanics {
+    let n = n.max(1);
+    let (gi, bi) = endless_mechanics_intro(skill);
+    let r = role(n, skill);
+    let peak = matches!(r, Role::Hard | Role::VeryHard);
+    let late = endless_progress(n, skill) >= 0.75;
+    let barrier_k = match skill {
+        Skill::Easy => 1,
+        Skill::Expert => 1 + late as u8 + (r == Role::VeryHard) as u8,
+        _ => 1 + late as u8,
+    };
+    let none = Mechanics { grouped: 0, barriers: 0, barrier_k, practice: false };
+    if n == bi {
+        return Mechanics { barriers: 1, barrier_k: 1, ..none };
+    }
+    if n == gi {
+        return Mechanics { grouped: 1, ..none };
+    }
+    let groups = n >= gi && (n - gi) % 2 == 0;
+    let barriers = n > bi && (!groups || peak);
+    Mechanics {
+        grouped: if groups { 1 + peak as u8 } else { 0 },
+        barriers: if barriers { 1 + (r == Role::VeryHard) as u8 } else { 0 },
+        ..none
+    }
 }
 
 /// Paramètres du n-ième niveau de la campagne (n ≥ 4 ; les niveaux 1 à 3 sont faits main), utilisés
@@ -312,6 +424,9 @@ pub fn endless_params(n: u32, skill: Skill) -> GenParams {
 /// difficulté : véhicules longs au niveau 6 (bus au 13), places verrouillées au 8 (5 ouvertes et
 /// 2 verrouillées ; 4 ouvertes avant), garages au 11 (au plus 4 voitures par garage).
 pub fn campaign_params(n: u32, skill: Skill) -> GenParams {
+    if n > 40 {
+        return chapter2_params(n, skill);
+    }
     let n = n.max(4);
     let k = (n - 4).min(36) as f32 / 36.0;
     let garages = if n < 11 || (n > 11 && n % 3 == 0) {
@@ -335,6 +450,79 @@ pub fn campaign_params(n: u32, skill: Skill) -> GenParams {
     }
     p.garage_cars = p.garage_cars.min(4);
     let density = match role(n, skill) {
+        Role::Breather => lerp(curve(skill).density, k) - 0.1,
+        _ => lerp(curve(skill).density, k),
+    };
+    set_density(&mut p, density);
+    p
+}
+
+/// Mécaniques du n-ième niveau du chapitre 2 (niveaux 41 à 60 de la campagne). Les niveaux 41
+/// (groupes) et 46 (barrières) sont faits main ; ensuite :
+///
+/// | Niveaux | Contenu |
+/// |---|---|
+/// | 42–44 | pratique : une couleur groupée, une marge d'au moins 2 places |
+/// | 45 | pic : deux couleurs groupées |
+/// | 47–49 | pratique : une barrière, k = 1 |
+/// | 50 | gros pic (pic en Facile) : groupes et barrière |
+/// | 51–59 | jeu libre, pic au 55 : au plus 2 mécaniques (garages compris) |
+/// | 60 | gros pic (pic en Facile) : les deux, k = 2 |
+///
+/// En Expert, une seule pratique par mécanique (42 et 47), puis des mélanges dès le 48.
+pub fn chapter2_mechanics(n: u32, skill: Skill) -> Mechanics {
+    let m = |grouped, barriers, barrier_k, practice| Mechanics { grouped, barriers, barrier_k, practice };
+    let expert = skill == Skill::Expert;
+    match n {
+        41 | 42 => m(1, 0, 1, true),
+        43 | 44 => m(1, 0, 1, !expert),
+        45 => m(2, 0, 1, false),
+        46 | 47 => m(0, 1, 1, true),
+        48 if expert => m(1, 1, 1, false),
+        49 if expert => m(1, 1, 2, false),
+        48 | 49 => m(0, 1, 1, true),
+        50 => m(2, 1, 1 + expert as u8, false),
+        51 | 53 => m(1, 0, 1, false),
+        52 => m(0, 1, 1 + expert as u8, false),
+        54 => m(0, 1, 2 + expert as u8, false),
+        55 => m(2, 1, 1, false),
+        56 => m(0, 1, 1, false),
+        57 => m(1, 1, 1, false),
+        58 if expert => m(1, 1, 2, false),
+        58 => m(1, 0, 1, false),
+        59 => m(1, 1, 2, false),
+        60 => m(2, 1, 2, false),
+        _ => Mechanics::default(),
+    }
+}
+
+/// Paramètres du chapitre 2 (niveaux 42 à 60) : progression de 0,6 à 1,0, mêmes dents de scie,
+/// mécaniques de [`chapter2_mechanics`]. Un niveau de pratique est taillé comme une respiration,
+/// avec une `tightness` assez basse pour laisser 2 places de marge, et sans garage.
+fn chapter2_params(n: u32, skill: Skill) -> GenParams {
+    let n = n.clamp(41, 60);
+    let k = 0.6 + 0.4 * (n - 41) as f32 / 19.0;
+    let mech = chapter2_mechanics(n, skill);
+    let r = role(n, skill);
+    let shape_role = if mech.practice { Role::Breather } else { r };
+    let garages = if mech.practice || (mech.grouped > 0 && mech.barriers > 0) || n % 3 == 0 {
+        0
+    } else {
+        1 + (n % 2 == 0) as usize
+    };
+    let mut p = shape(skill, k, shape_role, garages);
+    p.tier = match r {
+        Role::Hard => 1,
+        Role::VeryHard => 2,
+        _ => 0,
+    };
+    if mech.practice {
+        p.tightness = p.tightness.min(if p.slots >= 5 { 0.45 } else { 0.2 });
+        p.look = (0.0, 1.0);
+    }
+    set_mechanics(&mut p, skill, mech);
+    p.garage_cars = p.garage_cars.min(4);
+    let density = match shape_role {
         Role::Breather => lerp(curve(skill).density, k) - 0.1,
         _ => lerp(curve(skill).density, k),
     };
@@ -518,6 +706,20 @@ fn evaluate(level: &LevelDef, p: &GenParams, best: Option<f32>, seed: u64, ctl: 
         ctl.hold = ctl.hold.saturating_sub(1).max(1);
         penalty += 0.15;
     }
+    // Les mécaniques doivent compter : des pièges de remplissage le long de la solution (groupes), une
+    // barrière qui barre un véhicule libre au départ (barrières).
+    let grouped = grouped_mask(level);
+    if grouped != 0 {
+        let traps = traps_along(&m, &s, &path, grouped);
+        ctl.work += 8 * path.len();
+        let need = if p.tier > 0 { 2 } else { 1 };
+        if traps < need {
+            penalty += 0.1 * (need - traps) as f32;
+        }
+    }
+    if !level.barriers.is_empty() && decoys(&m, &s) == 0 {
+        penalty += 0.1;
+    }
     // 3. L'anticipateur doit gagner une part de ses parties dans la bande visée (mesurée seulement si
     //    la tentative peut devenir la meilleure). Trop facile : on serre ; trop dur : la pénalité suffit.
     let (llo, lhi) = p.look;
@@ -621,9 +823,113 @@ fn build(p: &GenParams, k: &Knobs, seed: u64) -> Option<LevelDef> {
         v.color = c;
     }
     let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: p.slots, locked: p.locked, queue: vec![], tier: p.tier, par: 0, groups: vec![], barriers: vec![] };
-    level.queue = plan(&level, k, &mut rng)?;
+    // Les mécaniques tirent leurs hasards d'un flux à part : sans elles, rien ne change.
+    let mut mrng = Rng::new(mix(seed, 0x6D65_6361));
+    let grouped = if p.grouped > 0 { choose_grouped(&mut level, p.grouped as usize, colors, &mut mrng)? } else { 0 };
+    let w = plan(&level, k, grouped, &mut rng, &mut mrng)?;
+    level.queue = w.queue;
+    level.groups = w.groups;
+    if p.barriers > 0 {
+        level.barriers = place_barriers(&level, &w.moves, p.barriers, p.barrier_k, &mut mrng)?;
+    }
     Some(level)
 }
+
+/// Types de véhicules d'une couleur (bit 0 voiture, 1 camionnette, 2 bus), garages compris.
+fn kinds_of(level: &LevelDef, c: u8) -> u8 {
+    let mut k = 0u8;
+    for v in level.vehicles.iter().filter(|v| v.color == c) {
+        k |= 1 << v.kind;
+    }
+    if level.garages.iter().any(|g| g.cars.contains(&c)) {
+        k |= 1;
+    }
+    k
+}
+
+/// Choisit `want` couleurs groupées, parmi celles qui ont au moins deux véhicules de capacités
+/// différentes (sinon aucun piège n'est possible). Au besoin, échange la couleur de deux véhicules du
+/// parking, ce qui garde le nombre de véhicules de chaque couleur. Renvoie le masque des couleurs.
+fn choose_grouped(level: &mut LevelDef, want: usize, colors: usize, rng: &mut Rng) -> Option<u16> {
+    let mut mask = 0u16;
+    for _ in 0..want {
+        let cands: Vec<u8> = (0..colors as u8).filter(|&c| mask & (1 << c) == 0 && kinds_of(level, c).count_ones() >= 2).collect();
+        if !cands.is_empty() {
+            mask |= 1 << *rng.pick(&cands);
+            continue;
+        }
+        // Échange : un véhicule w de la couleur c contre un véhicule u d'un autre type.
+        let mut order: Vec<u8> = (0..colors as u8).filter(|&c| mask & (1 << c) == 0).collect();
+        rng.shuffle(&mut order);
+        let mut done = false;
+        'colors: for c in order {
+            let own: Vec<usize> = (0..level.vehicles.len()).filter(|&i| level.vehicles[i].color == c).collect();
+            for &wi in &own {
+                let mut rest = 0u8;
+                for &o in own.iter().filter(|&&o| o != wi) {
+                    rest |= 1 << level.vehicles[o].kind;
+                }
+                if level.garages.iter().any(|g| g.cars.contains(&c)) {
+                    rest |= 1;
+                }
+                if rest == 0 {
+                    continue;
+                }
+                let us: Vec<usize> = (0..level.vehicles.len())
+                    .filter(|&u| {
+                        let d = level.vehicles[u].color;
+                        d != c && mask & (1 << d) == 0 && (rest | 1 << level.vehicles[u].kind).count_ones() >= 2
+                    })
+                    .collect();
+                if !us.is_empty() {
+                    let u = *rng.pick(&us);
+                    let d = level.vehicles[u].color;
+                    level.vehicles[u].color = c;
+                    level.vehicles[wi].color = d;
+                    mask |= 1 << c;
+                    done = true;
+                    break 'colors;
+                }
+            }
+        }
+        if !done {
+            return None;
+        }
+    }
+    Some(mask)
+}
+
+/// Couleurs groupées d'un niveau (masque) : celles qui ont un groupe de plus d'une personne.
+pub fn grouped_mask(level: &LevelDef) -> u16 {
+    let mut mask = 0u16;
+    let mut i = 0;
+    for g in level.group_sizes() {
+        if g > 1 {
+            mask |= 1 << (level.queue[i] & 15);
+        }
+        i += g as usize;
+    }
+    mask
+}
+
+/// Découpe la capacité d'un véhicule d'une couleur groupée en parts de 2 et 3, à dépiler par la fin.
+/// Les véhicules longs prennent presque toujours des 3 en tête : sans 3, aucun siège ne se perd
+/// (toutes les capacités sont paires) et il n'y a pas de piège.
+fn split(cap: u8, rng: &mut Rng) -> Vec<u8> {
+    let mut parts = match cap {
+        4 => vec![2, 2],
+        6 if rng.chance(0.85) => vec![3, 3],
+        10 if rng.chance(0.9) => {
+            let orders = [[3, 3, 2, 2], [3, 2, 3, 2], [3, 2, 2, 3]];
+            rng.pick(&orders).to_vec()
+        }
+        c => vec![2; c as usize / 2],
+    };
+    parts.reverse();
+    parts
+}
+
+
 
 /// Disposition à rebours. Renvoie les véhicules (couleur 0) et les garages (voitures de couleur 0).
 fn layout(p: &GenParams, k: &Knobs, rng: &mut Rng) -> (Vec<VehicleDef>, Vec<GarageDef>) {
@@ -752,6 +1058,13 @@ fn layout(p: &GenParams, k: &Knobs, rng: &mut Rng) -> (Vec<VehicleDef>, Vec<Gara
     (vehicles, garages)
 }
 
+/// Plan témoin : la file écrite (passagers et tailles des groupes) et les coups joués.
+struct Witness {
+    queue: Vec<u8>,
+    groups: Vec<u8>,
+    moves: Vec<usize>,
+}
+
 /// Plan témoin : simule une partie et écrit la file au fur et à mesure. Chaque passager écrit monte
 /// aussitôt dans le plus ancien véhicule garé de sa couleur ; rejouer les mêmes coups dans le moteur
 /// (qui embarque dès que possible) donne donc les mêmes montées, en avance ou à l'heure, et le plan
@@ -760,17 +1073,22 @@ fn layout(p: &GenParams, k: &Knobs, rng: &mut Rng) -> (Vec<VehicleDef>, Vec<Gara
 /// Le plan garde jusqu'à `hold` véhicules garés ; quand c'est plein, il écrit des paquets de
 /// couleurs prises parmi eux (entrelacés) jusqu'à ce que l'un parte. Parfois, il va d'abord
 /// déterrer une couleur absente du haut du parking : il gare ses bloqueurs, puis la sert en premier.
-fn plan(level: &LevelDef, k: &Knobs, rng: &mut Rng) -> Option<Vec<u8>> {
+///
+/// Pour une couleur de `grouped`, un véhicule garé reçoit des parts de 2 et 3 ([`split`]), écrites
+/// comme des groupes : chacun vise le plus ancien véhicule garé de sa couleur qui a de la place, à
+/// qui il reste une somme de parts, donc au moins sa taille ; le moteur fait le même choix.
+fn plan(level: &LevelDef, k: &Knobs, grouped: u16, rng: &mut Rng, mrng: &mut Rng) -> Option<Witness> {
     let (m, mut s) = Model::from_level(level)?;
     let hold = k.hold.clamp(1, m.open.max(1));
-    let mut q: Vec<u8> = Vec::new();
+    let mut w = Witness { queue: Vec::new(), groups: Vec::new(), moves: Vec::new() };
+    let mut parts: Vec<Vec<u8>> = vec![Vec::new(); m.n];
     let mut target: Option<usize> = None;
     for _ in 0..4 * m.n + 16 {
         if s.present == 0 {
             break;
         }
         if s.ns as usize >= hold {
-            round(&m, &mut s, &mut q, k, rng);
+            round(&m, &mut s, &mut w, &mut parts, grouped, k, rng);
             continue;
         }
         let free = m.free_mask(&s);
@@ -798,24 +1116,31 @@ fn plan(level: &LevelDef, k: &Knobs, rng: &mut Rng) -> Option<Vec<u8>> {
         };
         let was_target = target == Some(v);
         m.tap(&mut s, v);
+        w.moves.push(v);
+        if grouped & (1 << m.color[v]) != 0 {
+            parts[v] = split(m.cap[v], mrng);
+        }
         if was_target {
             // La couleur déterrée passe en tête de file, avant celles de ses bloqueurs.
             target = None;
             let r = first_room(&m, &s, m.color[v]);
             let n = chunk(k, r, rng);
-            emit(&m, &mut s, &mut q, m.color[v], n);
+            emit(&m, &mut s, &mut w, &mut parts, grouped, m.color[v], n);
         } else if target.is_none() && rng.chance(k.p_emit) {
             let r = first_room(&m, &s, m.color[v]);
-            emit(&m, &mut s, &mut q, m.color[v], r);
+            emit(&m, &mut s, &mut w, &mut parts, grouped, m.color[v], r);
         }
     }
     if s.present != 0 {
         return None;
     }
     while s.ns > 0 {
-        round(&m, &mut s, &mut q, k, rng);
+        round(&m, &mut s, &mut w, &mut parts, grouped, k, rng);
     }
-    Some(q)
+    if w.groups.iter().all(|&g| g == 1) {
+        w.groups.clear();
+    }
+    Some(w)
 }
 
 /// Taille d'un paquet pour un véhicule à qui il reste `r` places.
@@ -828,14 +1153,14 @@ fn chunk(k: &Knobs, r: usize, rng: &mut Rng) -> usize {
 }
 
 /// Écrit des paquets de couleurs garées jusqu'au départ d'un véhicule.
-fn round(m: &Model, s: &mut St, q: &mut Vec<u8>, k: &Knobs, rng: &mut Rng) {
+fn round(m: &Model, s: &mut St, w: &mut Witness, parts: &mut [Vec<u8>], grouped: u16, k: &Knobs, rng: &mut Rng) {
     let start = s.ns;
     while s.ns == start && s.ns > 0 {
         let i = rng.below(s.ns as usize);
         let c = m.color[s.slot_v[i] as usize];
         let r = first_room(m, s, c);
         let n = chunk(k, r, rng);
-        emit(m, s, q, c, n);
+        emit(m, s, w, parts, grouped, c, n);
     }
 }
 
@@ -889,13 +1214,165 @@ fn pick_bit(mask: u128, rng: &mut Rng) -> usize {
     bits(mask).nth(k).unwrap_or(0)
 }
 
-/// Écrit `n` passagers de couleur `c` (ils montent aussitôt).
-fn emit(m: &Model, s: &mut St, q: &mut Vec<u8>, c: u8, n: usize) {
-    for _ in 0..n {
-        let ok = m.board_color(s, c);
-        debug_assert!(ok);
-        q.push(c);
+/// Écrit `n` passagers de couleur `c` (ils montent aussitôt). Pour une couleur groupée : les parts
+/// suivantes du plus ancien véhicule garé de cette couleur, jusqu'à `n` passagers au moins.
+fn emit(m: &Model, s: &mut St, w: &mut Witness, parts: &mut [Vec<u8>], grouped: u16, c: u8, n: usize) {
+    if grouped & (1 << c) == 0 {
+        for _ in 0..n {
+            let ok = m.board_color(s, c);
+            debug_assert!(ok);
+            w.queue.push(c);
+            w.groups.push(1);
+        }
+        return;
     }
+    let mut done = 0;
+    while done < n {
+        let Some(i) = (0..s.ns as usize).find(|&i| m.color[s.slot_v[i] as usize] == c) else { break };
+        let Some(g) = parts[s.slot_v[i] as usize].pop() else { break };
+        let ok = m.board_group(s, c, g);
+        debug_assert!(ok);
+        w.queue.extend(std::iter::repeat(c).take(g as usize));
+        w.groups.push(g);
+        done += g as usize;
+    }
+}
+
+/// Pose `count` barrières après le plan, sans toucher ni la disposition ni la file. On rejoue le
+/// témoin (`moves`) dans le modèle : t(C, k) est le coup après lequel a lieu le k-ième départ de C, e(v)
+/// le rang de sortie de v. Une case vide reçoit une barrière (C, k) si elle coupe au moins une voie,
+/// si tous les véhicules dont la voie la traverse sortent après t(C, k), si t(C, k) tombe dans les deux
+/// premiers tiers du témoin, et si ce n'est ni un garage ni sa case de sortie : le témoin reste
+/// valable. On préfère un leurre (la voie d'un véhicule libre au départ, d'une couleur demandée avant
+/// t(C, k)), puis une couleur C différente de celles des véhicules barrés ; la première barrière doit
+/// être un tel leurre, sinon la tentative est rejetée. Si `k` ne se place nulle part, on essaie
+/// `k - 1`.
+fn place_barriers(level: &LevelDef, moves: &[usize], count: u8, want_k: u8, rng: &mut Rng) -> Option<Vec<BarrierDef>> {
+    let (m, s0) = Model::from_level(level)?;
+    let len = moves.len();
+    let mut s = s0.clone();
+    let mut exit = vec![usize::MAX; m.n];
+    let mut departs: Vec<Vec<usize>> = vec![Vec::new(); 16];
+    let mut head_after = Vec::with_capacity(len);
+    for (i, &v) in moves.iter().enumerate() {
+        if m.free_mask(&s) & bit(v) == 0 {
+            return None;
+        }
+        exit[v] = i;
+        m.tap(&mut s, v);
+        m.board_all(&mut s);
+        for c in 0..16u8 {
+            if m.color_mask[c as usize] != 0 {
+                let d = m.departed(&s, c) as usize;
+                while departs[c as usize].len() < d {
+                    departs[c as usize].push(i);
+                }
+            }
+        }
+        head_after.push(s.head as usize);
+    }
+    if !m.won(&s) {
+        return None;
+    }
+    let mut first_pos = [usize::MAX; 16];
+    for (i, &c) in m.queue.iter().enumerate().rev() {
+        first_pos[c as usize] = i;
+    }
+    let w = level.w;
+    let cbit = |x: i32, y: i32| if x >= 0 && y >= 0 && x < w && y < level.h { bit((y * w + x) as usize) } else { 0 };
+    let mut banned = s0.occ;
+    for g in &level.garages {
+        let f = g.front();
+        banned |= cbit(g.x, g.y) | cbit(f.0, f.1);
+    }
+    let mut out: Vec<BarrierDef> = Vec::new();
+    for _ in 0..count.min(MAX_BARRIERS as u8) {
+        let mut best: Option<(u32, usize, u8, u8)> = None;
+        for k in (1..=want_k.clamp(1, 3)).rev() {
+            for cell in 0..(w * level.h) as usize {
+                if banned & bit(cell) != 0 {
+                    continue;
+                }
+                let lanes: Vec<usize> = (0..m.n).filter(|&v| m.lane[v] & bit(cell) != 0).collect();
+                let Some(e_min) = lanes.iter().map(|&v| exit[v]).min() else { continue };
+                let barred: u16 = lanes.iter().fold(0, |a, &v| a | 1 << m.color[v]);
+                for c in 0..16u8 {
+                    let Some(&t) = departs[c as usize].get(k as usize - 1) else { continue };
+                    if e_min <= t || 3 * t > 2 * len {
+                        continue;
+                    }
+                    let decoy = lanes.iter().any(|&v| s0.lot & bit(v) != 0 && m.lane[v] & s0.occ == 0 && first_pos[m.color[v] as usize] < head_after[t]);
+                    let score = 8 * decoy as u32 + 2 * (barred & (1 << c) == 0) as u32 + rng.below(3) as u32;
+                    if best.is_none_or(|b| score > b.0) {
+                        best = Some((score, cell, c, k));
+                    }
+                }
+            }
+            if best.is_some() {
+                break;
+            }
+        }
+        let (score, cell, color, k) = best?;
+        if out.is_empty() && score < 8 {
+            return None; // la première barrière doit barrer un véhicule libre au départ
+        }
+        banned |= bit(cell);
+        out.push(BarrierDef { x: cell as i32 % w, y: cell as i32 / w, color, k });
+    }
+    Some(out)
+}
+
+/// Pièges de remplissage le long de `path` : états où un véhicule libre d'une couleur groupée, autre
+/// que le coup joué, mène à un siège perdu dans les embarquements qui suivent.
+fn traps_along(m: &Model, s0: &St, path: &[usize], grouped: u16) -> usize {
+    let mut s = s0.clone();
+    let mut traps = 0;
+    for &v in path {
+        let trap = bits(m.free_mask(&s)).any(|u| {
+            u != v && grouped & (1 << m.color[u]) != 0 && {
+                let mut t = s.clone();
+                m.tap(&mut t, u);
+                m.board_all(&mut t);
+                m.lost(&t)
+            }
+        });
+        traps += trap as usize;
+        m.tap(&mut s, v);
+        m.board_all(&mut s);
+    }
+    traps
+}
+
+/// Véhicules libres au départ (aucun véhicule ni garage sur leur voie) mais barrés par une barrière.
+fn decoys(m: &Model, s0: &St) -> usize {
+    bits(s0.lot).filter(|&v| m.lane[v] & s0.bar != 0 && m.lane[v] & s0.occ & !s0.bar == 0).count()
+}
+
+/// Pièges de remplissage le long d'une solution du niveau (voir le module) ; 0 si le solveur n'en
+/// trouve pas avec `budget` nœuds.
+pub fn fill_traps(level: &LevelDef, budget: usize) -> usize {
+    let grouped = grouped_mask(level);
+    let Some((m, s)) = Model::from_level(level) else { return 0 };
+    match (grouped, m.solve(&s, m.open, budget).0) {
+        (0, _) => 0,
+        (_, Solve::Solved(path)) => traps_along(&m, &s, &path, grouped),
+        _ => 0,
+    }
+}
+
+/// Véhicules « libres mais barrés » au départ : rien sur leur voie qu'une barrière fermée.
+pub fn barred_decoys(level: &LevelDef) -> usize {
+    Model::from_level(level).map_or(0, |(m, s)| decoys(&m, &s))
+}
+
+/// Le même niveau, tout le monde voyageant seul (pour mesurer l'effet des groupes).
+pub fn without_groups(level: &LevelDef) -> LevelDef {
+    LevelDef { groups: vec![], ..level.clone() }
+}
+
+/// Le même niveau sans barrière (pour mesurer l'effet des barrières).
+pub fn without_barriers(level: &LevelDef) -> LevelDef {
+    LevelDef { barriers: vec![], ..level.clone() }
 }
 
 /// Places restantes dans le premier véhicule garé de couleur `c`.
@@ -946,6 +1423,9 @@ fn sanitize(p: &GenParams) -> GenParams {
             let lo = unit(p.look.0);
             (lo, unit(p.look.1).max(lo))
         },
+        grouped: p.grouped.min(2).min(p.colors.clamp(1, MAX_COLORS) as u8),
+        barriers: p.barriers.min(MAX_BARRIERS as u8),
+        barrier_k: p.barrier_k.clamp(1, 3),
     }
 }
 
@@ -963,6 +1443,8 @@ fn relax(p: &GenParams, stage: u64) -> GenParams {
         q.garages = 0;
         q.long_ratio = p.long_ratio * 0.5;
         q.tightness = 0.0;
+        q.grouped = 0;
+        q.barriers = 0;
     }
     q
 }
@@ -1030,9 +1512,43 @@ mod tests {
             let colors = p.colors;
             level.vehicles.iter_mut().for_each(|v| v.color = rng.below(colors) as u8);
             level.garages.iter_mut().for_each(|g| g.cars.iter_mut().for_each(|c| *c = rng.below(colors) as u8));
-            level.queue = plan(&level, &k, &mut rng).expect("plan");
+            let w = plan(&level, &k, 0, &mut rng, &mut Rng::new(seed)).expect("plan");
+            level.queue = w.queue;
             check(&level);
         }
+    }
+
+    /// Même chose avec des couleurs groupées et des barrières posées après le plan : le témoin reste
+    /// une preuve, le solveur le confirme, et sa solution gagne dans le moteur.
+    #[test]
+    fn witness_with_mechanics_is_a_proof() {
+        let (mut grouped, mut barred, mut traps, mut decoys) = (0, 0, 0, 0);
+        for seed in 0..80u64 {
+            let p = sanitize(&endless_params(10 + seed as u32 % 30, Skill::Hard));
+            let k = Knobs::new((seed % 7) as f32 / 6.0, (seed % 5) as f32 / 4.0, 1 + seed as usize % p.slots as usize);
+            let mut rng = Rng::new(seed);
+            let (vehicles, garages) = layout(&p, &k, &mut rng);
+            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, ..Default::default() };
+            let colors = p.colors;
+            level.vehicles.iter_mut().for_each(|v| v.color = rng.below(colors) as u8);
+            level.garages.iter_mut().for_each(|g| g.cars.iter_mut().for_each(|c| *c = rng.below(colors) as u8));
+            let mut mrng = Rng::new(seed ^ 99);
+            let Some(mask) = choose_grouped(&mut level, 1 + seed as usize % 2, colors, &mut mrng) else { continue };
+            let w = plan(&level, &k, mask, &mut rng, &mut mrng).expect("plan");
+            level.queue = w.queue;
+            level.groups = w.groups;
+            if let Some(b) = place_barriers(&level, &w.moves, 1 + (seed % 3 == 0) as u8, 1 + (seed % 2) as u8, &mut mrng) {
+                level.barriers = b;
+            }
+            check(&level);
+            assert_eq!(grouped_mask(&level), mask, "{}", level.to_json());
+            assert!(level.groups.iter().all(|&g| g == 2 || g == 3 || g == 1));
+            grouped += 1;
+            barred += !level.barriers.is_empty() as usize;
+            traps += (fill_traps(&level, 200_000) > 0) as usize;
+            decoys += (barred_decoys(&level) > 0) as usize;
+        }
+        assert!(grouped > 60 && barred > 40 && traps > 20 && decoys > 10, "{grouped} {barred} {traps} {decoys}");
     }
 
     /// Mode infini, niveaux 1 à 60 dans les trois difficultés : valides, résolubles, lisibles, et
@@ -1063,10 +1579,41 @@ mod tests {
                 assert!(level.w <= 8 && level.h <= 10 && level.color_count() <= 7, "{n} {skill:?}");
                 assert!(!big || (n >= 45 && n % 10 == 5), "{n} {skill:?} {}x{}", level.w, level.h);
                 assert!(level.garages.iter().all(|g| g.cars.len() <= 4));
+                // Les mécaniques prévues sont là, au plus 2 par niveau (garages compris).
+                let groups = grouped_mask(&level).count_ones() as u8;
+                assert_eq!(groups, p.grouped, "{n} {skill:?}");
+                assert_eq!(level.barriers.len(), p.barriers as usize, "{n} {skill:?}");
+                assert!(level.barriers.iter().all(|b| b.k <= p.barrier_k) && (p.barriers == 0 || barred_decoys(&level) > 0), "{n} {skill:?}");
+                let mechanics = (!level.garages.is_empty()) as u8 + (groups > 0) as u8 + (!level.barriers.is_empty()) as u8;
+                assert!(mechanics <= 2, "{n} {skill:?}");
             }
             println!("{skill:?} : niveaux 1..=60 en {} ms, pire {} ms (niveau {})", total / 1000, worst.0 / 1000, worst.1);
             if cfg!(not(debug_assertions)) {
                 assert!(worst.0 < 300_000, "{skill:?} : niveau {} trop lent : {} ms", worst.1, worst.0 / 1000);
+            }
+        }
+    }
+
+    /// Le calendrier des mécaniques du mode infini : groupes un niveau sur deux à partir du seuil,
+    /// barrières ensuite ; le premier niveau de chacune la présente seule, hors d'un pic.
+    #[test]
+    fn endless_mechanics_schedule() {
+        for skill in Skill::ALL {
+            let (gf, bf) = endless_mechanics_from(skill);
+            let (gi, bi) = endless_mechanics_intro(skill);
+            assert!(gi >= gf && gi <= gf + 1 && bi >= bf && bi <= bf + 1);
+            for n in 1..=80 {
+                let m = endless_mechanics(n, skill);
+                assert_eq!(m.grouped > 0, n >= gi && (n - gi) % 2 == 0 && n != bi, "{n} {skill:?}");
+                assert_eq!(m.barriers > 0, n >= bi && (n == bi || m.grouped == 0 || role(n, skill) != Role::Normal && role(n, skill) != Role::Breather), "{n} {skill:?}");
+                assert!(m.grouped <= 2 && m.barriers <= 2 && (1..=3).contains(&m.barrier_k));
+                assert!(skill == Skill::Expert || m.barrier_k <= 2);
+                if n == gi || n == bi {
+                    assert!(m.grouped <= 1 && m.barriers <= 1 && (m.grouped == 0 || m.barriers == 0));
+                    assert!(!matches!(role(n, skill), Role::Hard | Role::VeryHard));
+                }
+                let p = endless_params(n, skill);
+                assert!(!(p.grouped > 0 && p.barriers > 0 && p.garages > 0), "{n} {skill:?}");
             }
         }
     }
