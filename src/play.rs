@@ -1,0 +1,1336 @@
+//! Écran de jeu : disposition, animations, entrées, bonus, fin de partie.
+
+use macroquad::prelude::*;
+
+use bouchon::logic::{Blocker, Cell, Dir, GameState, LevelDef, TapResult, VState};
+use bouchon::solver::{solve, Solve};
+
+use crate::gfx::*;
+use crate::sfx::Sfx;
+use crate::Ctx;
+
+// ---------------------------------------------------------------------------------------------------
+// Chemins
+// ---------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+pub struct Path {
+    pts: Vec<Vec2>,
+    cum: Vec<f32>,
+}
+
+impl Path {
+    pub fn new(pts: Vec<Vec2>) -> Path {
+        let mut cum = Vec::with_capacity(pts.len());
+        let mut acc = 0.0;
+        for i in 0..pts.len() {
+            if i > 0 {
+                acc += pts[i].distance(pts[i - 1]);
+            }
+            cum.push(acc);
+        }
+        Path { pts, cum }
+    }
+
+    pub fn len(&self) -> f32 {
+        *self.cum.last().unwrap_or(&0.0)
+    }
+
+    /// Position et tangente unitaire à l'abscisse `s`.
+    pub fn at(&self, s: f32) -> (Vec2, Vec2) {
+        if self.pts.len() < 2 {
+            return (self.pts.first().copied().unwrap_or(Vec2::ZERO), vec2(0.0, -1.0));
+        }
+        let s = s.clamp(0.0, self.len());
+        let i = match self.cum.binary_search_by(|c| c.partial_cmp(&s).unwrap()) {
+            Ok(i) => i.min(self.pts.len() - 2),
+            Err(i) => (i.max(1) - 1).min(self.pts.len() - 2),
+        };
+        let seg = self.cum[i + 1] - self.cum[i];
+        let t = if seg > 1e-4 { (s - self.cum[i]) / seg } else { 0.0 };
+        let d = self.pts[i + 1] - self.pts[i];
+        let tan = if d.length() > 1e-4 { d.normalize() } else { vec2(0.0, -1.0) };
+        (self.pts[i] + d * t, tan)
+    }
+}
+
+/// Lissage de Chaikin (garde les extrémités).
+fn chaikin(pts: &[Vec2], iters: usize) -> Vec<Vec2> {
+    let mut p = pts.to_vec();
+    for _ in 0..iters {
+        if p.len() < 3 {
+            return p;
+        }
+        let mut q = Vec::with_capacity(p.len() * 2);
+        q.push(p[0]);
+        for i in 0..p.len() - 1 {
+            let a = p[i];
+            let b = p[i + 1];
+            if i > 0 {
+                q.push(a * 0.75 + b * 0.25);
+            }
+            if i < p.len() - 2 {
+                q.push(a * 0.25 + b * 0.75);
+            }
+        }
+        q.push(*p.last().unwrap());
+        p = q;
+    }
+    p
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Disposition
+// ---------------------------------------------------------------------------------------------------
+
+pub const CROWD_TOP: f32 = 92.0;
+pub const CROWD_BOTTOM: f32 = 528.0;
+pub const BAY_Y: f32 = 552.0;
+pub const BAY_W: f32 = 90.0;
+pub const BAY_H: f32 = 122.0;
+const PERSON_STEP: f32 = 9.0;
+const ROAD: f32 = 26.0;
+
+pub struct Layout {
+    pub lot: Rect,
+    pub cell: f32,
+    pub ring: Rect,
+    pub bays: Vec<Rect>,
+    pub crowd: Path,
+}
+
+impl Layout {
+    pub fn new(level: &LevelDef) -> Layout {
+        let zone = Rect::new(44.0, 732.0, 632.0, 408.0);
+        let cell = (zone.w / level.w as f32).min(zone.h / level.h as f32).min(86.0);
+        let (lw, lh) = (cell * level.w as f32, cell * level.h as f32);
+        let lot = Rect::new(V_W * 0.5 - lw * 0.5, zone.y + (zone.h - lh) * 0.5, lw, lh);
+        let ring = Rect::new(lot.x - ROAD, lot.y - ROAD, lot.w + 2.0 * ROAD, lot.h + 2.0 * ROAD);
+        let n = (level.slots + level.locked) as usize;
+        let gap = 8.0;
+        let total = n as f32 * BAY_W + (n.max(1) - 1) as f32 * gap;
+        let x0 = V_W * 0.5 - total * 0.5;
+        let bays = (0..n).map(|i| Rect::new(x0 + i as f32 * (BAY_W + gap), BAY_Y, BAY_W, BAY_H)).collect();
+        Layout { lot, cell, ring, bays, crowd: crowd_path() }
+    }
+
+    pub fn cell_center(&self, (x, y): (i32, i32)) -> Vec2 {
+        vec2(self.lot.x + (x as f32 + 0.5) * self.cell, self.lot.y + (y as f32 + 0.5) * self.cell)
+    }
+
+    /// Centre d'un véhicule du parking (tête en `(x, y)`).
+    pub fn vehicle_center(&self, x: i32, y: i32, dir: Dir, cells: i32) -> Vec2 {
+        let (dx, dy) = dir.delta();
+        self.cell_center((x, y)) - vec2(dx as f32, dy as f32) * self.cell * (cells - 1) as f32 * 0.5
+    }
+
+    pub fn lot_dims(&self, cells: i32) -> (f32, f32) {
+        (self.cell * cells as f32 - self.cell * 0.16, self.cell * 0.7)
+    }
+
+    pub fn bay_center(&self, slot: usize) -> Vec2 {
+        let b = self.bays[slot];
+        vec2(b.x + b.w * 0.5, b.y + b.h * 0.5 - 6.0)
+    }
+
+    pub fn cell_at(&self, p: Vec2) -> Option<(i32, i32)> {
+        if !self.lot.contains(p) {
+            return None;
+        }
+        Some((((p.x - self.lot.x) / self.cell) as i32, ((p.y - self.lot.y) / self.cell) as i32))
+    }
+
+    /// Route d'un véhicule qui sort du parking : jusqu'au périphérique, autour, puis vers sa place.
+    pub fn exit_route(&self, from: Vec2, dir: Dir, slot: usize) -> Path {
+        let r = self.ring;
+        let e = match dir {
+            Dir::Up => vec2(from.x, r.y),
+            Dir::Down => vec2(from.x, r.y + r.h),
+            Dir::Left => vec2(r.x, from.y),
+            Dir::Right => vec2(r.x + r.w, from.y),
+        };
+        let bay = self.bay_center(slot);
+        let t = vec2(bay.x.clamp(r.x, r.x + r.w), r.y);
+        let per = 2.0 * (r.w + r.h);
+        let param = |p: Vec2| -> f32 {
+            if (p.y - r.y).abs() < 0.5 {
+                p.x - r.x
+            } else if (p.x - (r.x + r.w)).abs() < 0.5 {
+                r.w + (p.y - r.y)
+            } else if (p.y - (r.y + r.h)).abs() < 0.5 {
+                r.w + r.h + (r.x + r.w - p.x)
+            } else {
+                2.0 * r.w + r.h + (r.y + r.h - p.y)
+            }
+        };
+        let corners = [(r.w, vec2(r.x + r.w, r.y)), (r.w + r.h, vec2(r.x + r.w, r.y + r.h)), (2.0 * r.w + r.h, vec2(r.x, r.y + r.h)), (per, vec2(r.x, r.y))];
+        let se = param(e);
+        let st = param(t);
+        let cw = (st - se).rem_euclid(per);
+        let mut pts = vec![from, e];
+        if cw <= per - cw {
+            // Sens horaire : coins rencontrés entre se et se+cw.
+            let mut list: Vec<(f32, Vec2)> = Vec::new();
+            for &(cp, c) in &corners {
+                for k in [0.0, per] {
+                    let d = cp + k - se;
+                    if d > 0.5 && d < cw - 0.5 {
+                        list.push((d, c));
+                    }
+                }
+            }
+            list.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+            pts.extend(list.into_iter().map(|x| x.1));
+        } else {
+            let ccw = per - cw;
+            let mut list: Vec<(f32, Vec2)> = Vec::new();
+            for &(cp, c) in &corners {
+                for k in [0.0, per] {
+                    let d = se - (cp - per + k);
+                    let d = d.rem_euclid(per);
+                    if d > 0.5 && d < ccw - 0.5 {
+                        list.push((d, c));
+                    }
+                }
+            }
+            list.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+            list.dedup_by(|a, b| a.1.distance(b.1) < 1.0);
+            pts.extend(list.into_iter().map(|x| x.1));
+        }
+        pts.push(t);
+        pts.push(vec2(bay.x, (t.y + bay.y) * 0.5));
+        pts.push(bay);
+        pts.dedup_by(|a, b| a.distance(*b) < 1.0);
+        Path::new(chaikin(&pts, 3))
+    }
+}
+
+/// Le chemin en serpentin de la foule ; l'abscisse 0 est la tête de file, juste au-dessus des places.
+fn crowd_path() -> Path {
+    let (xl, xr) = (54.0, 666.0);
+    let y0 = CROWD_BOTTOM - 26.0;
+    let gap = 46.0;
+    let rows = (((y0 - CROWD_TOP - 14.0) / gap) as i32 + 1).max(1);
+    let mut pts = vec![vec2(V_W * 0.5, y0)];
+    let mut going_left = true;
+    for r in 0..rows {
+        let y = y0 - r as f32 * gap;
+        let end = if going_left { xl } else { xr };
+        pts.push(vec2(end, y));
+        if r + 1 < rows {
+            // Demi-tour
+            let c = vec2(end, y - gap * 0.5);
+            for k in 1..8 {
+                let a = std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * k as f32 / 8.0;
+                let a = if going_left { a } else { std::f32::consts::PI - a };
+                pts.push(c + vec2(a.cos(), a.sin()) * gap * 0.5);
+            }
+        }
+        going_left = !going_left;
+    }
+    Path::new(pts)
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Visuels
+// ---------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+enum Mode {
+    Hidden,
+    Lot,
+    Spawning { t: f32, from: Vec2 },
+    Bump { t: f32, dist: f32 },
+    Wiggle { t: f32 },
+    Driving { path: Path, s: f32, v: f32, slot: usize, from_dims: (f32, f32) },
+    Parked { slot: usize },
+    Leaving { t: f32, from: Vec2 },
+    Gone,
+}
+
+#[derive(Clone, Debug)]
+struct VCar {
+    pos: Vec2,
+    angle: f32,
+    dims: (f32, f32),
+    scale: f32,
+    alpha: f32,
+    mode: Mode,
+    shake: f32,
+    shake_dir: Vec2,
+    pulse: f32,
+    landed: u32,
+    leave_delay: f32,
+}
+
+struct Hop {
+    from: Vec2,
+    vehicle: usize,
+    color: u8,
+    t: f32,
+}
+
+struct Particle {
+    pos: Vec2,
+    vel: Vec2,
+    life: f32,
+    max: f32,
+    color: Color,
+    size: f32,
+    rot: f32,
+    spin: f32,
+    confetti: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayKind {
+    Campaign(usize),
+    Endless(u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    Won,
+    Lost,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayAction {
+    None,
+    Home,
+    /// Niveau suivant (campagne) ou suivant (infini).
+    Next,
+    Retry,
+}
+
+/// Slots slot -> bouton bonus.
+const B_UNDO: usize = 0;
+const B_SLOT: usize = 1;
+const B_MAGNET: usize = 2;
+
+pub struct Play {
+    pub level: LevelDef,
+    pub kind: PlayKind,
+    st: GameState,
+    lay: Layout,
+    cars: Vec<VCar>,
+    garage_shake: Vec<f32>,
+    hops: Vec<Hop>,
+    parts: Vec<Particle>,
+    undo: Vec<GameState>,
+    queue_shift: f32,
+    board_timer: f32,
+    time: f32,
+    outcome: Option<Outcome>,
+    settle: f32,
+    outcome_t: f32,
+    pub fails: u32,
+    banner: Option<(String, f32)>,
+    hint_seq: Vec<usize>,
+    hint_i: usize,
+    tutorial: bool,
+    slot_flash: f32,
+    unlock_flash: Vec<f32>,
+    reward: Option<usize>,
+    pressed: Option<u32>,
+}
+
+impl Play {
+    pub fn new(level: LevelDef, kind: PlayKind, fails: u32, ctx: &mut Ctx) -> Play {
+        let st = GameState::new(&level);
+        let lay = Layout::new(&level);
+        let n_slots = st.slots.len();
+        let mut p = Play {
+            garage_shake: vec![0.0; st.garages.len()],
+            cars: Vec::new(),
+            level,
+            kind,
+            st,
+            lay,
+            hops: Vec::new(),
+            parts: Vec::new(),
+            undo: Vec::new(),
+            queue_shift: 0.0,
+            board_timer: 0.0,
+            time: 0.0,
+            outcome: None,
+            settle: 0.0,
+            outcome_t: 0.0,
+            fails,
+            banner: None,
+            hint_seq: Vec::new(),
+            hint_i: 0,
+            tutorial: false,
+            slot_flash: 0.0,
+            unlock_flash: vec![0.0; n_slots],
+            reward: None,
+            pressed: None,
+        };
+        p.sync_visuals();
+        p.intro_hints(ctx);
+        if fails >= 3 {
+            p.compute_hint();
+            if !p.hint_seq.is_empty() {
+                p.banner = Some(("Coup de pouce : suis la voiture qui brille.".into(), 6.0));
+            }
+        }
+        p
+    }
+
+    fn intro_hints(&mut self, ctx: &mut Ctx) {
+        let PlayKind::Campaign(i) = self.kind else { return };
+        if i == 0 {
+            self.tutorial = true;
+            self.banner = Some(("Touche une voiture : elle file tout droit, dans le sens de sa flèche.".into(), 1e9));
+            return;
+        }
+        if i == 1 {
+            self.banner = Some(("Une voiture bloquée cogne et revient : libère d'abord sa voie.".into(), 7.0));
+            return;
+        }
+        let has_long = self.level.vehicles.iter().any(|v| v.kind > 0);
+        let checks: [(&str, bool, &str); 3] = [
+            ("garage", !self.level.garages.is_empty(), "Le garage fait sortir ses voitures une par une, quand la case devant lui est libre."),
+            ("locked", self.level.locked > 0, "Places cadenassées : le bonus « + Place » en ouvre une. Garde-le pour les coups durs !"),
+            ("long", has_long, "Camionnettes et bus prennent plus de place… et plus de passagers (6 et 10)."),
+        ];
+        for (key, present, text) in checks {
+            if present && !ctx.save.seen(key) {
+                ctx.save.mark_seen(key);
+                ctx.save.store();
+                self.banner = Some((text.into(), 8.0));
+                return;
+            }
+        }
+    }
+
+    fn compute_hint(&mut self) {
+        if let Solve::Solved(seq) = solve(&self.level, 300_000) {
+            self.hint_seq = seq;
+            self.hint_i = 0;
+        }
+    }
+
+    /// Recrée les visuels à partir de l'état logique (début de partie, annulation).
+    fn sync_visuals(&mut self) {
+        self.cars = self
+            .st
+            .vehicles
+            .iter()
+            .map(|v| {
+                let cells = v.kind.len();
+                let (pos, dims, mode) = match v.state {
+                    VState::InGarage => (self.lay.vehicle_center(v.x, v.y, v.dir, cells), self.lay.lot_dims(cells), Mode::Hidden),
+                    VState::Lot => (self.lay.vehicle_center(v.x, v.y, v.dir, cells), self.lay.lot_dims(cells), Mode::Lot),
+                    VState::Slot(s) => (self.lay.bay_center(s), slot_dims(cells), Mode::Parked { slot: s }),
+                    VState::Gone => (Vec2::ZERO, (0.0, 0.0), Mode::Gone),
+                };
+                let angle = if matches!(v.state, VState::Slot(_)) { 0.0 } else { v.dir.angle() };
+                VCar { pos, angle, dims, scale: 1.0, alpha: 1.0, mode, shake: 0.0, shake_dir: Vec2::ZERO, pulse: 0.0, landed: v.filled, leave_delay: 0.0 }
+            })
+            .collect();
+        self.hops.clear();
+        self.queue_shift = 0.0;
+    }
+
+    fn settled(&self) -> bool {
+        self.hops.is_empty()
+            && self.cars.iter().all(|c| matches!(c.mode, Mode::Hidden | Mode::Lot | Mode::Parked { .. } | Mode::Gone | Mode::Bump { .. } | Mode::Wiggle { .. }))
+    }
+
+    // -----------------------------------------------------------------------------------------------
+    // Mise à jour
+    // -----------------------------------------------------------------------------------------------
+
+    pub fn update(&mut self, ctx: &mut Ctx, mouse: Option<Vec2>) -> PlayAction {
+        let dt = get_frame_time().min(1.0 / 20.0);
+        self.time += dt;
+        if let Some((_, t)) = &mut self.banner {
+            *t -= dt;
+            if *t <= 0.0 {
+                self.banner = None;
+            }
+        }
+        self.slot_flash = (self.slot_flash - dt).max(0.0);
+        for f in &mut self.unlock_flash {
+            *f = (*f - dt).max(0.0);
+        }
+        for g in &mut self.garage_shake {
+            *g = (*g - dt).max(0.0);
+        }
+
+        // Entrées
+        if let Some(m) = mouse {
+            if let Some(a) = self.click(ctx, m) {
+                return a;
+            }
+        }
+
+        self.update_cars(ctx, dt);
+        self.update_boarding(ctx, dt);
+        self.update_particles(dt);
+
+        // Fin de partie
+        if self.outcome.is_none() {
+            let done = self.st.is_won() || self.st.is_stuck();
+            if done && self.settled() && self.cars.iter().all(|c| !matches!(c.mode, Mode::Leaving { .. })) {
+                self.settle += dt;
+                if self.settle > 0.35 {
+                    if self.st.is_won() {
+                        self.outcome = Some(Outcome::Won);
+                        ctx.audio.play(Sfx::Win);
+                        self.reward = Some(self.reward_kind());
+                        if let Some(b) = self.reward {
+                            ctx.save.boosters[b] += 1;
+                        }
+                        for _ in 0..120 {
+                            let c = palette(rand::gen_range(0, 8) as u8);
+                            self.confetti(vec2(rand::gen_range(60.0, 660.0), -20.0), c, vec2(rand::gen_range(-60.0, 60.0), rand::gen_range(100.0, 380.0)));
+                        }
+                    } else {
+                        self.outcome = Some(Outcome::Lost);
+                        ctx.audio.play(Sfx::Lose);
+                    }
+                    self.outcome_t = 0.0;
+                }
+            } else {
+                self.settle = 0.0;
+            }
+        } else {
+            self.outcome_t += dt;
+        }
+        PlayAction::None
+    }
+
+    fn reward_kind(&self) -> usize {
+        match self.kind {
+            PlayKind::Campaign(i) => [B_UNDO, B_MAGNET, B_SLOT][i % 3],
+            PlayKind::Endless(n) => [B_UNDO, B_MAGNET, B_SLOT][n as usize % 3],
+        }
+    }
+
+    fn click(&mut self, ctx: &mut Ctx, m: Vec2) -> Option<PlayAction> {
+        // Boutons du haut
+        if home_rect().contains(m) {
+            ctx.audio.play(Sfx::Click);
+            return Some(PlayAction::Home);
+        }
+        if restart_rect().contains(m) && self.outcome != Some(Outcome::Won) {
+            ctx.audio.play(Sfx::Click);
+            return Some(PlayAction::Retry);
+        }
+        // Écrans de fin
+        if let Some(o) = self.outcome {
+            if self.outcome_t < 0.4 {
+                return None;
+            }
+            let (r1, r2, r3) = end_buttons();
+            match o {
+                Outcome::Won => {
+                    if r1.contains(m) {
+                        ctx.audio.play(Sfx::Click);
+                        return Some(PlayAction::Next);
+                    }
+                    if r2.contains(m) {
+                        ctx.audio.play(Sfx::Click);
+                        return Some(PlayAction::Home);
+                    }
+                }
+                Outcome::Lost => {
+                    if r1.contains(m) {
+                        ctx.audio.play(Sfx::Click);
+                        self.fails += 1;
+                        return Some(PlayAction::Retry);
+                    }
+                    // Continuer avec un bonus
+                    if r2.contains(m) {
+                        if let Some(b) = self.rescue_booster(ctx) {
+                            if self.use_booster(ctx, b) {
+                                self.outcome = None;
+                                self.settle = 0.0;
+                            }
+                        }
+                    }
+                    let _ = r3;
+                }
+            }
+            return None;
+        }
+        // Bonus
+        for b in 0..3 {
+            if booster_rect(b).contains(m) {
+                self.use_booster(ctx, b);
+                return None;
+            }
+        }
+        // Parking
+        if let Some(c) = self.lay.cell_at(m) {
+            if let Cell::Vehicle(id) = self.st.cell(c) {
+                self.tap(ctx, id);
+            } else if let Some(id) = self.nearest_vehicle(m) {
+                self.tap(ctx, id);
+            }
+        }
+        None
+    }
+
+    /// Tolérance : un tap dans une case vide tout près d'un véhicule le sélectionne.
+    fn nearest_vehicle(&self, m: Vec2) -> Option<usize> {
+        let mut best = None;
+        let mut bd = self.lay.cell * 0.55;
+        for v in &self.st.vehicles {
+            if v.state != VState::Lot {
+                continue;
+            }
+            for c in v.cells() {
+                let d = self.lay.cell_center(c).distance(m);
+                if d < bd {
+                    bd = d;
+                    best = Some(v.id);
+                }
+            }
+        }
+        best
+    }
+
+    fn tap(&mut self, ctx: &mut Ctx, id: usize) {
+        let before = self.st.clone();
+        match self.st.tap(id) {
+            TapResult::Exit { id, slot, spawned } => {
+                self.undo.push(before);
+                if self.undo.len() > 60 {
+                    self.undo.remove(0);
+                }
+                ctx.audio.play(Sfx::Go);
+                let v = &self.st.vehicles[id];
+                let cells = v.kind.len();
+                let car = &mut self.cars[id];
+                let path = self.lay.exit_route(car.pos, v.dir, slot);
+                car.mode = Mode::Driving { path, s: 0.0, v: 420.0, slot, from_dims: car.dims };
+                for sid in spawned {
+                    let g = self.st.vehicles[sid].garage.unwrap_or(0);
+                    let gpos = self.lay.cell_center((self.st.garages[g].x, self.st.garages[g].y));
+                    let c = &mut self.cars[sid];
+                    c.mode = Mode::Spawning { t: 0.0, from: gpos };
+                    c.pos = gpos;
+                    ctx.audio.play_vol(Sfx::Spawn, 0.7);
+                    self.garage_shake[g] = 0.2;
+                }
+                let _ = cells;
+                if self.tutorial {
+                    self.tutorial = false;
+                    self.banner = Some(("Garée ! Les passagers de sa couleur montent. Pleine, elle s'en va.".into(), 6.0));
+                }
+                if self.hint_i < self.hint_seq.len() {
+                    if self.hint_seq[self.hint_i] == id {
+                        self.hint_i += 1;
+                    } else {
+                        self.hint_seq.clear();
+                    }
+                }
+            }
+            TapResult::Blocked { id, blocker, free } => {
+                ctx.audio.play(Sfx::Bump);
+                let dist = free as f32 * self.lay.cell + self.lay.cell * 0.12;
+                let dir = self.st.vehicles[id].dir;
+                let (dx, dy) = dir.delta();
+                self.cars[id].mode = Mode::Bump { t: 0.0, dist };
+                match blocker {
+                    Blocker::Vehicle(o) => {
+                        self.cars[o].shake = 0.3;
+                        self.cars[o].shake_dir = vec2(dx as f32, dy as f32);
+                    }
+                    Blocker::Garage(g) => self.garage_shake[g] = 0.3,
+                }
+            }
+            TapResult::NoFreeSlot { id } => {
+                ctx.audio.play(Sfx::NoSlot);
+                self.cars[id].mode = Mode::Wiggle { t: 0.0 };
+                self.slot_flash = 0.6;
+            }
+            TapResult::NotInLot => {}
+        }
+    }
+
+    /// Bonus à proposer quand on est coincé.
+    fn rescue_booster(&self, ctx: &Ctx) -> Option<usize> {
+        if self.st.locked_slots() > 0 && ctx.save.boosters[B_SLOT] > 0 {
+            Some(B_SLOT)
+        } else if ctx.save.boosters[B_MAGNET] > 0 && self.magnet_useful() {
+            Some(B_MAGNET)
+        } else if ctx.save.boosters[B_UNDO] > 0 && !self.undo.is_empty() {
+            Some(B_UNDO)
+        } else {
+            None
+        }
+    }
+
+    fn magnet_useful(&self) -> bool {
+        let parked: Vec<u8> = self.st.slots.iter().flatten().map(|&id| self.st.vehicles[id].color).collect();
+        !parked.is_empty() && self.st.queue_colors().any(|c| parked.contains(&c))
+    }
+
+    fn booster_available(&self, ctx: &Ctx, b: usize) -> bool {
+        ctx.save.boosters[b] > 0
+            && match b {
+                B_UNDO => !self.undo.is_empty(),
+                B_SLOT => self.st.locked_slots() > 0,
+                _ => self.magnet_useful(),
+            }
+    }
+
+    fn use_booster(&mut self, ctx: &mut Ctx, b: usize) -> bool {
+        if !self.booster_available(ctx, b) {
+            ctx.audio.play(Sfx::NoSlot);
+            if ctx.save.boosters[b] == 0 {
+                self.banner = Some(("Plus de bonus de ce type : gagne des niveaux pour en récupérer.".into(), 3.0));
+            }
+            return false;
+        }
+        match b {
+            B_UNDO => {
+                if let Some(prev) = self.undo.pop() {
+                    self.st = prev;
+                    self.sync_visuals();
+                    self.hint_seq.clear();
+                    ctx.audio.play(Sfx::Click);
+                }
+            }
+            B_SLOT => {
+                if let Some(s) = self.st.unlock_slot() {
+                    self.unlock_flash[s] = 1.0;
+                    ctx.audio.play(Sfx::Unlock);
+                    let c = self.lay.bay_center(s);
+                    for _ in 0..30 {
+                        self.confetti(c, rgb(255, 220, 90), vec2(rand::gen_range(-200.0, 200.0), rand::gen_range(-320.0, -80.0)));
+                    }
+                }
+            }
+            _ => {
+                let moved = self.st.magnet();
+                if moved > 0 {
+                    ctx.audio.play(Sfx::Magnet);
+                    self.queue_shift = 0.0;
+                    let front = self.lay.crowd.at(0.0).0;
+                    for _ in 0..24 {
+                        self.puff(front + vec2(rand::gen_range(-40.0, 40.0), rand::gen_range(-30.0, 10.0)), rgb(255, 255, 255));
+                    }
+                }
+            }
+        }
+        ctx.save.boosters[b] -= 1;
+        ctx.save.store();
+        true
+    }
+
+    fn update_cars(&mut self, ctx: &mut Ctx, dt: f32) {
+        let cell = self.lay.cell;
+        for id in 0..self.cars.len() {
+            let v = &self.st.vehicles[id];
+            let cells = v.kind.len();
+            let dir = v.dir;
+            let base = self.lay.vehicle_center(v.x, v.y, v.dir, cells);
+            let car = &mut self.cars[id];
+            car.shake = (car.shake - dt).max(0.0);
+            car.pulse = (car.pulse - dt * 4.0).max(0.0);
+            let (dx, dy) = dir.delta();
+            let fwd = vec2(dx as f32, dy as f32);
+            match &mut car.mode {
+                Mode::Hidden | Mode::Gone => {}
+                Mode::Lot => {
+                    car.pos = base;
+                    car.angle = dir.angle();
+                }
+                Mode::Spawning { t, from } => {
+                    *t += dt;
+                    let k = ease_out_back(*t / 0.3);
+                    car.pos = *from + (base - *from) * k;
+                    car.scale = 0.5 + 0.5 * k.min(1.0);
+                    car.angle = dir.angle();
+                    if *t >= 0.3 {
+                        car.scale = 1.0;
+                        car.mode = Mode::Lot;
+                    }
+                }
+                Mode::Bump { t, dist } => {
+                    *t += dt;
+                    let off = if *t < 0.09 {
+                        *dist * ease_in_out(*t / 0.09)
+                    } else {
+                        *dist * (1.0 - ease_out_back((*t - 0.09) / 0.26))
+                    };
+                    car.pos = base + fwd * off;
+                    if *t >= 0.35 {
+                        car.mode = Mode::Lot;
+                        car.pos = base;
+                    }
+                }
+                Mode::Wiggle { t } => {
+                    *t += dt;
+                    let side = vec2(-fwd.y, fwd.x);
+                    car.pos = base + side * (*t * 50.0).sin() * 4.0 * (1.0 - *t / 0.35).max(0.0);
+                    if *t >= 0.35 {
+                        car.mode = Mode::Lot;
+                        car.pos = base;
+                    }
+                }
+                Mode::Driving { path, s, v, slot, from_dims } => {
+                    *v = (*v + 5200.0 * dt).min(1700.0);
+                    *s += *v * dt;
+                    let total = path.len();
+                    let (p, tan) = path.at(*s);
+                    car.pos = p;
+                    let target = tan.x.atan2(-tan.y);
+                    car.angle = lerp_angle(car.angle, target, 1.0 - (-dt * 22.0).exp());
+                    let k = (*s / total).clamp(0.0, 1.0);
+                    let sd = slot_dims(cells);
+                    car.dims = (from_dims.0 + (sd.0 - from_dims.0) * k, from_dims.1 + (sd.1 - from_dims.1) * k);
+                    if *s >= total {
+                        let sl = *slot;
+                        car.pos = path.at(total).0;
+                        car.angle = 0.0;
+                        car.dims = sd;
+                        car.pulse = 1.0;
+                        car.mode = Mode::Parked { slot: sl };
+                    }
+                }
+                Mode::Parked { .. } => {
+                    car.angle = 0.0;
+                    let cap = v.kind.capacity();
+                    if car.landed >= cap && v.state == VState::Gone {
+                        car.leave_delay += dt;
+                        if car.leave_delay > 0.12 {
+                            let from = car.pos;
+                            car.mode = Mode::Leaving { t: 0.0, from };
+                            ctx.audio.play_vol(Sfx::Honk, 0.8);
+                            let col = palette(v.color);
+                            for _ in 0..22 {
+                                self.parts.push(confetti_part(from, col, vec2(rand::gen_range(-220.0, 220.0), rand::gen_range(-380.0, -120.0))));
+                            }
+                        }
+                    }
+                }
+                Mode::Leaving { t, from } => {
+                    *t += dt;
+                    let k = (*t / 0.45).min(1.0);
+                    car.pos = *from - vec2(0.0, 70.0 * k * k);
+                    car.alpha = 1.0 - k;
+                    car.scale = 1.0 + 0.3 * k;
+                    if k >= 1.0 {
+                        car.mode = Mode::Gone;
+                    }
+                }
+            }
+            let _ = cell;
+        }
+    }
+
+    fn update_boarding(&mut self, ctx: &mut Ctx, dt: f32) {
+        // La file avance en douceur.
+        self.queue_shift = (self.queue_shift - dt * (16.0 + self.queue_shift * 5.0)).max(0.0);
+        self.board_timer -= dt;
+        let rate = 0.055;
+        while self.board_timer <= 0.0 {
+            let cars = &self.cars;
+            let ready = |id: usize| matches!(cars[id].mode, Mode::Parked { .. });
+            let Some(b) = self.st.board_one(ready) else {
+                self.board_timer = 0.0;
+                break;
+            };
+            self.board_timer += rate;
+            let lateral = lateral_of(b.person);
+            let (p, tan) = self.lay.crowd.at(self.queue_shift * PERSON_STEP);
+            let from = p + vec2(-tan.y, tan.x) * lateral;
+            self.hops.push(Hop { from, vehicle: b.vehicle, color: b.color, t: 0.0 });
+            self.queue_shift += 1.0;
+        }
+        let mut landed = Vec::new();
+        self.hops.retain_mut(|h| {
+            h.t += dt;
+            if h.t >= HOP_TIME {
+                landed.push(h.vehicle);
+                false
+            } else {
+                true
+            }
+        });
+        for id in landed {
+            self.cars[id].landed += 1;
+            self.cars[id].pulse = 1.0;
+            ctx.audio.pop();
+            if self.cars[id].landed == self.st.vehicles[id].kind.capacity() {
+                ctx.audio.reset_pop();
+            }
+        }
+    }
+
+    fn confetti(&mut self, p: Vec2, c: Color, v: Vec2) {
+        self.parts.push(confetti_part(p, c, v));
+    }
+
+    fn puff(&mut self, p: Vec2, c: Color) {
+        let a = rand::gen_range(0.0, std::f32::consts::TAU);
+        let sp = rand::gen_range(30.0, 120.0);
+        self.parts.push(Particle { pos: p, vel: vec2(a.cos(), a.sin()) * sp, life: 0.0, max: rand::gen_range(0.3, 0.6), color: c, size: rand::gen_range(5.0, 11.0), rot: 0.0, spin: 0.0, confetti: false });
+    }
+
+    fn update_particles(&mut self, dt: f32) {
+        for p in &mut self.parts {
+            p.life += dt;
+            p.pos += p.vel * dt;
+            if p.confetti {
+                p.vel.y += 700.0 * dt;
+                p.vel *= 1.0 - 1.2 * dt;
+                p.rot += p.spin * dt;
+            } else {
+                p.vel *= 1.0 - 4.0 * dt;
+            }
+        }
+        self.parts.retain(|p| p.life < p.max);
+    }
+
+    // -----------------------------------------------------------------------------------------------
+    // Dessin
+    // -----------------------------------------------------------------------------------------------
+
+    pub fn draw(&self, ctx: &Ctx, view: Rect, mouse_pos: Vec2) {
+        let font = &ctx.fonts.main;
+        draw_backdrop(view);
+        self.draw_crowd(ctx);
+        self.draw_bays(ctx);
+        self.draw_lot(font);
+        // Voitures : parking, puis garées, puis en mouvement par-dessus.
+        let hint_target = self.hint_seq.get(self.hint_i).copied();
+        let tut_target = if self.tutorial { self.st.exitable().first().copied() } else { None };
+        for pass in 0..3 {
+            for (id, car) in self.cars.iter().enumerate() {
+                let p = match car.mode {
+                    Mode::Hidden | Mode::Gone => continue,
+                    Mode::Lot | Mode::Spawning { .. } | Mode::Bump { .. } | Mode::Wiggle { .. } => 0,
+                    Mode::Parked { .. } => 1,
+                    Mode::Driving { .. } | Mode::Leaving { .. } => 2,
+                };
+                if p != pass {
+                    continue;
+                }
+                if pass == 0 && (Some(id) == hint_target || Some(id) == tut_target) {
+                    let pulse = 0.5 + 0.5 * (self.time * 6.0).sin();
+                    let (l, w) = car.dims;
+                    let xf = Xf::new(car.pos, car.angle, 1.0);
+                    rrect_xf(&xf, 0.0, 0.0, w + 14.0 + pulse * 6.0, l + 14.0 + pulse * 6.0, w * 0.5, Color::new(1.0, 0.95, 0.4, 0.55 + 0.3 * pulse));
+                }
+                self.draw_car(ctx, id, car);
+            }
+        }
+        for h in &self.hops {
+            let k = (h.t / HOP_TIME).clamp(0.0, 1.0);
+            let to = self.cars[h.vehicle].pos + vec2(0.0, -8.0);
+            let p = h.from + (to - h.from) * k + vec2(0.0, -70.0 * 4.0 * k * (1.0 - k));
+            draw_person(p, palette(h.color), 1.0 - 0.35 * k);
+        }
+        for p in &self.parts {
+            let a = 1.0 - (p.life / p.max).powi(2);
+            if p.confetti {
+                let xf = Xf::new(p.pos, p.rot, 1.0);
+                rrect_xf(&xf, 0.0, 0.0, p.size, p.size * 0.55, 1.0, alpha(p.color, a));
+            } else {
+                draw_circle(p.pos.x, p.pos.y, p.size * (0.6 + p.life / p.max), alpha(p.color, a * 0.7));
+            }
+        }
+        self.draw_hud(ctx, mouse_pos);
+        if let Some((text, t)) = &self.banner {
+            let a = (t * 3.0).min(1.0);
+            draw_banner(font, text, CROWD_TOP + 8.0, a);
+        }
+        if let Some(o) = self.outcome {
+            self.draw_outcome(ctx, o);
+        }
+    }
+
+    fn draw_car(&self, ctx: &Ctx, id: usize, car: &VCar) {
+        let v = &self.st.vehicles[id];
+        let shake = if car.shake > 0.0 { car.shake_dir * (car.shake * 60.0).sin() * 5.0 * (car.shake / 0.3) } else { Vec2::ZERO };
+        let s = car.scale * (1.0 + 0.08 * car.pulse);
+        let xf = Xf::new(car.pos + shake, car.angle, s);
+        let col = palette(v.color);
+        let in_lot = matches!(car.mode, Mode::Lot | Mode::Bump { .. } | Mode::Wiggle { .. } | Mode::Spawning { .. });
+        let arrow = if in_lot || matches!(car.mode, Mode::Driving { .. }) { Some(WHITE) } else { None };
+        draw_vehicle(&xf, v.kind.len(), car.dims.0, car.dims.1, col, arrow, car.alpha);
+        if ctx.save.symbols && car.alpha > 0.5 {
+            let cells = v.kind.len();
+            let y = if cells == 1 { -car.dims.0 * 0.5 + car.dims.0 * 0.11 } else { car.dims.0 * 0.5 - car.dims.0 * 0.12 / cells as f32 };
+            let r = (car.dims.1 * 0.13).max(3.5);
+            symbol(xf.p(0.0, y), r * s, v.color, Color::new(1.0, 1.0, 1.0, 0.85 * car.alpha), car.angle);
+        }
+    }
+
+    fn draw_crowd(&self, ctx: &Ctx) {
+        let font = &ctx.fonts.main;
+        // Allée
+        let path = &self.lay.crowd;
+        let total = path.len();
+        let mut s = 0.0;
+        while s < total {
+            let (p, _) = path.at(s);
+            draw_circle(p.x, p.y, 21.0, PLAZA_DARK);
+            s += 10.0;
+        }
+        // Passagers, de l'arrière vers l'avant (l'avant est dessiné par-dessus).
+        let walking = self.queue_shift > 0.02;
+        let colors: Vec<(usize, u8)> = self.st.queue_order[self.st.head..].iter().map(|&p| (p, self.st.queue[p])).collect();
+        let max_k = ((total / PERSON_STEP) as usize).min(colors.len());
+        for k in (0..max_k).rev() {
+            let (person, c) = colors[k];
+            let s = (k as f32 + self.queue_shift) * PERSON_STEP;
+            if s > total {
+                continue;
+            }
+            let (p, tan) = path.at(s);
+            let nrm = vec2(-tan.y, tan.x);
+            let bob = if walking { ((self.time * 16.0) + person as f32 * 1.7).sin() * 1.6 } else { 0.0 };
+            let pos = p + nrm * lateral_of(person) + vec2(0.0, bob);
+            draw_person(pos, palette(c), 1.0);
+        }
+        // Tête de file : bulle avec sa couleur
+        if let Some(c) = self.st.head_color() {
+            let (p, _) = path.at(self.queue_shift * PERSON_STEP);
+            let pulse = 0.5 + 0.5 * (self.time * 5.0).sin();
+            draw_circle_lines(p.x, p.y, 15.0 + pulse * 3.0, 3.0, Color::new(1.0, 1.0, 1.0, 0.8));
+            let b = vec2(p.x + 48.0, p.y - 26.0);
+            rrect(b.x - 22.0, b.y - 18.0, 44.0, 36.0, 12.0, WHITE);
+            draw_triangle(vec2(b.x - 14.0, b.y + 12.0), vec2(b.x - 2.0, b.y + 16.0), vec2(b.x - 22.0, b.y + 26.0), WHITE);
+            draw_circle(b.x, b.y, 12.0, palette(c));
+            if ctx.save.symbols {
+                symbol(b, 6.0, c, WHITE, 0.0);
+            }
+        }
+        // Compteur
+        let left = self.st.queue_len();
+        if left > 0 {
+            let txt = format!("{left}");
+            rrect(V_W - 104.0, CROWD_TOP - 4.0, 92.0, 40.0, 20.0, Color::new(1.0, 1.0, 1.0, 0.85));
+            draw_person(vec2(V_W - 82.0, CROWD_TOP + 16.0), INK, 0.8);
+            text_c(font, &txt, V_W - 46.0, CROWD_TOP + 16.0, 24.0, INK);
+        }
+    }
+
+    fn draw_bays(&self, ctx: &Ctx) {
+        let font = &ctx.fonts.main;
+        // Bande d'asphalte
+        draw_rectangle(-400.0, BAY_Y - 18.0, V_W + 800.0, BAY_H + 36.0, ASPHALT_DARK);
+        draw_rectangle(-400.0, BAY_Y - 18.0, V_W + 800.0, 4.0, shade(ASPHALT_DARK, 1.2));
+        let flash = self.slot_flash > 0.0 && ((self.slot_flash * 14.0) as i32) % 2 == 0;
+        for (i, b) in self.lay.bays.iter().enumerate() {
+            let locked = i >= self.st.unlocked;
+            let col = if flash && !locked { rgb(255, 110, 100) } else { Color::new(1.0, 1.0, 1.0, 0.75) };
+            if locked {
+                rrect(b.x + 4.0, b.y + 4.0, b.w - 8.0, b.h - 8.0, 16.0, Color::new(0.0, 0.0, 0.0, 0.18));
+                icon_lock(vec2(b.x + b.w * 0.5, b.y + b.h * 0.5), 46.0, Color::new(1.0, 1.0, 1.0, 0.55), 5.0);
+            } else {
+                dashed_rrect(b.x + 4.0, b.y + 4.0, b.w - 8.0, b.h - 8.0, 16.0, 3.0, 10.0, col);
+            }
+            if self.unlock_flash[i] > 0.0 {
+                let a = self.unlock_flash[i];
+                rrect(b.x, b.y, b.w, b.h, 18.0, Color::new(1.0, 0.95, 0.5, 0.6 * a));
+            }
+            // Places restantes du véhicule garé
+            if let Some(id) = self.st.slots[i] {
+                let car = &self.cars[id];
+                if matches!(car.mode, Mode::Parked { .. }) {
+                    let v = &self.st.vehicles[id];
+                    let left = v.kind.capacity().saturating_sub(car.landed);
+                    let c = palette(v.color);
+                    let bx = b.x + b.w * 0.5;
+                    let by = b.y + b.h + 2.0;
+                    rrect(bx - 26.0, by - 15.0, 52.0, 30.0, 10.0, shade(c, 0.6));
+                    rrect(bx - 24.0, by - 17.0, 48.0, 28.0, 9.0, c);
+                    text_c_outline(font, &format!("{left}"), bx, by - 3.0, 22.0, WHITE, shade(c, 0.45));
+                }
+            }
+        }
+    }
+
+    fn draw_lot(&self, font: &Font) {
+        let r = self.lay.ring;
+        let lot = self.lay.lot;
+        // Périphérique
+        rrect(r.x - ROAD, r.y - ROAD, r.w + 2.0 * ROAD, r.h + 2.0 * ROAD, ROAD * 1.6, shade(ASPHALT, 0.85));
+        rrect(r.x - ROAD + 3.0, r.y - ROAD + 3.0, r.w + 2.0 * ROAD - 6.0, r.h + 2.0 * ROAD - 6.0, ROAD * 1.5, ASPHALT);
+        // Pointillés du périphérique
+        let dash = Color::new(1.0, 1.0, 1.0, 0.35);
+        let mut x = r.x + 10.0;
+        while x < r.x + r.w - 10.0 {
+            draw_rectangle(x, r.y - 1.5, 14.0, 3.0, dash);
+            draw_rectangle(x, r.y + r.h - 1.5, 14.0, 3.0, dash);
+            x += 28.0;
+        }
+        let mut y = r.y + 10.0;
+        while y < r.y + r.h - 10.0 {
+            draw_rectangle(r.x - 1.5, y, 3.0, 14.0, dash);
+            draw_rectangle(r.x + r.w - 1.5, y, 3.0, 14.0, dash);
+            y += 28.0;
+        }
+        // Parking
+        rrect(lot.x - 6.0, lot.y - 6.0, lot.w + 12.0, lot.h + 12.0, 14.0, shade(ASPHALT_DARK, 0.9));
+        rrect(lot.x - 3.0, lot.y - 3.0, lot.w + 6.0, lot.h + 6.0, 12.0, ASPHALT_DARK);
+        let c = self.lay.cell;
+        for gx in 0..self.st.w {
+            for gy in 0..self.st.h {
+                let x = lot.x + gx as f32 * c;
+                let y = lot.y + gy as f32 * c;
+                rrect(x + 2.0, y + 2.0, c - 4.0, c - 4.0, c * 0.14, Color::new(1.0, 1.0, 1.0, 0.045));
+            }
+        }
+        // Garages
+        for (gi, g) in self.st.garages.iter().enumerate() {
+            let center = self.lay.cell_center((g.x, g.y));
+            let sh = self.garage_shake[gi];
+            let off = if sh > 0.0 { vec2((sh * 70.0).sin() * 4.0, 0.0) } else { Vec2::ZERO };
+            draw_garage(font, center + off, c, g.dir, g.remaining());
+        }
+    }
+
+    fn draw_hud(&self, ctx: &Ctx, mouse: Vec2) {
+        let font = &ctx.fonts.main;
+        // Barre du haut
+        let title = match self.kind {
+            PlayKind::Campaign(i) => format!("Niveau {}", i + 1),
+            PlayKind::Endless(n) => format!("Infini · {n}"),
+        };
+        text_c_outline(font, &title, V_W * 0.5, 40.0, 40.0, WHITE, INK);
+        if self.level.tier > 0 {
+            let (txt, col) = if self.level.tier == 1 { ("Difficile", rgb(232, 76, 61)) } else { ("Très difficile", rgb(142, 68, 173)) };
+            let w = text_size(font, txt, 20.0).x + 28.0;
+            rrect(V_W * 0.5 - w * 0.5, 66.0, w, 28.0, 14.0, col);
+            text_c(font, txt, V_W * 0.5, 80.0, 20.0, WHITE);
+        }
+        round_button(home_rect(), rgb(255, 255, 255), home_rect().contains(mouse) && is_mouse_button_down(MouseButton::Left));
+        let hr = home_rect();
+        icon_home(vec2(hr.x + hr.w * 0.5, hr.y + hr.h * 0.5 - 4.0), 34.0, INK);
+        if self.outcome != Some(Outcome::Won) {
+            let rr = restart_rect();
+            round_button(rr, rgb(255, 255, 255), rr.contains(mouse) && is_mouse_button_down(MouseButton::Left));
+            icon_restart(vec2(rr.x + rr.w * 0.5, rr.y + rr.h * 0.5 - 4.0), 36.0, INK, 5.0);
+        }
+        // Bonus
+        let names = ["Annuler", "+ Place", "Aimant"];
+        let colors = [rgb(90, 160, 240), rgb(250, 180, 50), rgb(236, 90, 120)];
+        for b in 0..3 {
+            let r = booster_rect(b);
+            let avail = self.booster_available(ctx, b) && self.outcome.is_none();
+            let col = if avail { colors[b] } else { mix(colors[b], rgb(150, 150, 160), 0.7) };
+            let pressed = avail && r.contains(mouse) && is_mouse_button_down(MouseButton::Left);
+            button_face(r, col, pressed, 22.0);
+            let dy = button_content_dy(pressed);
+            let ic = vec2(r.x + 40.0, r.y + r.h * 0.5 + dy);
+            match b {
+                B_UNDO => icon_undo(ic, 40.0, WHITE, 5.0),
+                B_SLOT => {
+                    icon_plus(ic + vec2(-2.0, 0.0), 32.0, WHITE, 7.0);
+                }
+                _ => icon_magnet(ic, 42.0, WHITE, rgb(200, 210, 230)),
+            }
+            text_c_outline(font, names[b], r.x + r.w * 0.5 + 22.0, r.y + r.h * 0.5 + dy, 24.0, WHITE, shade(col, 0.5));
+            let n = ctx.save.boosters[b];
+            let bc = vec2(r.x + r.w - 6.0, r.y - 2.0 + dy);
+            draw_circle(bc.x, bc.y, 16.0, if n > 0 { rgb(255, 255, 255) } else { rgb(220, 220, 225) });
+            text_c(font, &format!("{n}"), bc.x, bc.y, 20.0, INK);
+        }
+    }
+
+    fn draw_outcome(&self, ctx: &Ctx, o: Outcome) {
+        let font = &ctx.fonts.main;
+        let k = ease_out_back((self.outcome_t / 0.35).min(1.0));
+        draw_rectangle(-1000.0, -1000.0, 3000.0, 4000.0, Color::new(0.06, 0.07, 0.15, 0.45 * (self.outcome_t / 0.25).min(1.0)));
+        let card = Rect::new(80.0, 380.0, 560.0, 470.0);
+        let cy = card.y + (1.0 - k) * 300.0;
+        rrect(card.x + 4.0, cy + 10.0, card.w, card.h, 34.0, Color::new(0.0, 0.0, 0.1, 0.25));
+        rrect(card.x, cy, card.w, card.h, 34.0, rgb(255, 250, 240));
+        let (r1, r2, _) = end_buttons();
+        let off = cy - card.y;
+        let r1 = Rect::new(r1.x, r1.y + off, r1.w, r1.h);
+        let r2 = Rect::new(r2.x, r2.y + off, r2.w, r2.h);
+        match o {
+            Outcome::Won => {
+                text_c_outline(font, "Bravo !", V_W * 0.5, cy + 80.0, 76.0, rgb(255, 210, 60), rgb(200, 90, 20));
+                for i in 0..3 {
+                    let t = ((self.outcome_t - 0.25 - i as f32 * 0.15) / 0.3).clamp(0.0, 1.0);
+                    let s = ease_out_back(t);
+                    let c = vec2(V_W * 0.5 + (i as f32 - 1.0) * 90.0, cy + 175.0 - if i == 1 { 14.0 } else { 0.0 });
+                    icon_star(c + vec2(2.0, 4.0), 40.0 * s, Color::new(0.0, 0.0, 0.0, 0.15));
+                    icon_star(c, 40.0 * s, rgb(255, 200, 40));
+                }
+                if let Some(b) = self.reward {
+                    let names = ["Annuler", "+ Place", "Aimant"];
+                    text_c(font, &format!("Bonus gagné : +1 {}", names[b]), V_W * 0.5, cy + 250.0, 28.0, INK);
+                }
+                button_face(r1, rgb(76, 190, 100), false, 26.0);
+                text_c_outline(font, "Suivant", r1.x + r1.w * 0.5, r1.y + r1.h * 0.5 - 7.0, 36.0, WHITE, rgb(40, 120, 60));
+                button_face(r2, rgb(150, 160, 190), false, 26.0);
+                text_c_outline(font, "Menu", r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, 30.0, WHITE, rgb(80, 90, 120));
+            }
+            Outcome::Lost => {
+                text_c_outline(font, "Bouchon !", V_W * 0.5, cy + 80.0, 72.0, rgb(255, 120, 100), rgb(140, 30, 30));
+                text_c(font, "Plus de place, et personne ne peut monter.", V_W * 0.5, cy + 160.0, 26.0, INK);
+                button_face(r1, rgb(76, 190, 100), false, 26.0);
+                text_c_outline(font, "Recommencer", r1.x + r1.w * 0.5, r1.y + r1.h * 0.5 - 7.0, 34.0, WHITE, rgb(40, 120, 60));
+                if let Some(b) = self.rescue_booster(ctx) {
+                    let labels = ["Annuler le dernier coup", "Ouvrir une place", "Aimant : faire passer devant"];
+                    button_face(r2, rgb(250, 180, 50), false, 26.0);
+                    text_c_outline(font, labels[b], r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, 26.0, WHITE, rgb(160, 90, 10));
+                    text_c(font, &format!("(bonus : {} en réserve)", ctx.save.boosters[b]), V_W * 0.5, r2.y + r2.h + 26.0, 20.0, shade(INK, 1.4));
+                } else {
+                    text_c(font, "Pas de bonus utile en réserve.", V_W * 0.5, r2.y + r2.h * 0.5 - 4.0, 22.0, shade(INK, 1.5));
+                }
+            }
+        }
+    }
+}
+
+const HOP_TIME: f32 = 0.24;
+
+fn lateral_of(person: usize) -> f32 {
+    let base = [0.0, -12.5, 12.5][person % 3];
+    let jitter = (((person * 2654435761) >> 7) % 7) as f32 - 3.0;
+    base + jitter * 0.7
+}
+
+fn slot_dims(cells: i32) -> (f32, f32) {
+    match cells {
+        1 => (64.0, 44.0),
+        2 => (92.0, 44.0),
+        _ => (112.0, 44.0),
+    }
+}
+
+fn confetti_part(p: Vec2, c: Color, v: Vec2) -> Particle {
+    Particle {
+        pos: p,
+        vel: v,
+        life: 0.0,
+        max: rand::gen_range(0.8, 1.6),
+        color: shade(c, rand::gen_range(0.9, 1.2)),
+        size: rand::gen_range(8.0, 14.0),
+        rot: rand::gen_range(0.0, 6.0),
+        spin: rand::gen_range(-12.0, 12.0),
+        confetti: true,
+    }
+}
+
+pub fn home_rect() -> Rect {
+    Rect::new(16.0, 14.0, 64.0, 60.0)
+}
+
+pub fn restart_rect() -> Rect {
+    Rect::new(V_W - 80.0, 14.0, 64.0, 60.0)
+}
+
+fn booster_rect(b: usize) -> Rect {
+    let w = 214.0;
+    let gap = 15.0;
+    let x0 = V_W * 0.5 - (3.0 * w + 2.0 * gap) * 0.5;
+    Rect::new(x0 + b as f32 * (w + gap), 1186.0, w, 72.0)
+}
+
+fn end_buttons() -> (Rect, Rect, Rect) {
+    (Rect::new(150.0, 380.0 + 300.0, 420.0, 76.0), Rect::new(150.0, 380.0 + 300.0 + 96.0, 420.0, 64.0), Rect::new(0.0, 0.0, 0.0, 0.0))
+}
+
+pub fn round_button(r: Rect, col: Color, pressed: bool) {
+    button_face(r, col, pressed, 20.0);
+}
+
+pub fn draw_backdrop(view: Rect) {
+    // Herbe partout, place piétonne en haut.
+    draw_rectangle(view.x, view.y, view.w, view.h, GRASS);
+    let step = 48.0;
+    let mut y = (view.y / step).floor() * step;
+    while y < view.y + view.h {
+        let mut x = (view.x / step).floor() * step;
+        while x < view.x + view.w {
+            if (((x / step) as i32 + (y / step) as i32) & 1) == 0 {
+                draw_rectangle(x, y, step, step, GRASS_DARK);
+            }
+            x += step;
+        }
+        y += step;
+    }
+    rrect(14.0, CROWD_TOP - 6.0, V_W - 28.0, CROWD_BOTTOM - CROWD_TOP + 6.0, 30.0, shade(PLAZA, 0.92));
+    rrect(18.0, CROWD_TOP - 2.0, V_W - 36.0, CROWD_BOTTOM - CROWD_TOP - 4.0, 28.0, PLAZA);
+}
+
+fn draw_banner(font: &Font, text: &str, top: f32, a: f32) {
+    let size = 24.0;
+    let max_w = 600.0;
+    // Coupe en lignes
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for w in text.split(' ') {
+        let cand = if cur.is_empty() { w.to_string() } else { format!("{cur} {w}") };
+        if text_size(font, &cand, size).x > max_w && !cur.is_empty() {
+            lines.push(cur);
+            cur = w.to_string();
+        } else {
+            cur = cand;
+        }
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    let h = lines.len() as f32 * 32.0 + 20.0;
+    let y = top;
+    rrect(V_W * 0.5 - max_w * 0.5 - 20.0, y, max_w + 40.0, h, 18.0, Color::new(0.1, 0.12, 0.22, 0.86 * a));
+    for (i, l) in lines.iter().enumerate() {
+        text_c(font, l, V_W * 0.5, y + 26.0 + i as f32 * 32.0, size, Color::new(1.0, 1.0, 1.0, a));
+    }
+}
+
+fn draw_garage(font: &Font, center: Vec2, cell: f32, dir: Dir, remaining: usize) {
+    let s = cell * 0.86;
+    let xf = Xf::new(center, dir.angle(), 1.0);
+    soft_shadow_rrect(&xf, s, s, s * 0.2, 1.0);
+    let wall = if remaining > 0 { rgb(232, 214, 186) } else { rgb(190, 190, 196) };
+    rrect_xf(&xf, 0.0, 0.0, s, s, s * 0.2, shade(wall, 0.7));
+    rrect_xf(&xf, 0.0, -1.0, s - 5.0, s - 6.0, s * 0.18, wall);
+    // Toit en tuiles (bandes)
+    let roof = if remaining > 0 { rgb(214, 94, 70) } else { rgb(150, 150, 160) };
+    rrect_xf(&xf, 0.0, s * 0.1, s * 0.86, s * 0.6, s * 0.12, roof);
+    for k in 0..3 {
+        rrect_xf(&xf, 0.0, s * (-0.1 + 0.18 * k as f32 + 0.08), s * 0.86, s * 0.04, 1.0, shade(roof, 0.82));
+    }
+    // Porte (côté sortie, en haut du repère local)
+    rrect_xf(&xf, 0.0, -s * 0.36, s * 0.62, s * 0.2, s * 0.06, rgb(40, 40, 52));
+    // Compteur
+    if remaining > 0 {
+        let f = vec2(center.x, center.y);
+        draw_circle(f.x, f.y + s * 0.08, s * 0.24, Color::new(1.0, 1.0, 1.0, 0.95));
+        draw_circle_lines(f.x, f.y + s * 0.08, s * 0.24, 2.5, roof);
+        text_c(font, &format!("{remaining}"), f.x, f.y + s * 0.08, s * 0.34, roof);
+    }
+}
+
+/// Forme associée à une couleur (accessibilité daltoniens).
+pub fn symbol(c: Vec2, r: f32, color_idx: u8, col: Color, rot: f32) {
+    let xf = Xf::new(c, rot, 1.0);
+    match color_idx % 8 {
+        0 => draw_circle(c.x, c.y, r, col),
+        1 => tri_xf(&xf, (0.0, -r * 1.15), (r * 1.05, r * 0.75), (-r * 1.05, r * 0.75), col),
+        2 => rrect_xf(&xf, 0.0, 0.0, r * 1.7, r * 1.7, r * 0.2, col),
+        3 => {
+            let pts = [xf.p(0.0, -r * 1.25), xf.p(r * 1.0, 0.0), xf.p(0.0, r * 1.25), xf.p(-r * 1.0, 0.0)];
+            fill_convex(&pts, col);
+        }
+        4 => icon_star(c, r * 1.35, col),
+        5 => draw_poly(c.x, c.y, 6, r * 1.1, rot.to_degrees(), col),
+        6 => {
+            rrect_xf(&xf, 0.0, 0.0, r * 2.0, r * 0.7, 1.0, col);
+            rrect_xf(&xf, 0.0, 0.0, r * 0.7, r * 2.0, 1.0, col);
+        }
+        _ => {
+            // cœur
+            circle_xf(&xf, -r * 0.48, -r * 0.25, r * 0.58, col);
+            circle_xf(&xf, r * 0.48, -r * 0.25, r * 0.58, col);
+            tri_xf(&xf, (-r * 1.02, -r * 0.05), (r * 1.02, -r * 0.05), (0.0, r * 1.05), col);
+        }
+    }
+}

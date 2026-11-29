@@ -1,0 +1,308 @@
+//! Effets sonores synthétisés au démarrage (aucun fichier audio) : on génère des WAV en mémoire.
+
+use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams, Sound};
+
+const RATE: u32 = 22050;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sfx {
+    Go,
+    Bump,
+    NoSlot,
+    Honk,
+    Win,
+    Lose,
+    Click,
+    Unlock,
+    Magnet,
+    Spawn,
+}
+
+pub struct Audio {
+    sounds: Vec<(Sfx, Sound)>,
+    pops: Vec<Sound>,
+    pop_i: usize,
+    pub enabled: bool,
+}
+
+impl Audio {
+    /// Audio vide, en attendant le chargement.
+    pub fn silent() -> Audio {
+        Audio { sounds: Vec::new(), pops: Vec::new(), pop_i: 0, enabled: false }
+    }
+
+    pub async fn load() -> Audio {
+        let mut sounds = Vec::new();
+        for (kind, samples) in [
+            (Sfx::Go, synth_go()),
+            (Sfx::Bump, synth_bump()),
+            (Sfx::NoSlot, synth_noslot()),
+            (Sfx::Honk, synth_honk()),
+            (Sfx::Win, synth_win()),
+            (Sfx::Lose, synth_lose()),
+            (Sfx::Click, synth_click()),
+            (Sfx::Unlock, synth_unlock()),
+            (Sfx::Magnet, synth_magnet()),
+            (Sfx::Spawn, synth_spawn()),
+        ] {
+            if let Ok(s) = load_sound_from_bytes(&wav(&samples)).await {
+                sounds.push((kind, s));
+            }
+        }
+        let mut pops = Vec::new();
+        for i in 0..6 {
+            if let Ok(s) = load_sound_from_bytes(&wav(&synth_pop(520.0 * 1.0595f32.powi(i * 2)))).await {
+                pops.push(s);
+            }
+        }
+        Audio { sounds, pops, pop_i: 0, enabled: true }
+    }
+
+    pub fn play(&self, kind: Sfx) {
+        self.play_vol(kind, 1.0);
+    }
+
+    pub fn play_vol(&self, kind: Sfx, volume: f32) {
+        if !self.enabled {
+            return;
+        }
+        if let Some((_, s)) = self.sounds.iter().find(|(k, _)| *k == kind) {
+            play_sound(s, PlaySoundParams { looped: false, volume });
+        }
+    }
+
+    /// Petit « pop » d'embarquement, dont la hauteur monte à chaque passager.
+    pub fn pop(&mut self) {
+        if !self.enabled || self.pops.is_empty() {
+            return;
+        }
+        let s = &self.pops[self.pop_i % self.pops.len()];
+        play_sound(s, PlaySoundParams { looped: false, volume: 0.45 });
+        self.pop_i += 1;
+    }
+
+    pub fn reset_pop(&mut self) {
+        self.pop_i = 0;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Synthèse
+// ---------------------------------------------------------------------------------------------------
+
+fn wav(samples: &[f32]) -> Vec<u8> {
+    let data_len = (samples.len() * 2) as u32;
+    let mut out = Vec::with_capacity(44 + data_len as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    out.extend_from_slice(&1u16.to_le_bytes()); // mono
+    out.extend_from_slice(&RATE.to_le_bytes());
+    out.extend_from_slice(&(RATE * 2).to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    for &s in samples {
+        let v = (s.clamp(-1.0, 1.0) * 32000.0) as i16;
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out
+}
+
+fn n(secs: f32) -> usize {
+    (secs * RATE as f32) as usize
+}
+
+/// Bruit blanc déterministe.
+struct Noise(u32);
+impl Noise {
+    fn next(&mut self) -> f32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 17;
+        self.0 ^= self.0 << 5;
+        (self.0 as f32 / u32::MAX as f32) * 2.0 - 1.0
+    }
+}
+
+fn env(t: f32, attack: f32, dur: f32) -> f32 {
+    if t < attack {
+        t / attack
+    } else {
+        (1.0 - (t - attack) / (dur - attack).max(1e-4)).max(0.0).powf(1.6)
+    }
+}
+
+fn sq(phase: f32) -> f32 {
+    if phase.fract() < 0.5 {
+        1.0
+    } else {
+        -1.0
+    }
+}
+
+fn tri(phase: f32) -> f32 {
+    let p = phase.fract();
+    4.0 * (p - 0.5).abs() - 1.0
+}
+
+fn synth_go() -> Vec<f32> {
+    let dur = 0.22;
+    let mut noise = Noise(12345);
+    let mut ph = 0.0f32;
+    let mut lp = 0.0f32;
+    (0..n(dur))
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let f = 110.0 + 260.0 * (t / dur);
+            ph += f / RATE as f32;
+            let raw = 0.6 * (ph.fract() * 2.0 - 1.0) + 0.4 * noise.next();
+            lp += (raw - lp) * 0.25;
+            lp * env(t, 0.02, dur) * 0.55
+        })
+        .collect()
+}
+
+fn synth_bump() -> Vec<f32> {
+    let dur = 0.16;
+    let mut noise = Noise(777);
+    let mut ph = 0.0f32;
+    (0..n(dur))
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let f = 95.0 - 40.0 * (t / dur);
+            ph += f / RATE as f32;
+            let click = if t < 0.012 { noise.next() * (1.0 - t / 0.012) } else { 0.0 };
+            ((ph * std::f32::consts::TAU).sin() * env(t, 0.003, dur) + click * 0.5) * 0.8
+        })
+        .collect()
+}
+
+fn synth_noslot() -> Vec<f32> {
+    let dur = 0.28;
+    let mut ph = 0.0f32;
+    (0..n(dur))
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            ph += 140.0 / RATE as f32;
+            let gate = if (t * 14.0).fract() < 0.6 { 1.0 } else { 0.3 };
+            sq(ph) * 0.22 * gate * env(t, 0.01, dur)
+        })
+        .collect()
+}
+
+fn synth_honk() -> Vec<f32> {
+    let dur = 0.34;
+    let mut ph1 = 0.0f32;
+    let mut ph2 = 0.0f32;
+    let mut lp = 0.0f32;
+    (0..n(dur))
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let on = t < 0.13 || (0.17..0.32).contains(&t);
+            ph1 += 392.0 / RATE as f32;
+            ph2 += 494.0 / RATE as f32;
+            let raw = if on { 0.5 * sq(ph1) + 0.5 * sq(ph2) } else { 0.0 };
+            lp += (raw - lp) * 0.35;
+            lp * 0.2
+        })
+        .collect()
+}
+
+fn notes(seq: &[(f32, f32)], note_dur: f32, shape: fn(f32) -> f32, vol: f32) -> Vec<f32> {
+    let mut out = Vec::new();
+    for &(f, d) in seq {
+        let dur = note_dur * d;
+        let mut ph = 0.0f32;
+        for i in 0..n(dur) {
+            let t = i as f32 / RATE as f32;
+            ph += f / RATE as f32;
+            out.push(shape(ph) * env(t, 0.008, dur) * vol);
+        }
+    }
+    out
+}
+
+fn synth_win() -> Vec<f32> {
+    let c = 523.25;
+    let seq = [(c, 1.0), (c * 1.26, 1.0), (c * 1.498, 1.0), (c * 2.0, 2.6)];
+    let a = notes(&seq, 0.11, tri, 0.5);
+    let b = notes(&seq.iter().map(|&(f, d)| (f * 2.0, d)).collect::<Vec<_>>(), 0.11, sq, 0.06);
+    a.iter().zip(b.iter().chain(std::iter::repeat(&0.0))).map(|(x, y)| x + y).collect()
+}
+
+fn synth_lose() -> Vec<f32> {
+    let dur = 0.9;
+    let mut ph = 0.0f32;
+    let mut lp = 0.0f32;
+    (0..n(dur))
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let step = (t / 0.3).floor();
+            let f = 330.0 * 0.89f32.powf(step) * (1.0 - 0.05 * (t * 0.3f32.recip()).fract()) + 4.0 * (t * 30.0).sin();
+            ph += f / RATE as f32;
+            lp += (sq(ph) - lp) * 0.2;
+            let local = (t % 0.3) / 0.3;
+            lp * 0.3 * (1.0 - local * 0.5) * if t > 0.82 { (0.9 - t) / 0.08 } else { 1.0 }
+        })
+        .collect()
+}
+
+fn synth_click() -> Vec<f32> {
+    let dur = 0.05;
+    let mut ph = 0.0f32;
+    (0..n(dur))
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            ph += 1200.0 / RATE as f32;
+            (ph * std::f32::consts::TAU).sin() * env(t, 0.002, dur) * 0.35
+        })
+        .collect()
+}
+
+fn synth_pop(f0: f32) -> Vec<f32> {
+    let dur = 0.07;
+    let mut ph = 0.0f32;
+    (0..n(dur))
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let f = f0 * (1.0 + 0.6 * (1.0 - t / dur));
+            ph += f / RATE as f32;
+            (ph * std::f32::consts::TAU).sin() * env(t, 0.003, dur) * 0.6
+        })
+        .collect()
+}
+
+fn synth_unlock() -> Vec<f32> {
+    let c = 659.25;
+    notes(&[(c, 1.0), (c * 1.335, 1.0), (c * 1.682, 1.0), (c * 2.0, 2.0)], 0.07, tri, 0.45)
+}
+
+fn synth_magnet() -> Vec<f32> {
+    let dur = 0.45;
+    let mut ph = 0.0f32;
+    (0..n(dur))
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let f = 300.0 + 900.0 * (t / dur).powi(2);
+            ph += f / RATE as f32;
+            let wob = 0.5 + 0.5 * (t * 40.0).sin();
+            tri(ph) * env(t, 0.02, dur) * 0.4 * (0.6 + 0.4 * wob)
+        })
+        .collect()
+}
+
+fn synth_spawn() -> Vec<f32> {
+    let dur = 0.14;
+    let mut noise = Noise(4242);
+    let mut lp = 0.0f32;
+    (0..n(dur))
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            lp += (noise.next() - lp) * (0.05 + 0.3 * t / dur);
+            lp * env(t, 0.01, dur) * 0.9
+        })
+        .collect()
+}
