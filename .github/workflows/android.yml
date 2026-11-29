@@ -221,28 +221,37 @@ jobs:
           retention-days: 30
 
   release:
-    name: Release GitHub
-    if: github.ref_type == 'tag'
+    # Tourne à chaque build pour vérifier la récupération de l'APK ; ne publie que sur un tag v*.
+    name: Release GitHub (tags v*)
     needs: apk
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      # Sur un tag, le nom est recalculé ici plutôt que lu dans les sorties du job apk : GitHub efface
+      # toute sortie de job qui contient la valeur d'un secret.
+      APK_NAME: ${{ github.ref_type == 'tag' && format('bouchon-{0}.apk', github.ref_name) || needs.apk.outputs.apk-name }}
     steps:
-      - uses: actions/download-artifact@v8
+      - name: Récupérer l'APK du job précédent
+        uses: actions/download-artifact@v8
         with:
-          name: ${{ needs.apk.outputs.apk-name }}
+          name: ${{ env.APK_NAME }}
           path: dist
 
+      - name: Vérifier le fichier récupéré
+        run: |
+          ls -la dist
+          test -f "dist/$APK_NAME"
+          unzip -l "dist/$APK_NAME" | grep -q 'AndroidManifest.xml'
+
       - name: Attacher l'APK à la Release du tag
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-          APK_NAME: ${{ needs.apk.outputs.apk-name }}
           SIGNING: ${{ needs.apk.outputs.signing }}
         run: |
-          ls -la dist
-          test -f "dist/$APK_NAME"
           NOTES="APK Android : télécharger **$APK_NAME** dans les fichiers ci-dessous, puis l'ouvrir sur le téléphone (voir docs/android.md)."
           if [ "$SIGNING" = debug ]; then
             NOTES="$NOTES

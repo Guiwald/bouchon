@@ -98,18 +98,20 @@ cd ~/.secrets-perso/bouchon
 # Magasin PKCS12 : un seul mot de passe, pour le magasin et la clé (keytool le demande deux fois).
 keytool -genkeypair -v \
   -storetype PKCS12 -keystore bouchon-release.p12 \
-  -alias bouchon -keyalg RSA -keysize 4096 -validity 10000 \
+  -alias cle-release-bouchon -keyalg RSA -keysize 4096 -validity 10000 \
   -dname "CN=Bouchon, O=Guiwald, C=FR"
 chmod 600 bouchon-release.p12
 ```
 
-Noter le mot de passe dans le gestionnaire de mots de passe. Ensuite, les trois secrets du dépôt :
+Noter le mot de passe dans le gestionnaire de mots de passe. L'alias `cle-release-bouchon` est voulu : GitHub
+masque partout la valeur des secrets, et un alias `bouchon` effacerait le nom de l'APK des journaux et des sorties
+du workflow. Ensuite, les trois secrets du dépôt :
 
 ```sh
 cd ~/.secrets-perso/bouchon
 base64 < bouchon-release.p12 | gh secret set ANDROID_KEYSTORE_B64 -R Guiwald/bouchon   # base64 GNU ou macOS : les deux conviennent
 gh secret set ANDROID_KEYSTORE_PASSWORD -R Guiwald/bouchon   # gh demande la valeur : rien dans l'historique du shell
-gh secret set ANDROID_KEY_ALIAS -R Guiwald/bouchon --body bouchon
+gh secret set ANDROID_KEY_ALIAS -R Guiwald/bouchon --body cle-release-bouchon
 gh secret list -R Guiwald/bouchon
 ```
 
@@ -120,7 +122,7 @@ Vérifier : relancer le workflow (*Run workflow*, ou `gh workflow run android.ym
 résumé du run doit afficher **Signature : release** et une empreinte SHA-256 égale à celle-ci :
 
 ```sh
-keytool -list -v -keystore ~/.secrets-perso/bouchon/bouchon-release.p12 -alias bouchon | grep SHA256
+keytool -list -v -keystore ~/.secrets-perso/bouchon/bouchon-release.p12 -alias cle-release-bouchon | grep SHA256
 ```
 
 Le premier APK signé avec la vraie clé ne s'installe pas par-dessus un APK de debug : désinstaller Bouchon !
@@ -129,8 +131,9 @@ une fois, puis installer. Ensuite, les mises à jour passent toutes seules.
 ## Tester sur l'émulateur du Mac
 
 L'émulateur Apple Silicon fait tourner la version `arm64-v8a` de l'APK. Il faut le GPU du Mac (`-gpu host`) :
-avec le rendu logiciel (`swiftshader`), l'émulateur ne propose aucune configuration EGL multi-échantillonnée et
-miniquad s'arrête au lancement (`assertion failed: cfg_count > 0` dans `egl.rs`).
+avec le rendu logiciel (`-gpu swiftshader_indirect`), le jeu s'arrête au lancement : miniquad ne trouve aucune
+configuration EGL qui lui convient (`assertion failed: cfg_count > 0` dans `egl.rs`). Cause probable, non vérifiée :
+la configuration par défaut (`sample_count: 1`) demande un tampon multi-échantillonné que ce rendu n'offre pas.
 
 ```sh
 SDK=~/Library/Android/sdk
