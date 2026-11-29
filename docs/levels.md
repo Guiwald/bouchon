@@ -118,23 +118,25 @@ Les bandes visées, pour une `tightness` t (avec 5 places ouvertes) :
 - `min_slots` : 1–2 pour t ≈ 0 (marge 3–4), 2–3 pour t ≈ 0,25, 3–4 pour t ≈ 0,5 (pic d'occupation
   de 3 ou 4 sur 5), 4–5 pour t ≥ 0,85 (marge 0–1).
 
-## Les trois difficultés
+## Les quatre difficultés
 
 `endless_params(n, skill)` et `campaign_params(n, skill)` suivent une rampe sur 40 niveaux, en dents
 de scie : un pic tous les 5 niveaux, un gros pic tous les 10 (à partir du 20ᵉ en Difficile, du 30ᵉ en
 Normal, jamais en Facile), et une respiration juste après chaque pic, plus lâche et avec une couleur
 de moins.
 
-| | Facile | Normal | Difficile |
-|---|---|---|---|
-| Grille (début → fin) | 4×5 → 6×7 | 4×5 → 7×9 | 4×6 → 7×9 |
-| Couleurs | 2 → 4 (5 sur les pics) | 2 → 6 (7 sur les pics) | 3 → 6 (7 sur les pics) |
-| Cases occupées | 40 → 50 % | 50 → 70 % | 55 → 75 % |
-| Véhicules longs | 5 → 20 % | 10 → 30 % | 15 → 35 % |
-| Garages | 1 au plus, 2–3 voitures | 2 au plus, 3–4 voitures | 2 au plus, 3–4 voitures |
-| `tightness` | 0 → 0,2 (pics +0,12 / +0,2) | 0,45 → 0,85 (pics +0,1 / +0,15) | 0,7 → 0,95 (pics +0,05) |
-| Anticipateur visé, niveaux normaux | ≥ 0,6 si `tightness` ≥ 0,3 | 0,9 → 0,72, ± 0,1 | 0,7 → 0,45, ± 0,1 |
-| Écart des pics (difficile / très difficile / respiration) | – | −0,15 / −0,25 / +0,1 | −0,15 / −0,25 / +0,15 |
+| | Facile | Normal | Difficile | Expert |
+|---|---|---|---|---|
+| Grille (début → fin) | 4×5 → 6×7 | 4×5 → 7×9 | 4×6 → 7×9 | 5×6 → 7×9 |
+| Couleurs | 2 → 4 (5 sur les pics) | 2 → 6 (7 sur les pics) | 3 → 6 (7 sur les pics) | 4 → 7 |
+| Cases occupées | 40 → 50 % | 50 → 70 % | 55 → 75 % | 60 → 75 % |
+| Véhicules longs | 5 → 20 % | 10 → 30 % | 15 → 35 % | 20 → 40 % |
+| Garages | 1 au plus, 2–3 voitures | 2 au plus, 3–4 voitures | 2 au plus, 3–4 voitures | 2 au plus, 3–4 voitures |
+| Places (à partir du niveau 8) | 5 ouvertes + 2 cadenassées | idem | idem | **4 ouvertes + 3 cadenassées** |
+| `tightness` | 0 → 0,2 (pics +0,12 / +0,2) | 0,45 → 0,85 (pics +0,1 / +0,15) | 0,7 → 0,95 (pics +0,05) | 0,85 → 0,95 |
+| Anticipateur visé, niveaux normaux | ≥ 0,6 si `tightness` ≥ 0,3 | 0,9 → 0,72, ± 0,1 | 0,7 → 0,45, ± 0,1 | 0,5 → 0,3, ± 0,08 |
+| Écart des pics (difficile / très difficile / respiration) | – | −0,15 / −0,25 / +0,1 | −0,15 / −0,25 / +0,15 | −0,12 / −0,18 / +0,1 |
+| Gros pics (tous les 10 niveaux) | jamais | dès le 30ᵉ | dès le 20ᵉ | dès le 10ᵉ |
 
 Mesures moyennes des campagnes livrées (niveaux 4 à 40, 120 parties par joueur). Facile n'a pas
 changé depuis la v0.1 ; Normal et Difficile sont ceux de la v0.2 :
@@ -149,6 +151,9 @@ changé depuis la v0.1 ; Normal et Difficile sont ceux de la v0.2 :
 | Difficile | normaux (29) | 0,04 | 0,18 | 0,60 | 3,7 |
 | Difficile | difficiles (5) | 0,01 | 0,10 | 0,47 | 3,8 |
 | Difficile | très difficiles (3) | 0,00 | 0,06 | 0,32 | 4,0 |
+| Expert | normaux (29) | 0,00 | 0,11 | 0,43 | 3,6 (sur 4) |
+| Expert | difficiles (4) | 0,00 | 0,04 | 0,25 | 4,0 (sur 4) |
+| Expert | très difficiles (4) | 0,00 | 0,06 | 0,21 | 3,5 (sur 4) |
 
 Pour comparer, la v0.1 donnait en Difficile (niveaux normaux) : glouton 0,64, anticipateur 0,99 ; et
 en Normal : glouton 0,83, anticipateur 1,00. La nouvelle campagne Normale est donc déjà plus dure que
@@ -187,7 +192,7 @@ cargo run --release --example genlevels
 On peut ne régénérer qu'une partie : `cargo run --release --example genlevels normal hard`.
 
 Pour chaque niveau, l'outil génère des candidats avec des graines fixes, ce qui rend les fichiers
-reproductibles : 12 en Facile, 160 en Normal et en Difficile, mesurés en parallèle. Il mesure chacun
+reproductibles : 12 en Facile, 160 en Normal et en Difficile, 240 en Expert, mesurés en parallèle. Il mesure chacun
 avec `difficulty()` et garde le plus proche des cibles. En Facile : note au centre de sa bande,
 `min_slots` dans sa bande, anticipateur au moins à 70 %. En Normal et en Difficile : anticipateur
 dans sa bande (`GenParams::look`) et près de son centre, puis `min_slots` assez haut. Il réécrit
@@ -212,7 +217,7 @@ let level = gen::generate(&gen::endless_params(n, skill), graine);
 
 Pour qu'un même niveau soit reproductible, la graine doit dériver de `n` (et du profil si l'on
 veut). Le mode infini démarre plus loin sur la rampe : 5 niveaux d'avance en Normal, 12 en
-Difficile. Son niveau 1 ressemble ainsi au niveau 9 ou 16 de la campagne.
+Difficile, 20 en Expert. Son niveau 1 ressemble ainsi au niveau 9, 16 ou 24 de la campagne.
 
 Mesures du mode infini (graines du jeu, 200 parties par joueur) :
 
@@ -220,6 +225,7 @@ Mesures du mode infini (graines du jeu, 200 parties par joueur) :
 |---|---|---|---|---|
 | Normal : glouton / anticipateur | 0,61 / 0,95 | 0,59 / 0,94 | 0,23 / 0,74 | 0,19 / 0,73 |
 | Difficile : glouton / anticipateur | 0,27 / 0,85 | 0,19 / 0,63 | 0,08 / 0,55 | 0,07 / 0,45 |
+| Expert : glouton / anticipateur | 0,08 / 0,44 | 0,04 / 0,34 | 0,02 / 0,38 | 0,02 / 0,32 |
 
 Le générateur ne mesure l'anticipateur que sur 12 parties : la bande est visée de plus loin qu'en
 campagne, et environ la moitié des niveaux tombent exactement dedans.

@@ -16,12 +16,15 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
 - Voiture : 4 passagers. Camionnette (2 cases) : 6. Bus (3 cases) : 10.
 - **Garages** : ils font sortir leurs voitures une à une, quand la case devant eux est libre. On voit la couleur
   de la prochaine voiture et le nombre restant.
-- **Bonus** (réserve de 5 au plus, +1 par niveau gagné) : *Annuler* le dernier coup, *+ Place* ouvre une place
-  cadenassée, *Aimant* fait passer devant les passagers qui rempliront les véhicules déjà garés.
-- Après 3 échecs sur un niveau, un coup de pouce montre les premiers coups d'une solution.
+- **Bonus**, débloqués au fil des victoires et présentés chacun par une carte : *Annuler* le dernier coup (après
+  3 victoires), *+ Place* ouvre une place cadenassée (après 7), *Aimant* fait passer devant les passagers qui
+  rempliront les véhicules déjà garés (après 12). Deux sont offerts au déblocage, puis chaque victoire rapporte
+  celui dont la réserve est la plus basse (5 au plus).
+- Après quelques échecs sur un niveau (2 en Facile, 5 en Expert), un coup de pouce montre les premiers coups
+  d'une solution.
 - Une forme par couleur (rond, triangle, carré…) aide à distinguer les couleurs ; désactivable dans le menu.
-- **Trois difficultés** (Facile, Normal, Difficile), chacune avec sa campagne et sa progression ; plus un mode
-  infini procédural par difficulté.
+- **Quatre difficultés** (Facile, Normal, Difficile, Expert), chacune avec sa campagne de 40 niveaux et sa
+  progression ; plus un mode infini procédural par difficulté. En Expert, 4 places ouvertes au lieu de 5.
 - **Six langues** : français, anglais, italien, castillan, valencien et irlandais (gaeilge). La langue du
   navigateur est choisie au premier lancement ; on la change depuis le menu.
 

@@ -409,7 +409,7 @@ impl Play {
         p.sync_visuals();
         p.intro_hints(ctx);
         p.booster_intro(ctx);
-        if fails >= [2, 3, 4][skill.index()] {
+        if fails >= [2, 3, 4, 5][skill.index()] {
             p.compute_hint();
             if !p.hint_seq.is_empty() {
                 p.banner = Some((tr(ctx.lang, T::HintHelp).into(), 6.0));

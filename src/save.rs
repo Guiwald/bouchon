@@ -1,6 +1,9 @@
 //! Sauvegarde de la progression : localStorage sur le web, un fichier JSON ailleurs.
 
 use bouchon::campaign::CAMPAIGN_VERSION;
+use bouchon::skill::Skill;
+
+const SKILLS: usize = Skill::COUNT;
 use nanoserde::{DeJson, SerJson};
 
 #[derive(Clone, Debug, SerJson, DeJson)]
@@ -58,10 +61,10 @@ impl Default for SaveData {
         SaveData {
             skill: 1,
             lang: String::new(),
-            unlocked: vec![0; 3],
-            done: vec![Vec::new(); 3],
-            endless: vec![1; 3],
-            endless_best: vec![0; 3],
+            unlocked: vec![0; SKILLS],
+            done: vec![Vec::new(); SKILLS],
+            endless: vec![1; SKILLS],
+            endless_best: vec![0; SKILLS],
             boosters: vec![0; BOOSTERS],
             sound: true,
             symbols: true,
@@ -96,17 +99,17 @@ impl SaveData {
             s.wins = s.wins.max(done as u32 + endless).max(BOOSTER_UNLOCK[BOOSTERS - 1]);
         }
         s.boosters.resize(BOOSTERS, 0);
-        s.unlocked.resize(3, 0);
-        s.done.resize(3, Vec::new());
-        s.endless.resize(3, 1);
-        s.endless_best.resize(3, 0);
+        s.unlocked.resize(SKILLS, 0);
+        s.done.resize(SKILLS, Vec::new());
+        s.endless.resize(SKILLS, 1);
+        s.endless_best.resize(SKILLS, 0);
         for e in &mut s.endless {
             *e = (*e).max(1);
         }
-        s.skill = s.skill.min(2);
-        s.campaign_ver.resize(3, 1);
+        s.skill = s.skill.min(SKILLS as u8 - 1);
+        s.campaign_ver.resize(SKILLS, 1);
         let mut reset = false;
-        for sk in 0..3 {
+        for sk in 0..SKILLS {
             if s.campaign_ver[sk] != CAMPAIGN_VERSION[sk] {
                 s.unlocked[sk] = 0;
                 s.done[sk].clear();
@@ -122,7 +125,7 @@ impl SaveData {
     }
 
     pub fn sk(&self) -> usize {
-        self.skill.min(2) as usize
+        (self.skill as usize).min(SKILLS - 1)
     }
 
     pub fn is_done(&self, i: usize) -> bool {
@@ -284,7 +287,7 @@ mod tests {
         assert!(s.upgrade());
         assert_eq!((s.skill, s.lang.as_str(), s.sound), (2, "fr", false));
         assert_eq!(s.boosters, vec![4, 1, 0]);
-        assert_eq!(s.endless, vec![1, 3, 4]);
+        assert_eq!(s.endless, vec![1, 3, 4, 1]);
         let before = [(5u32, 2usize), (40, 1), (40, 3)];
         for sk in 0..3 {
             if CAMPAIGN_VERSION[sk] != 1 {

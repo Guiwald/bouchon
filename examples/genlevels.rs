@@ -18,6 +18,7 @@ use bouchon::solver::{difficulty, solve, Difficulty, Solve};
 fn candidates(skill: Skill) -> u64 {
     match skill {
         Skill::Easy => 12,
+        Skill::Expert => 240,
         _ => 160,
     }
 }
@@ -29,6 +30,7 @@ fn name(skill: Skill) -> &'static str {
         Skill::Easy => "easy",
         Skill::Normal => "normal",
         Skill::Hard => "hard",
+        Skill::Expert => "expert",
     }
 }
 

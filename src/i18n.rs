@@ -74,6 +74,7 @@ pub enum T {
     Easy,
     Normal,
     Hard,
+    Expert,
     LevelN,
     EndlessN,
     CampaignDone,
@@ -115,7 +116,7 @@ pub enum T {
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 49] = [
+    pub const ALL: [T; 50] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -128,6 +129,7 @@ impl T {
         T::Easy,
         T::Normal,
         T::Hard,
+        T::Expert,
         T::LevelN,
         T::EndlessN,
         T::CampaignDone,
@@ -270,6 +272,13 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (Hard, Es) => "Difícil",
         (Hard, Va) => "Difícil",
         (Hard, Ga) => "Deacair",
+
+        (Expert, Fr) => "Expert",
+        (Expert, En) => "Expert",
+        (Expert, It) => "Esperto",
+        (Expert, Es) => "Experto",
+        (Expert, Va) => "Expert",
+        (Expert, Ga) => "Saineolaí",
 
         (LevelN, Fr) => "Niveau {}",
         (LevelN, En) => "Level {}",

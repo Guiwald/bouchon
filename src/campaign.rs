@@ -13,14 +13,15 @@ use crate::skill::Skill;
 /// Nombre de niveaux de chaque campagne.
 pub const CAMPAIGN_LEN: usize = 40;
 
-/// Version du contenu de chaque campagne (Facile, Normal, Difficile). À monter quand on régénère une
+/// Version du contenu de chaque campagne (Facile, Normal, Difficile, Expert). À monter quand on régénère une
 /// campagne avec d'autres niveaux : la sauvegarde efface alors la progression de cette campagne-là,
 /// dont les étoiles se rapportaient aux anciens niveaux.
-pub const CAMPAIGN_VERSION: [u32; 3] = [1, 2, 2];
+pub const CAMPAIGN_VERSION: [u32; Skill::COUNT] = [1, 2, 2, 1];
 
 const EASY: &str = include_str!("../assets/levels_easy.json");
 const NORMAL: &str = include_str!("../assets/levels_normal.json");
 const HARD: &str = include_str!("../assets/levels_hard.json");
+const EXPERT: &str = include_str!("../assets/levels_expert.json");
 
 /// Les niveaux de la campagne d'un niveau de difficulté, dans l'ordre.
 pub fn campaign(skill: Skill) -> Vec<LevelDef> {
@@ -28,6 +29,7 @@ pub fn campaign(skill: Skill) -> Vec<LevelDef> {
         Skill::Easy => EASY,
         Skill::Normal => NORMAL,
         Skill::Hard => HARD,
+        Skill::Expert => EXPERT,
     };
     Vec::<LevelDef>::deserialize_json(src).expect("assets/levels_*.json illisible")
 }
@@ -99,7 +101,8 @@ mod tests {
                 }
                 assert!(l.w <= 7 && l.h <= 9 && l.color_count() <= 7, "{skill:?} {n}");
                 assert!(l.garages.iter().all(|g| g.cars.len() <= 4), "{skill:?} {n}");
-                assert_eq!((l.slots, l.locked), if n < 8 { (4, 0) } else { (5, 2) }, "{skill:?} {n}");
+                let later = if skill == Skill::Expert { (4, 3) } else { (5, 2) };
+                assert_eq!((l.slots, l.locked), if n < 8 { (4, 0) } else { later }, "{skill:?} {n}");
                 assert!(n >= 6 || l.vehicles.iter().all(|v| v.kind == 0), "{skill:?} {n}");
                 assert!(n >= 11 || l.garages.is_empty(), "{skill:?} {n}");
                 assert_eq!(l.tier > 0, n % 5 == 0, "{skill:?} {n}");
@@ -110,7 +113,7 @@ mod tests {
             }
             greedy_mean.push(greedy / (CAMPAIGN_LEN - 3) as f32);
         }
-        // Le glouton gagne de moins en moins souvent de Facile à Difficile.
-        assert!(greedy_mean[0] > greedy_mean[1] && greedy_mean[1] > greedy_mean[2], "{greedy_mean:?}");
+        // Le glouton gagne de moins en moins souvent de Facile à Expert.
+        assert!(greedy_mean[0] > greedy_mean[1] && greedy_mean[1] > greedy_mean[2] && greedy_mean[2] >= greedy_mean[3], "{greedy_mean:?}");
     }
 }

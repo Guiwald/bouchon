@@ -138,6 +138,19 @@ fn curve(skill: Skill) -> Curve {
             boost: (0.05, 0.05, 0.15),
             max_colors: (6, 7),
         },
+        Skill::Expert => Curve {
+            w: (5.0, 7.0),
+            h: (6.0, 9.0),
+            colors: (3.5, 6.5),
+            density: (0.6, 0.75),
+            long: (0.2, 0.4),
+            bus_share: 0.4,
+            max_garages: 2,
+            garage_cars: (3.0, 4.0),
+            tightness: (0.85, 0.95),
+            boost: (0.05, 0.05, 0.1),
+            max_colors: (7, 7),
+        },
     }
 }
 
@@ -187,8 +200,9 @@ fn shape(skill: Skill, k: f32, role: Role, garages: usize) -> GenParams {
         long_ratio,
         garages,
         garage_cars: ((lerp(c.garage_cars, k) + 0.5) as usize).min(4),
-        slots: 5,
-        locked: 2,
+        // Expert : une place ouverte de moins, une cadenassée de plus.
+        slots: if skill == Skill::Expert { 4 } else { 5 },
+        locked: if skill == Skill::Expert { 3 } else { 2 },
         tightness,
         bus_share: c.bus_share,
         tier,
@@ -209,17 +223,22 @@ pub fn look_band(skill: Skill, k: f32, role: Role, tightness: f32) -> (f32, f32)
         Skill::Easy => return if tightness >= 0.3 { (0.6, 1.0) } else { (0.0, 1.0) },
         Skill::Normal => (0.9, 0.72),
         Skill::Hard => (0.7, 0.45),
+        Skill::Expert => (0.5, 0.3),
     };
     let base = lerp((start, end), unit(k));
     let c = base
         + match (skill, role) {
             (_, Role::Normal) => 0.0,
+            (Skill::Expert, Role::Hard) => -0.12,
+            (Skill::Expert, Role::VeryHard) => -0.18,
             (_, Role::Hard) => -0.15,
             (_, Role::VeryHard) => -0.25,
             (Skill::Hard, Role::Breather) => 0.15,
             (_, Role::Breather) => 0.1,
         };
-    ((c - 0.1).max(0.0), (c + 0.1).min(1.0))
+    // Bande plus étroite en Expert, où les cibles sont basses.
+    let half = if skill == Skill::Expert { 0.08 } else { 0.1 };
+    ((c - half).max(0.02), (c + half).min(1.0))
 }
 
 /// Fixe le nombre de véhicules du parking pour occuper la part `density` des cases.
@@ -236,6 +255,7 @@ pub fn role(n: u32, skill: Skill) -> Role {
         Skill::Easy => u32::MAX,
         Skill::Normal => 30,
         Skill::Hard => 20,
+        Skill::Expert => 10,
     };
     if n % 10 == 0 && n >= big_from {
         Role::VeryHard
@@ -262,12 +282,14 @@ pub fn endless_params(n: u32, skill: Skill) -> GenParams {
         Skill::Easy => 0,
         Skill::Normal => 5,
         Skill::Hard => 12,
+        Skill::Expert => 20,
     };
     let k = (n - 1 + head).min(40) as f32 / 40.0;
     let garage_from = match skill {
         Skill::Easy => 12,
         Skill::Normal => 8,
         Skill::Hard => 5,
+        Skill::Expert => 3,
     };
     let garages = if n < garage_from {
         0
@@ -1027,7 +1049,8 @@ mod tests {
         for skill in Skill::ALL {
             for n in 4..=40 {
                 let p = campaign_params(n, skill);
-                assert_eq!((p.slots, p.locked), if n < 8 { (4, 0) } else { (5, 2) });
+                let later = if skill == Skill::Expert { (4, 3) } else { (5, 2) };
+                assert_eq!((p.slots, p.locked), if n < 8 { (4, 0) } else { later });
                 assert!(n >= 6 || p.long_ratio == 0.0);
                 assert!(n >= 11 || p.garages == 0);
                 assert!(p.garage_cars <= 4 && p.w <= 7 && p.h <= 9 && p.colors <= 7);

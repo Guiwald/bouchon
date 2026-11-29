@@ -208,6 +208,10 @@ async fn main() {
 // Menu principal
 // ---------------------------------------------------------------------------------------------------
 
+fn skill_names(lang: Lang) -> [&'static str; Skill::COUNT] {
+    [tr(lang, T::Easy), tr(lang, T::Normal), tr(lang, T::Hard), tr(lang, T::Expert)]
+}
+
 fn pressed_on(r: Rect, mouse: Vec2) -> bool {
     r.contains(mouse) && is_mouse_button_down(MouseButton::Left)
 }
@@ -225,7 +229,7 @@ fn big_button(font: &Font, r: Rect, color: Color, title: &str, subtitle: &str, m
     }
 }
 
-const SKILL_COLORS: [Color; 3] = [rgb(76, 190, 100), rgb(90, 150, 240), rgb(232, 90, 70)];
+const SKILL_COLORS: [Color; Skill::COUNT] = [rgb(76, 190, 100), rgb(90, 150, 240), rgb(232, 90, 70), rgb(142, 68, 173)];
 
 fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> Option<Screen> {
     let font = &ctx.fonts.main;
@@ -262,19 +266,21 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     text_c(font, tag, V_W * 0.5, 275.0, fit_size(font, tag, 30.0, 640.0), INK);
 
     // Difficulté
-    let names = [tr(lang, T::Easy), tr(lang, T::Normal), tr(lang, T::Hard)];
-    let seg_w = 196.0;
-    let seg: Vec<Rect> = (0..3).map(|i| Rect::new(V_W * 0.5 - (3.0 * seg_w + 20.0) * 0.5 + i as f32 * (seg_w + 10.0), 566.0, seg_w, 70.0)).collect();
+    let names = skill_names(lang);
+    let ns = Skill::COUNT;
+    let (seg_w, seg_gap) = (150.0, 10.0);
+    let x0 = V_W * 0.5 - (ns as f32 * seg_w + (ns - 1) as f32 * seg_gap) * 0.5;
+    let seg: Vec<Rect> = (0..ns).map(|i| Rect::new(x0 + i as f32 * (seg_w + seg_gap), 566.0, seg_w, 70.0)).collect();
     let cur = ctx.save.sk();
     text_c(font, tr(lang, T::Difficulty), V_W * 0.5, 545.0, 22.0, Color::new(0.1, 0.2, 0.1, 0.7));
-    for i in 0..3 {
+    for i in 0..ns {
         let r = seg[i];
         let sel = i == cur;
         let col = if sel { SKILL_COLORS[i] } else { rgb(244, 244, 248) };
         let pressed = pressed_on(r, mouse);
         button_face(r, col, pressed || sel, 22.0);
         let dy = button_content_dy(pressed || sel);
-        let size = fit_size(font, names[i], 30.0, r.w - 24.0);
+        let size = fit_size(font, names[i], 28.0, r.w - 20.0);
         if sel {
             text_c_outline(font, names[i], r.x + r.w * 0.5, r.y + r.h * 0.5 + dy, size, WHITE, shade(col, 0.5));
         } else {
@@ -441,7 +447,7 @@ fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Optio
     play::draw_backdrop_to(view, LEVELS_TOP + rows as f32 * (bh + gap) - gap + 22.0);
     text_c_outline(font, tr(lang, T::Levels), V_W * 0.5, 44.0, 52.0, WHITE, INK);
     let sk = ctx.save.sk();
-    let skill_name = [tr(lang, T::Easy), tr(lang, T::Normal), tr(lang, T::Hard)][sk];
+    let skill_name = skill_names(lang)[sk];
     let w = text_size(font, skill_name, 22.0).x + 32.0;
     rrect(V_W * 0.5 - w * 0.5, 86.0, w, 32.0, 16.0, SKILL_COLORS[sk]);
     text_c(font, skill_name, V_W * 0.5, 102.0, 22.0, WHITE);
