@@ -1127,8 +1127,12 @@ impl Play {
             if last_one && free[0] == i {
                 let pulse = 0.5 + 0.5 * (self.time * 7.0).sin();
                 rrect(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0, 18.0, Color::new(1.0, 0.6, 0.15, 0.25 + 0.25 * pulse));
+                // Sur une ou deux lignes, à la taille du mot le plus long.
                 let t = tr(ctx.lang, T::Last);
-                text_c(font, t, b.x + b.w * 0.5, b.y + b.h * 0.5, fit_size(font, t, 20.0, b.w - 12.0), Color::new(1.0, 0.85, 0.6, 0.9));
+                let longest = t.split(' ').max_by_key(|w| w.chars().count()).unwrap_or(t);
+                let size = fit_size(font, longest, 20.0, b.w - 12.0);
+                let lines = if text_size(font, t, size).x > b.w - 12.0 { 2.0 } else { 1.0 };
+                text_wrap_c(font, t, b.x + b.w * 0.5, b.y + b.h * 0.5 - lines * size * 0.65, size, b.w - 12.0, Color::new(1.0, 0.85, 0.6, 0.9));
             }
             let locked = i >= self.st.unlocked;
             let col = if flash && !locked { rgb(255, 110, 100) } else { Color::new(1.0, 1.0, 1.0, 0.75) };
