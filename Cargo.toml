@@ -17,6 +17,10 @@ path = "src/main.rs"
 macroquad = { version = "0.4.16", default-features = false, features = ["audio"] }
 nanoserde = "0.2"
 
+# quad-snd (l'audio de macroquad) est copié dans vendor/ pour corriger son backend Android : voir
+# vendor/quad-snd/BOUCHON.md.
+[patch.crates-io]
+quad-snd = { path = "vendor/quad-snd" }
 
 [dev-dependencies]
 ttf-parser = "0.25"
