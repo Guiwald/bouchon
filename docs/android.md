@@ -27,7 +27,7 @@ on pousse sur `main` (ou on pose un tag `v*`) et on télécharge l'APK sur le t�
   (Android 8+), variante ronde et calque monochrome (icônes à thème d'Android 13+). Pour la changer : modifier
   le script, le relancer, commiter `android/`.
 - **Signature** : voir plus bas. Sans clé configurée, l'APK est signé avec une clé de debug jetable et le
-  résumé du run l'indique en rouge.
+  run le signale par un avertissement (annotation et encadré dans le résumé).
 
 Chaque run affiche un résumé (onglet *Summary*) : nom du fichier, taille, versions, architectures, type de
 signature et empreinte du certificat.
@@ -107,7 +107,7 @@ Noter le mot de passe dans le gestionnaire de mots de passe. Ensuite, les trois 
 
 ```sh
 cd ~/.secrets-perso/bouchon
-base64 -i bouchon-release.p12 | gh secret set ANDROID_KEYSTORE_B64 -R Guiwald/bouchon
+base64 < bouchon-release.p12 | gh secret set ANDROID_KEYSTORE_B64 -R Guiwald/bouchon   # base64 GNU ou macOS : les deux conviennent
 gh secret set ANDROID_KEYSTORE_PASSWORD -R Guiwald/bouchon   # gh demande la valeur : rien dans l'historique du shell
 gh secret set ANDROID_KEY_ALIAS -R Guiwald/bouchon --body bouchon
 gh secret list -R Guiwald/bouchon
