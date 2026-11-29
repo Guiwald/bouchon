@@ -10,7 +10,7 @@ use macroquad::prelude::*;
 
 use bouchon::campaign::campaign;
 use bouchon::gen::{endless_params, generate};
-use bouchon::logic::LevelDef;
+use bouchon::logic::{Dir, GarageDef, Kind, LevelDef, VehicleDef};
 
 use gfx::*;
 use play::{Play, PlayAction, PlayKind};
@@ -61,6 +61,34 @@ fn endless_seed(n: u32) -> u64 {
 fn start_campaign(ctx: &mut Ctx, i: usize, fails: u32) -> Screen {
     let i = i.min(ctx.campaign.len().saturating_sub(1));
     Screen::Play(Box::new(Play::new(ctx.campaign[i].clone(), PlayKind::Campaign(i), fails, ctx)))
+}
+
+/// Niveau de démonstration (touche D dans le menu) : toutes les directions, véhicules longs, garage.
+fn demo_level() -> LevelDef {
+    let v = |x: i32, y: i32, d: Dir, k: Kind, c: u8| VehicleDef { x, y, dir: d.to_u8(), kind: k.to_u8(), color: c };
+    let vehicles = vec![
+        v(0, 0, Dir::Left, Kind::Car, 0),
+        v(3, 0, Dir::Right, Kind::Van, 1),
+        v(5, 1, Dir::Up, Kind::Bus, 2),
+        v(0, 3, Dir::Down, Kind::Van, 3),
+        v(2, 2, Dir::Up, Kind::Car, 4),
+        v(3, 5, Dir::Down, Kind::Car, 0),
+        v(4, 4, Dir::Right, Kind::Car, 1),
+        v(1, 6, Dir::Left, Kind::Car, 5),
+    ];
+    let garages = vec![GarageDef { x: 2, y: 5, dir: Dir::Up.to_u8(), cars: vec![2, 4, 5] }];
+    let mut seats = [0u32; 8];
+    for x in &vehicles {
+        seats[x.color as usize] += Kind::from_u8(x.kind).capacity();
+    }
+    for &c in &garages[0].cars {
+        seats[c as usize] += Kind::Car.capacity();
+    }
+    let mut queue = Vec::new();
+    for (c, &n) in seats.iter().enumerate() {
+        queue.extend(std::iter::repeat(c as u8).take(n as usize));
+    }
+    LevelDef { w: 6, h: 7, vehicles, garages, slots: 5, locked: 2, queue, tier: 1 }
 }
 
 fn start_endless(ctx: &mut Ctx, n: u32, fails: u32) -> Screen {
@@ -231,6 +259,14 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     }
     text_c(font, concat!("v", env!("CARGO_PKG_VERSION")), V_W * 0.5, 1236.0, 20.0, Color::new(0.1, 0.2, 0.1, 0.5));
 
+    if is_key_pressed(KeyCode::D) {
+        let level = demo_level();
+        if let Err(e) = level.validate() {
+            eprintln!("niveau de démo invalide : {e:?}");
+        } else {
+            return Some(Screen::Play(Box::new(Play::new(level, PlayKind::Endless(0), 0, ctx))));
+        }
+    }
     let m = click?;
     if play_r.contains(m) {
         ctx.audio.play(Sfx::Click);

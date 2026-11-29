@@ -1208,7 +1208,7 @@ impl Play {
         let font = &ctx.fonts.main;
         let k = ease_out_back((self.outcome_t / 0.35).min(1.0));
         draw_rectangle(-1000.0, -1000.0, 3000.0, 4000.0, Color::new(0.06, 0.07, 0.15, 0.45 * (self.outcome_t / 0.25).min(1.0)));
-        let card = Rect::new(80.0, 380.0, 560.0, 470.0);
+        let card = Rect::new(80.0, 380.0, 560.0, 530.0);
         let cy = card.y + (1.0 - k) * 300.0;
         rrect(card.x + 4.0, cy + 10.0, card.w, card.h, 34.0, Color::new(0.0, 0.0, 0.1, 0.25));
         rrect(card.x, cy, card.w, card.h, 34.0, rgb(255, 250, 240));
