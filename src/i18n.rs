@@ -69,6 +69,7 @@ pub enum T {
     Back,
     Sound,
     Shapes,
+    Fast,
     Language,
     Difficulty,
     Easy,
@@ -143,7 +144,7 @@ pub enum T {
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 77] = [
+    pub const ALL: [T; 78] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -151,6 +152,7 @@ impl T {
         T::Back,
         T::Sound,
         T::Shapes,
+        T::Fast,
         T::Language,
         T::Difficulty,
         T::Easy,
@@ -291,6 +293,13 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (Shapes, Es) => "Formas",
         (Shapes, Va) => "Formes",
         (Shapes, Ga) => "Cruthanna",
+
+        (Fast, Fr) => "Rapide",
+        (Fast, En) => "Fast",
+        (Fast, It) => "Veloce",
+        (Fast, Es) => "Rápido",
+        (Fast, Va) => "Ràpid",
+        (Fast, Ga) => "Tapa",
 
         (Language, Fr) => "Langue",
         (Language, En) => "Language",

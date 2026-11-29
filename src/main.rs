@@ -340,16 +340,18 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
         ctx.toast = None;
     }
 
-    // Réglages : son, formes, langue
-    let bw = 196.0;
-    let x0 = V_W * 0.5 - (3.0 * bw + 20.0) * 0.5;
+    // Réglages : son, formes, vitesse, langue
+    let bw = 152.0;
+    let x0 = V_W * 0.5 - (4.0 * bw + 30.0) * 0.5;
     let snd_r = Rect::new(x0, 1062.0, bw, 80.0);
     let sym_r = Rect::new(x0 + bw + 10.0, 1062.0, bw, 80.0);
-    let lang_r = Rect::new(x0 + 2.0 * (bw + 10.0), 1062.0, bw, 80.0);
-    for (k, r) in [snd_r, sym_r, lang_r].into_iter().enumerate() {
+    let fast_r = Rect::new(x0 + 2.0 * (bw + 10.0), 1062.0, bw, 80.0);
+    let lang_r = Rect::new(x0 + 3.0 * (bw + 10.0), 1062.0, bw, 80.0);
+    for (k, r) in [snd_r, sym_r, fast_r, lang_r].into_iter().enumerate() {
         let on = match k {
             0 => ctx.save.sound,
             1 => ctx.save.symbols,
+            2 => ctx.save.fast,
             _ => true,
         };
         let pressed = pressed_on(r, mouse);
@@ -366,6 +368,12 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
                 play::symbol(ic + vec2(11.0, 0.0), 8.0, 4, INK, 0.0);
                 tr(lang, T::Shapes)
             }
+            2 => {
+                for dx in [-7.0, 5.0] {
+                    draw_triangle(ic + vec2(dx - 6.0, -11.0), ic + vec2(dx - 6.0, 11.0), ic + vec2(dx + 8.0, 0.0), INK);
+                }
+                tr(lang, T::Fast)
+            }
             _ => {
                 draw_circle_lines(ic.x, ic.y, 15.0, 3.0, INK);
                 draw_line(ic.x - 15.0, ic.y, ic.x + 15.0, ic.y, 2.5, INK);
@@ -373,7 +381,7 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
                 lang.name()
             }
         };
-        text_c(font, label, r.x + 120.0, r.y + r.h * 0.5 + dy, fit_size(font, label, 26.0, r.w - 86.0), INK);
+        text_c(font, label, r.x + 34.0 + (r.w - 34.0) * 0.5 + 6.0, r.y + r.h * 0.5 + dy, fit_size(font, label, 24.0, r.w - 74.0), INK);
     }
     text_c(font, concat!("v", env!("CARGO_PKG_VERSION")), V_W * 0.5, 1236.0, 20.0, Color::new(0.1, 0.2, 0.1, 0.5));
 
@@ -426,6 +434,11 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     }
     if sym_r.contains(m) {
         ctx.save.symbols = !ctx.save.symbols;
+        ctx.audio.play(Sfx::Click);
+        ctx.save.store();
+    }
+    if fast_r.contains(m) {
+        ctx.save.fast = !ctx.save.fast;
         ctx.audio.play(Sfx::Click);
         ctx.save.store();
     }

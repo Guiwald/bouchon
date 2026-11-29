@@ -642,9 +642,11 @@ impl Play {
             }
         }
 
-        self.update_cars(ctx, dt);
-        self.update_boarding(ctx, dt);
-        self.update_particles(dt);
+        // Réglage « Rapide » : les animations vont presque deux fois plus vite.
+        let adt = if ctx.save.fast { dt * 1.8 } else { dt };
+        self.update_cars(ctx, adt);
+        self.update_boarding(ctx, adt);
+        self.update_particles(adt);
         self.combo.1 += dt;
         if let Some(c) = &mut self.combo_pop {
             c.1 += dt;

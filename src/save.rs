@@ -56,6 +56,9 @@ pub struct SaveData {
     /// Par difficulté : progression dans le chapitre 2 (index du niveau suivant, 40 au départ).
     #[nserde(default)]
     pub unlocked2: Vec<u32>,
+    /// Animations accélérées.
+    #[nserde(default)]
+    pub fast: bool,
 }
 
 /// Niveaux du chapitre 1 ; le chapitre 2 suit.
@@ -110,6 +113,7 @@ impl Default for SaveData {
             owned: Vec::new(),
             equipped: Vec::new(),
             unlocked2: vec![CHAPTER_LEN as u32; SKILLS],
+            fast: false,
         }
     }
 }
