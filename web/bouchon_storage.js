@@ -17,6 +17,11 @@
             new Uint8Array(wasm_memory.buffer, dst, len).set(pending.subarray(0, len));
             pending = null;
         };
+        importObject.env.bouchon_locale_get = function () {
+            var langs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ""];
+            pending = new TextEncoder().encode(String(langs[0] || ""));
+            return pending.length;
+        };
         importObject.env.bouchon_storage_set = function (kp, kl, vp, vl) {
             try { window.localStorage.setItem(str(kp, kl), str(vp, vl)); } catch (e) { }
         };

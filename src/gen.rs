@@ -4,6 +4,7 @@
 
 use crate::logic::{Dir, Kind, LevelDef, VehicleDef};
 use crate::rng::Rng;
+use crate::skill::Skill;
 
 #[derive(Clone, Debug)]
 pub struct GenParams {
@@ -24,8 +25,8 @@ pub struct GenParams {
 }
 
 /// Paramètres du n-ième niveau du mode infini (n commence à 1).
-pub fn endless_params(n: u32) -> GenParams {
-    let n = n as i32;
+pub fn endless_params(n: u32, skill: Skill) -> GenParams {
+    let n = n as i32 + skill.index() as i32 * 4;
     GenParams {
         w: (5 + n / 4).min(8),
         h: (6 + n / 4).min(9),

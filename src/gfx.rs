@@ -480,3 +480,36 @@ pub fn lerp_angle(a: f32, b: f32, t: f32) -> f32 {
     }
     a + d * t
 }
+
+/// Taille de police réduite pour que `text` tienne dans `max_w` (traductions longues).
+pub fn fit_size(font: &Font, text: &str, size: f32, max_w: f32) -> f32 {
+    let w = text_size(font, text, size).x;
+    if w > max_w && w > 0.0 {
+        (size * max_w / w).max(size * 0.45)
+    } else {
+        size
+    }
+}
+
+/// Texte centré sur plusieurs lignes, coupé aux espaces pour tenir dans `max_w`. Renvoie la hauteur.
+pub fn text_wrap_c(font: &Font, text: &str, x: f32, y_top: f32, size: f32, max_w: f32, color: Color) -> f32 {
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for w in text.split(' ') {
+        let cand = if cur.is_empty() { w.to_string() } else { format!("{cur} {w}") };
+        if text_size(font, &cand, size).x > max_w && !cur.is_empty() {
+            lines.push(std::mem::take(&mut cur));
+            cur = w.to_string();
+        } else {
+            cur = cand;
+        }
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    let lh = size * 1.3;
+    for (i, l) in lines.iter().enumerate() {
+        text_c(font, l, x, y_top + lh * (i as f32 + 0.5), size, color);
+    }
+    lh * lines.len() as f32
+}

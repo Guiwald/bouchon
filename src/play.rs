@@ -3,9 +3,11 @@
 use macroquad::prelude::*;
 
 use bouchon::logic::{Blocker, Cell, Dir, GameState, LevelDef, TapResult, VState};
+use bouchon::skill::Skill;
 use bouchon::solver::{solve, Solve};
 
 use crate::gfx::*;
+use crate::i18n::{fill, tr, T};
 use crate::sfx::Sfx;
 use crate::Ctx;
 
@@ -245,7 +247,7 @@ enum Mode {
     Wiggle { t: f32 },
     Driving { path: Path, s: f32, v: f32, slot: usize, from_dims: (f32, f32) },
     Parked { slot: usize },
-    Leaving { t: f32, from: Vec2 },
+    Leaving { t: f32, from: Vec2, slot: usize },
     Gone,
 }
 
@@ -312,6 +314,7 @@ const B_MAGNET: usize = 2;
 pub struct Play {
     pub level: LevelDef,
     pub kind: PlayKind,
+    pub skill: Skill,
     st: GameState,
     lay: Layout,
     cars: Vec<VCar>,
@@ -337,7 +340,7 @@ pub struct Play {
 }
 
 impl Play {
-    pub fn new(level: LevelDef, kind: PlayKind, fails: u32, ctx: &mut Ctx) -> Play {
+    pub fn new(level: LevelDef, kind: PlayKind, skill: Skill, fails: u32, ctx: &mut Ctx) -> Play {
         let st = GameState::new(&level);
         let lay = Layout::new(&level);
         let n_slots = st.slots.len();
@@ -346,6 +349,7 @@ impl Play {
             cars: Vec::new(),
             level,
             kind,
+            skill,
             st,
             lay,
             hops: Vec::new(),
@@ -369,10 +373,10 @@ impl Play {
         };
         p.sync_visuals();
         p.intro_hints(ctx);
-        if fails >= 3 {
+        if fails >= [2, 3, 4][skill.index()] {
             p.compute_hint();
             if !p.hint_seq.is_empty() {
-                p.banner = Some(("Coup de pouce : les voitures qui brillent montrent les 3 premiers coups.".into(), 6.0));
+                p.banner = Some((tr(ctx.lang, T::HintHelp).into(), 6.0));
             }
         }
         p
@@ -382,18 +386,18 @@ impl Play {
         let PlayKind::Campaign(i) = self.kind else { return };
         if i == 0 {
             self.tutorial = true;
-            self.banner = Some(("Touche une voiture : elle file tout droit, dans le sens de sa flèche.".into(), 1e9));
+            self.banner = Some((tr(ctx.lang, T::Tuto1).into(), 1e9));
             return;
         }
         if i == 1 {
-            self.banner = Some(("Une voiture bloquée cogne et revient : libère d'abord sa voie.".into(), 7.0));
+            self.banner = Some((tr(ctx.lang, T::Tuto2).into(), 7.0));
             return;
         }
         let has_long = self.level.vehicles.iter().any(|v| v.kind > 0);
         let checks: [(&str, bool, &str); 3] = [
-            ("garage", !self.level.garages.is_empty(), "Le garage fait sortir ses voitures une par une, quand la case devant lui est libre."),
-            ("locked", self.level.locked > 0, "Places cadenassées : le bonus « + Place » en ouvre une. Garde-le pour les coups durs !"),
-            ("long", has_long, "Camionnettes et bus prennent plus de place… et plus de passagers (6 et 10)."),
+            ("garage", !self.level.garages.is_empty(), tr(ctx.lang, T::HintGarage)),
+            ("locked", self.level.locked > 0, tr(ctx.lang, T::HintLocked)),
+            ("long", has_long, tr(ctx.lang, T::HintLong)),
         ];
         for (key, present, text) in checks {
             if present && !ctx.save.seen(key) {
@@ -519,7 +523,7 @@ impl Play {
             ctx.audio.play(Sfx::Click);
             return Some(PlayAction::Home);
         }
-        if restart_rect().contains(m) && self.outcome != Some(Outcome::Won) {
+        if restart_rect().contains(m) && self.outcome != Some(Outcome::Won) && !self.st.is_won() {
             ctx.audio.play(Sfx::Click);
             return Some(PlayAction::Retry);
         }
@@ -600,7 +604,18 @@ impl Play {
     fn tap(&mut self, ctx: &mut Ctx, id: usize) {
         let before = self.st.clone();
         match self.st.tap(id) {
-            TapResult::Exit { id, slot, spawned } => {
+            TapResult::Exit { id, mut slot, spawned } => {
+                // La logique libère une place dès le dernier passager monté, alors que la voiture pleine
+                // est encore là quelques instants : on choisit si possible une place libre à l'écran.
+                if self.slot_busy_on_screen(slot, id) {
+                    let alt = (0..self.st.unlocked).find(|&s| s != slot && self.st.slots[s].is_none() && !self.slot_busy_on_screen(s, id));
+                    if let Some(alt) = alt {
+                        self.st.slots[slot] = None;
+                        self.st.slots[alt] = Some(id);
+                        self.st.vehicles[id].state = VState::Slot(alt);
+                        slot = alt;
+                    }
+                }
                 self.undo.push(before);
                 if self.undo.len() > 60 {
                     self.undo.remove(0);
@@ -611,6 +626,7 @@ impl Play {
                 let car = &mut self.cars[id];
                 let path = self.lay.exit_route(car.pos, v.dir, slot);
                 car.mode = Mode::Driving { path, s: 0.0, v: 420.0, slot, from_dims: car.dims };
+                car.scale = 1.0;
                 for sid in spawned {
                     let g = self.st.vehicles[sid].garage.unwrap_or(0);
                     let gpos = self.lay.cell_center((self.st.garages[g].x, self.st.garages[g].y));
@@ -623,7 +639,7 @@ impl Play {
                 let _ = cells;
                 if self.tutorial {
                     self.tutorial = false;
-                    self.banner = Some(("Garée ! Les passagers de sa couleur montent. Pleine, elle s'en va.".into(), 6.0));
+                    self.banner = Some((tr(ctx.lang, T::Tuto1b).into(), 6.0));
                 }
                 if self.hint_i < self.hint_seq.len() {
                     if self.hint_seq[self.hint_i] == id {
@@ -639,6 +655,7 @@ impl Play {
                 let dir = self.st.vehicles[id].dir;
                 let (dx, dy) = dir.delta();
                 self.cars[id].mode = Mode::Bump { t: 0.0, dist };
+                self.cars[id].scale = 1.0;
                 match blocker {
                     Blocker::Vehicle(o) => {
                         self.cars[o].shake = 0.3;
@@ -650,10 +667,23 @@ impl Play {
             TapResult::NoFreeSlot { id } => {
                 ctx.audio.play(Sfx::NoSlot);
                 self.cars[id].mode = Mode::Wiggle { t: 0.0 };
+                self.cars[id].scale = 1.0;
                 self.slot_flash = 0.6;
             }
             TapResult::NotInLot => {}
         }
+    }
+
+    /// Une voiture (autre que `except`) occupe-t-elle cette place à l'écran ?
+    fn slot_busy_on_screen(&self, slot: usize, except: usize) -> bool {
+        self.cars.iter().enumerate().any(|(i, c)| {
+            i != except
+                && match c.mode {
+                    Mode::Parked { slot: s } | Mode::Leaving { slot: s, .. } => s == slot,
+                    Mode::Driving { slot: s, .. } => s == slot,
+                    _ => false,
+                }
+        })
     }
 
     /// Bonus à proposer quand on est coincé.
@@ -670,12 +700,13 @@ impl Play {
     }
 
     fn magnet_useful(&self) -> bool {
-        let parked: Vec<u8> = self.st.slots.iter().flatten().map(|&id| self.st.vehicles[id].color).collect();
-        !parked.is_empty() && self.st.queue_colors().any(|c| parked.contains(&c))
+        let mut s = self.st.clone();
+        s.magnet() > 0 && s.queue_order != self.st.queue_order
     }
 
     fn booster_available(&self, ctx: &Ctx, b: usize) -> bool {
-        ctx.save.boosters[b] > 0
+        !self.st.is_won()
+            && ctx.save.boosters[b] > 0
             && match b {
                 B_UNDO => !self.undo.is_empty(),
                 B_SLOT => self.st.locked_slots() > 0,
@@ -687,7 +718,7 @@ impl Play {
         if !self.booster_available(ctx, b) {
             ctx.audio.play(Sfx::NoSlot);
             if ctx.save.boosters[b] == 0 {
-                self.banner = Some(("Plus de bonus de ce type : gagne des niveaux pour en récupérer.".into(), 3.0));
+                self.banner = Some((tr(ctx.lang, T::NoBooster).into(), 3.0));
             }
             return false;
         }
@@ -702,6 +733,10 @@ impl Play {
             }
             B_SLOT => {
                 if let Some(s) = self.st.unlock_slot() {
+                    let unlocked = self.st.unlocked;
+                    for u in &mut self.undo {
+                        u.unlocked = u.unlocked.max(unlocked);
+                    }
                     self.unlock_flash[s] = 1.0;
                     ctx.audio.play(Sfx::Unlock);
                     let c = self.lay.bay_center(s);
@@ -713,6 +748,8 @@ impl Play {
             _ => {
                 let moved = self.st.magnet();
                 if moved > 0 {
+                    // L'ordre de la file a changé : les états antérieurs ne sont plus cohérents.
+                    self.undo.clear();
                     ctx.audio.play(Sfx::Magnet);
                     self.queue_shift = 0.0;
                     let front = self.lay.crowd.at(0.0).0;
@@ -799,14 +836,15 @@ impl Play {
                         car.mode = Mode::Parked { slot: sl };
                     }
                 }
-                Mode::Parked { .. } => {
+                Mode::Parked { slot } => {
+                    let sl = *slot;
                     car.angle = 0.0;
                     let cap = v.kind.capacity();
                     if car.landed >= cap && v.state == VState::Gone {
                         car.leave_delay += dt;
                         if car.leave_delay > 0.12 {
                             let from = car.pos;
-                            car.mode = Mode::Leaving { t: 0.0, from };
+                            car.mode = Mode::Leaving { t: 0.0, from, slot: sl };
                             ctx.audio.play_vol(Sfx::Honk, 0.8);
                             let col = palette(v.color);
                             for _ in 0..22 {
@@ -815,7 +853,7 @@ impl Play {
                         }
                     }
                 }
-                Mode::Leaving { t, from } => {
+                Mode::Leaving { t, from, .. } => {
                     *t += dt;
                     let k = (*t / 0.45).min(1.0);
                     car.pos = *from - vec2(0.0, 70.0 * k * k);
@@ -1083,13 +1121,14 @@ impl Play {
         draw_rectangle(-400.0, BAY_Y - 18.0, V_W + 800.0, BAY_H + 36.0, ASPHALT_DARK);
         draw_rectangle(-400.0, BAY_Y - 18.0, V_W + 800.0, 4.0, shade(ASPHALT_DARK, 1.2));
         let flash = self.slot_flash > 0.0 && ((self.slot_flash * 14.0) as i32) % 2 == 0;
-        let free: Vec<usize> = (0..self.st.unlocked).filter(|&i| self.st.slots[i].is_none()).collect();
+        let free: Vec<usize> = (0..self.st.unlocked).filter(|&i| self.st.slots[i].is_none() && !self.slot_busy_on_screen(i, usize::MAX)).collect();
         let last_one = free.len() == 1 && self.st.vehicles_left() > 0 && self.outcome.is_none();
         for (i, b) in self.lay.bays.iter().enumerate() {
             if last_one && free[0] == i {
                 let pulse = 0.5 + 0.5 * (self.time * 7.0).sin();
                 rrect(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0, 18.0, Color::new(1.0, 0.6, 0.15, 0.25 + 0.25 * pulse));
-                text_c(font, "Dernière", b.x + b.w * 0.5, b.y + b.h * 0.5, 20.0, Color::new(1.0, 0.85, 0.6, 0.9));
+                let t = tr(ctx.lang, T::Last);
+                text_c(font, t, b.x + b.w * 0.5, b.y + b.h * 0.5, fit_size(font, t, 20.0, b.w - 12.0), Color::new(1.0, 0.85, 0.6, 0.9));
             }
             let locked = i >= self.st.unlocked;
             let col = if flash && !locked { rgb(255, 110, 100) } else { Color::new(1.0, 1.0, 1.0, 0.75) };
@@ -1104,9 +1143,9 @@ impl Play {
                 rrect(b.x, b.y, b.w, b.h, 18.0, Color::new(1.0, 0.95, 0.5, 0.6 * a));
             }
             // Places restantes du véhicule garé
-            if let Some(id) = self.st.slots[i] {
+            if let Some(id) = self.cars.iter().position(|c| matches!(c.mode, Mode::Parked { slot } if slot == i)) {
                 let car = &self.cars[id];
-                if matches!(car.mode, Mode::Parked { .. }) {
+                {
                     let v = &self.st.vehicles[id];
                     let left = v.kind.capacity().saturating_sub(car.landed);
                     let c = palette(v.color);
@@ -1165,12 +1204,12 @@ impl Play {
         let font = &ctx.fonts.main;
         // Barre du haut
         let title = match self.kind {
-            PlayKind::Campaign(i) => format!("Niveau {}", i + 1),
-            PlayKind::Endless(n) => format!("Infini · {n}"),
+            PlayKind::Campaign(i) => fill(tr(ctx.lang, T::LevelN), &[&(i + 1).to_string()]),
+            PlayKind::Endless(n) => fill(tr(ctx.lang, T::EndlessN), &[&n.to_string()]),
         };
-        text_c_outline(font, &title, V_W * 0.5, 40.0, 40.0, WHITE, INK);
+        text_c_outline(font, &title, V_W * 0.5, 40.0, fit_size(font, &title, 40.0, 440.0), WHITE, INK);
         if self.level.tier > 0 {
-            let (txt, col) = if self.level.tier == 1 { ("Difficile", rgb(232, 76, 61)) } else { ("Très difficile", rgb(142, 68, 173)) };
+            let (txt, col) = if self.level.tier == 1 { (tr(ctx.lang, T::TierHard), rgb(232, 76, 61)) } else { (tr(ctx.lang, T::TierVeryHard), rgb(142, 68, 173)) };
             let w = text_size(font, txt, 20.0).x + 28.0;
             rrect(V_W * 0.5 - w * 0.5, 66.0, w, 28.0, 14.0, col);
             text_c(font, txt, V_W * 0.5, 80.0, 20.0, WHITE);
@@ -1184,7 +1223,7 @@ impl Play {
             icon_restart(vec2(rr.x + rr.w * 0.5, rr.y + rr.h * 0.5 - 4.0), 36.0, INK, 5.0);
         }
         // Bonus
-        let names = ["Annuler", "+ Place", "Aimant"];
+        let names = [tr(ctx.lang, T::Undo), tr(ctx.lang, T::PlusSlot), tr(ctx.lang, T::Magnet)];
         let colors = [rgb(90, 160, 240), rgb(250, 180, 50), rgb(236, 90, 120)];
         for b in 0..3 {
             let r = booster_rect(b);
@@ -1201,7 +1240,8 @@ impl Play {
                 }
                 _ => icon_magnet(ic, 42.0, WHITE, rgb(200, 210, 230)),
             }
-            text_c_outline(font, names[b], r.x + r.w * 0.5 + 22.0, r.y + r.h * 0.5 + dy, 24.0, WHITE, shade(col, 0.5));
+            let sz = fit_size(font, names[b], 24.0, r.w - 92.0);
+            text_c_outline(font, names[b], r.x + r.w * 0.5 + 22.0, r.y + r.h * 0.5 + dy, sz, WHITE, shade(col, 0.5));
             let n = ctx.save.boosters[b];
             let bc = vec2(r.x + r.w - 6.0, r.y - 2.0 + dy);
             draw_circle(bc.x, bc.y, 16.0, if n > 0 { rgb(255, 255, 255) } else { rgb(220, 220, 225) });
@@ -1223,7 +1263,8 @@ impl Play {
         let r2 = Rect::new(r2.x, r2.y + off, r2.w, r2.h);
         match o {
             Outcome::Won => {
-                text_c_outline(font, "Bravo !", V_W * 0.5, cy + 80.0, 76.0, rgb(255, 210, 60), rgb(200, 90, 20));
+                let t = tr(ctx.lang, T::Bravo);
+                text_c_outline(font, t, V_W * 0.5, cy + 80.0, fit_size(font, t, 76.0, 480.0), rgb(255, 210, 60), rgb(200, 90, 20));
                 for i in 0..3 {
                     let t = ((self.outcome_t - 0.25 - i as f32 * 0.15) / 0.3).clamp(0.0, 1.0);
                     let s = ease_out_back(t);
@@ -1232,26 +1273,31 @@ impl Play {
                     icon_star(c, 40.0 * s, rgb(255, 200, 40));
                 }
                 if let Some(b) = self.reward {
-                    let names = ["Annuler", "+ Place", "Aimant"];
-                    text_c(font, &format!("Bonus gagné : +1 {}", names[b]), V_W * 0.5, cy + 250.0, 28.0, INK);
+                    let names = [tr(ctx.lang, T::Undo), tr(ctx.lang, T::PlusSlot), tr(ctx.lang, T::Magnet)];
+                    let t = fill(tr(ctx.lang, T::BonusWon), &[names[b]]);
+                    text_c(font, &t, V_W * 0.5, cy + 250.0, fit_size(font, &t, 28.0, 480.0), INK);
                 }
                 button_face(r1, rgb(76, 190, 100), false, 26.0);
-                text_c_outline(font, "Suivant", r1.x + r1.w * 0.5, r1.y + r1.h * 0.5 - 7.0, 36.0, WHITE, rgb(40, 120, 60));
+                let t = tr(ctx.lang, T::Next);
+                text_c_outline(font, t, r1.x + r1.w * 0.5, r1.y + r1.h * 0.5 - 7.0, fit_size(font, t, 36.0, r1.w - 30.0), WHITE, rgb(40, 120, 60));
                 button_face(r2, rgb(150, 160, 190), false, 26.0);
-                text_c_outline(font, "Menu", r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, 30.0, WHITE, rgb(80, 90, 120));
+                let t = tr(ctx.lang, T::Menu);
+                text_c_outline(font, t, r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, fit_size(font, t, 30.0, r2.w - 30.0), WHITE, rgb(80, 90, 120));
             }
             Outcome::Lost => {
-                text_c_outline(font, "Bouchon !", V_W * 0.5, cy + 80.0, 72.0, rgb(255, 120, 100), rgb(140, 30, 30));
-                text_c(font, "Plus de place, et personne ne peut monter.", V_W * 0.5, cy + 160.0, 26.0, INK);
+                let t = tr(ctx.lang, T::Jam);
+                text_c_outline(font, t, V_W * 0.5, cy + 80.0, fit_size(font, t, 72.0, 480.0), rgb(255, 120, 100), rgb(140, 30, 30));
+                text_wrap_c(font, tr(ctx.lang, T::LoseReason), V_W * 0.5, cy + 140.0, 26.0, 470.0, INK);
                 button_face(r1, rgb(76, 190, 100), false, 26.0);
-                text_c_outline(font, "Recommencer", r1.x + r1.w * 0.5, r1.y + r1.h * 0.5 - 7.0, 34.0, WHITE, rgb(40, 120, 60));
+                let t = tr(ctx.lang, T::Retry);
+                text_c_outline(font, t, r1.x + r1.w * 0.5, r1.y + r1.h * 0.5 - 7.0, fit_size(font, t, 34.0, r1.w - 30.0), WHITE, rgb(40, 120, 60));
                 if let Some(b) = self.rescue_booster(ctx) {
-                    let labels = ["Annuler le dernier coup", "Ouvrir une place", "Aimant : faire passer devant"];
+                    let labels = [tr(ctx.lang, T::RescueUndo), tr(ctx.lang, T::RescueSlot), tr(ctx.lang, T::RescueMagnet)];
                     button_face(r2, rgb(250, 180, 50), false, 26.0);
-                    text_c_outline(font, labels[b], r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, 26.0, WHITE, rgb(160, 90, 10));
-                    text_c(font, &format!("(bonus : {} en réserve)", ctx.save.boosters[b]), V_W * 0.5, r2.y + r2.h + 26.0, 20.0, shade(INK, 1.4));
+                    text_c_outline(font, labels[b], r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, fit_size(font, labels[b], 26.0, r2.w - 30.0), WHITE, rgb(160, 90, 10));
+                    text_c(font, &fill(tr(ctx.lang, T::InReserve), &[&ctx.save.boosters[b].to_string()]), V_W * 0.5, r2.y + r2.h + 26.0, 20.0, shade(INK, 1.4));
                 } else {
-                    text_c(font, "Pas de bonus utile en réserve.", V_W * 0.5, r2.y + r2.h * 0.5 - 4.0, 22.0, shade(INK, 1.5));
+                    text_c(font, tr(ctx.lang, T::NoRescue), V_W * 0.5, r2.y + r2.h * 0.5 - 4.0, 22.0, shade(INK, 1.5));
                 }
             }
         }
@@ -1264,7 +1310,7 @@ const MAX_BOOSTER: u32 = 5;
 
 fn lateral_of(person: usize) -> f32 {
     let base = [0.0, -12.5, 12.5][person % 3];
-    let jitter = (((person * 2654435761) >> 7) % 7) as f32 - 3.0;
+    let jitter = (((person.wrapping_mul(2654435761)) >> 7) % 7) as f32 - 3.0;
     base + jitter * 0.7
 }
 

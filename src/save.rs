@@ -4,14 +4,18 @@ use nanoserde::{DeJson, SerJson};
 
 #[derive(Clone, Debug, SerJson, DeJson)]
 pub struct SaveData {
-    /// Plus haut niveau de campagne débloqué (index 0).
-    pub unlocked: u32,
-    /// Niveaux de campagne réussis.
-    pub done: Vec<bool>,
-    /// Niveau courant du mode infini (1 = premier).
-    pub endless: u32,
-    /// Meilleur niveau atteint en mode infini.
-    pub endless_best: u32,
+    /// Difficulté choisie (0 facile, 1 normal, 2 difficile).
+    pub skill: u8,
+    /// Code de langue choisi (« fr », « en »…), vide tant que le joueur n'a pas choisi.
+    pub lang: String,
+    /// Par difficulté : plus haut niveau de campagne débloqué (index 0).
+    pub unlocked: Vec<u32>,
+    /// Par difficulté : niveaux de campagne réussis.
+    pub done: Vec<Vec<bool>>,
+    /// Par difficulté : niveau courant du mode infini (1 = premier).
+    pub endless: Vec<u32>,
+    /// Par difficulté : meilleur niveau atteint en mode infini.
+    pub endless_best: Vec<u32>,
     /// Bonus en réserve : annuler, place en plus, aimant.
     pub boosters: Vec<u32>,
     pub sound: bool,
@@ -24,10 +28,12 @@ pub struct SaveData {
 impl Default for SaveData {
     fn default() -> SaveData {
         SaveData {
-            unlocked: 0,
-            done: Vec::new(),
-            endless: 1,
-            endless_best: 0,
+            skill: 1,
+            lang: String::new(),
+            unlocked: vec![0; 3],
+            done: vec![Vec::new(); 3],
+            endless: vec![1; 3],
+            endless_best: vec![0; 3],
             boosters: vec![3, 2, 2],
             sound: true,
             symbols: true,
@@ -36,14 +42,20 @@ impl Default for SaveData {
     }
 }
 
-const KEY: &str = "bouchon_save_v1";
+const KEY: &str = "bouchon_save_v2";
 
 impl SaveData {
     pub fn load() -> SaveData {
         let mut s = backend::read(KEY).and_then(|t| SaveData::deserialize_json(&t).ok()).unwrap_or_default();
-        while s.boosters.len() < 3 {
-            s.boosters.push(1);
+        s.boosters.resize(3, 1);
+        s.unlocked.resize(3, 0);
+        s.done.resize(3, Vec::new());
+        s.endless.resize(3, 1);
+        s.endless_best.resize(3, 0);
+        for e in &mut s.endless {
+            *e = (*e).max(1);
         }
+        s.skill = s.skill.min(2);
         s
     }
 
@@ -51,15 +63,40 @@ impl SaveData {
         backend::write(KEY, &self.serialize_json());
     }
 
+    pub fn sk(&self) -> usize {
+        self.skill.min(2) as usize
+    }
+
     pub fn is_done(&self, i: usize) -> bool {
-        self.done.get(i).copied().unwrap_or(false)
+        self.done[self.sk()].get(i).copied().unwrap_or(false)
     }
 
     pub fn set_done(&mut self, i: usize) {
-        if self.done.len() <= i {
-            self.done.resize(i + 1, false);
+        let sk = self.sk();
+        let d = &mut self.done[sk];
+        if d.len() <= i {
+            d.resize(i + 1, false);
         }
-        self.done[i] = true;
+        d[i] = true;
+        self.unlocked[sk] = self.unlocked[sk].max(i as u32 + 1);
+    }
+
+    pub fn unlocked(&self) -> u32 {
+        self.unlocked[self.sk()]
+    }
+
+    pub fn endless(&self) -> u32 {
+        self.endless[self.sk()]
+    }
+
+    pub fn endless_best(&self) -> u32 {
+        self.endless_best[self.sk()]
+    }
+
+    pub fn endless_won(&mut self, n: u32) {
+        let sk = self.sk();
+        self.endless[sk] = n + 1;
+        self.endless_best[sk] = self.endless_best[sk].max(n);
     }
 
     pub fn seen(&self, hint: &str) -> bool {
@@ -71,6 +108,11 @@ impl SaveData {
             self.hints.push(hint.to_string());
         }
     }
+}
+
+/// Langue du système (navigateur ou variable d'environnement), si on peut la lire.
+pub fn system_locale() -> Option<String> {
+    backend::locale()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -85,22 +127,28 @@ mod backend {
         fn bouchon_storage_get(key_ptr: *const u8, key_len: u32) -> u32;
         fn bouchon_storage_take(dst: *mut u8, len: u32);
         fn bouchon_storage_set(key_ptr: *const u8, key_len: u32, val_ptr: *const u8, val_len: u32);
+        fn bouchon_locale_get() -> u32;
+    }
+
+    fn take(n: u32) -> Option<String> {
+        if n == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; n as usize];
+        unsafe { bouchon_storage_take(buf.as_mut_ptr(), n) };
+        String::from_utf8(buf).ok()
     }
 
     pub fn read(key: &str) -> Option<String> {
-        unsafe {
-            let n = bouchon_storage_get(key.as_ptr(), key.len() as u32);
-            if n == 0 {
-                return None;
-            }
-            let mut buf = vec![0u8; n as usize];
-            bouchon_storage_take(buf.as_mut_ptr(), n);
-            String::from_utf8(buf).ok()
-        }
+        take(unsafe { bouchon_storage_get(key.as_ptr(), key.len() as u32) })
     }
 
     pub fn write(key: &str, value: &str) {
         unsafe { bouchon_storage_set(key.as_ptr(), key.len() as u32, value.as_ptr(), value.len() as u32) }
+    }
+
+    pub fn locale() -> Option<String> {
+        take(unsafe { bouchon_locale_get() })
     }
 }
 
@@ -134,5 +182,12 @@ mod backend {
                 let _ = std::fs::rename(&tmp, d.join(format!("{key}.json")));
             }
         }
+    }
+
+    pub fn locale() -> Option<String> {
+        if cfg!(target_os = "android") {
+            return None;
+        }
+        ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty() && v != "C" && v != "POSIX")
     }
 }

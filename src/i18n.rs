@@ -1,0 +1,505 @@
+//! Traductions : français, anglais, italien, castillan, valencien, irlandais.
+//!
+//! Chaque texte de l'interface est une clé [`T`] ; [`tr`] donne sa traduction. `{}` marque un nombre ou un
+//! mot à insérer (voir [`fill`]).
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lang {
+    Fr,
+    En,
+    It,
+    Es,
+    Va,
+    Ga,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 6] = [Lang::Fr, Lang::En, Lang::It, Lang::Es, Lang::Va, Lang::Ga];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::Fr => "fr",
+            Lang::En => "en",
+            Lang::It => "it",
+            Lang::Es => "es",
+            Lang::Va => "va",
+            Lang::Ga => "ga",
+        }
+    }
+
+    /// Nom de la langue, dans la langue elle-même.
+    pub fn name(self) -> &'static str {
+        match self {
+            Lang::Fr => "Français",
+            Lang::En => "English",
+            Lang::It => "Italiano",
+            Lang::Es => "Castellano",
+            Lang::Va => "Valencià",
+            Lang::Ga => "Gaeilge",
+        }
+    }
+
+    /// Reconnaît un code de langue (« fr-FR », « ca-ES-valencia », « ga »…).
+    pub fn from_code(code: &str) -> Option<Lang> {
+        let c = code.trim().to_ascii_lowercase().replace('_', "-");
+        if c.is_empty() {
+            return None;
+        }
+        if c.starts_with("va") || c.starts_with("ca") {
+            return Some(Lang::Va);
+        }
+        let base = c.split('-').next().unwrap_or("");
+        match base {
+            "fr" => Some(Lang::Fr),
+            "en" => Some(Lang::En),
+            "it" => Some(Lang::It),
+            "es" | "gl" | "eu" => Some(Lang::Es),
+            "ga" => Some(Lang::Ga),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum T {
+    Tagline,
+    Play,
+    Endless,
+    Levels,
+    Back,
+    Sound,
+    Shapes,
+    Language,
+    Difficulty,
+    Easy,
+    Normal,
+    Hard,
+    LevelN,
+    EndlessN,
+    EndlessBest,
+    CampaignDone,
+    TierHard,
+    TierVeryHard,
+    Undo,
+    PlusSlot,
+    Magnet,
+    Last,
+    Bravo,
+    Next,
+    Menu,
+    BonusWon,
+    Jam,
+    LoseReason,
+    Retry,
+    RescueUndo,
+    RescueSlot,
+    RescueMagnet,
+    InReserve,
+    NoRescue,
+    NoBooster,
+    Tuto1,
+    Tuto1b,
+    Tuto2,
+    HintGarage,
+    HintLocked,
+    HintLong,
+    HintHelp,
+}
+
+impl T {
+    pub const ALL: [T; 42] = [
+        T::Tagline,
+        T::Play,
+        T::Endless,
+        T::Levels,
+        T::Back,
+        T::Sound,
+        T::Shapes,
+        T::Language,
+        T::Difficulty,
+        T::Easy,
+        T::Normal,
+        T::Hard,
+        T::LevelN,
+        T::EndlessN,
+        T::EndlessBest,
+        T::CampaignDone,
+        T::TierHard,
+        T::TierVeryHard,
+        T::Undo,
+        T::PlusSlot,
+        T::Magnet,
+        T::Last,
+        T::Bravo,
+        T::Next,
+        T::Menu,
+        T::BonusWon,
+        T::Jam,
+        T::LoseReason,
+        T::Retry,
+        T::RescueUndo,
+        T::RescueSlot,
+        T::RescueMagnet,
+        T::InReserve,
+        T::NoRescue,
+        T::NoBooster,
+        T::Tuto1,
+        T::Tuto1b,
+        T::Tuto2,
+        T::HintGarage,
+        T::HintLocked,
+        T::HintLong,
+        T::HintHelp,
+    ];
+}
+
+/// Remplace les `{}` successifs par les arguments.
+pub fn fill(pattern: &str, args: &[&str]) -> String {
+    let mut out = String::with_capacity(pattern.len() + 8);
+    let mut rest = pattern;
+    let mut i = 0;
+    while let Some(pos) = rest.find("{}") {
+        out.push_str(&rest[..pos]);
+        out.push_str(args.get(i).copied().unwrap_or(""));
+        i += 1;
+        rest = &rest[pos + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+pub fn tr(lang: Lang, t: T) -> &'static str {
+    use Lang::*;
+    use T::*;
+    match (t, lang) {
+        (Tagline, Fr) => "Sors les voitures, embarque la foule.",
+        (Tagline, En) => "Get the cars out, board the crowd.",
+        (Tagline, It) => "Fai uscire le auto, fai salire la folla.",
+        (Tagline, Es) => "Saca los coches, embarca a la gente.",
+        (Tagline, Va) => "Trau els cotxes, fes pujar la gent.",
+        (Tagline, Ga) => "Faigh na carranna amach, cuir an slua ar bord.",
+
+        (Play, Fr) => "Jouer",
+        (Play, En) => "Play",
+        (Play, It) => "Gioca",
+        (Play, Es) => "Jugar",
+        (Play, Va) => "Jugar",
+        (Play, Ga) => "Imir",
+
+        (Endless, Fr) => "Mode infini",
+        (Endless, En) => "Endless mode",
+        (Endless, It) => "Modalità infinita",
+        (Endless, Es) => "Modo infinito",
+        (Endless, Va) => "Mode infinit",
+        (Endless, Ga) => "Mód gan teorainn",
+
+        (Levels, Fr) => "Niveaux",
+        (Levels, En) => "Levels",
+        (Levels, It) => "Livelli",
+        (Levels, Es) => "Niveles",
+        (Levels, Va) => "Nivells",
+        (Levels, Ga) => "Leibhéil",
+
+        (Back, Fr) => "Retour",
+        (Back, En) => "Back",
+        (Back, It) => "Indietro",
+        (Back, Es) => "Volver",
+        (Back, Va) => "Tornar",
+        (Back, Ga) => "Siar",
+
+        (Sound, Fr) => "Son",
+        (Sound, En) => "Sound",
+        (Sound, It) => "Suono",
+        (Sound, Es) => "Sonido",
+        (Sound, Va) => "So",
+        (Sound, Ga) => "Fuaim",
+
+        (Shapes, Fr) => "Formes",
+        (Shapes, En) => "Shapes",
+        (Shapes, It) => "Forme",
+        (Shapes, Es) => "Formas",
+        (Shapes, Va) => "Formes",
+        (Shapes, Ga) => "Cruthanna",
+
+        (Language, Fr) => "Langue",
+        (Language, En) => "Language",
+        (Language, It) => "Lingua",
+        (Language, Es) => "Idioma",
+        (Language, Va) => "Llengua",
+        (Language, Ga) => "Teanga",
+
+        (Difficulty, Fr) => "Difficulté",
+        (Difficulty, En) => "Difficulty",
+        (Difficulty, It) => "Difficoltà",
+        (Difficulty, Es) => "Dificultad",
+        (Difficulty, Va) => "Dificultat",
+        (Difficulty, Ga) => "Deacracht",
+
+        (Easy, Fr) => "Facile",
+        (Easy, En) => "Easy",
+        (Easy, It) => "Facile",
+        (Easy, Es) => "Fácil",
+        (Easy, Va) => "Fàcil",
+        (Easy, Ga) => "Éasca",
+
+        (Normal, Fr) => "Normal",
+        (Normal, En) => "Normal",
+        (Normal, It) => "Normale",
+        (Normal, Es) => "Normal",
+        (Normal, Va) => "Normal",
+        (Normal, Ga) => "Gnáth",
+
+        (Hard, Fr) => "Difficile",
+        (Hard, En) => "Hard",
+        (Hard, It) => "Difficile",
+        (Hard, Es) => "Difícil",
+        (Hard, Va) => "Difícil",
+        (Hard, Ga) => "Deacair",
+
+        (LevelN, Fr) => "Niveau {}",
+        (LevelN, En) => "Level {}",
+        (LevelN, It) => "Livello {}",
+        (LevelN, Es) => "Nivel {}",
+        (LevelN, Va) => "Nivell {}",
+        (LevelN, Ga) => "Leibhéal {}",
+
+        (EndlessN, Fr) => "Infini · {}",
+        (EndlessN, En) => "Endless · {}",
+        (EndlessN, It) => "Infinita · {}",
+        (EndlessN, Es) => "Infinito · {}",
+        (EndlessN, Va) => "Infinit · {}",
+        (EndlessN, Ga) => "Gan teorainn · {}",
+
+        (EndlessBest, Fr) => "Niveau {} · record {}",
+        (EndlessBest, En) => "Level {} · best {}",
+        (EndlessBest, It) => "Livello {} · record {}",
+        (EndlessBest, Es) => "Nivel {} · récord {}",
+        (EndlessBest, Va) => "Nivell {} · rècord {}",
+        (EndlessBest, Ga) => "Leibhéal {} · curiarracht {}",
+
+        (CampaignDone, Fr) => "Campagne terminée !",
+        (CampaignDone, En) => "Campaign complete!",
+        (CampaignDone, It) => "Campagna completata!",
+        (CampaignDone, Es) => "¡Campaña completada!",
+        (CampaignDone, Va) => "Campanya completada!",
+        (CampaignDone, Ga) => "Feachtas críochnaithe!",
+
+        (TierHard, Fr) => "Corsé",
+        (TierHard, En) => "Tricky",
+        (TierHard, It) => "Impegnativo",
+        (TierHard, Es) => "Complicado",
+        (TierHard, Va) => "Complicat",
+        (TierHard, Ga) => "Dúshlánach",
+
+        (TierVeryHard, Fr) => "Très corsé",
+        (TierVeryHard, En) => "Very tricky",
+        (TierVeryHard, It) => "Molto impegnativo",
+        (TierVeryHard, Es) => "Muy complicado",
+        (TierVeryHard, Va) => "Molt complicat",
+        (TierVeryHard, Ga) => "An-dúshlánach",
+
+        (Undo, Fr) => "Annuler",
+        (Undo, En) => "Undo",
+        (Undo, It) => "Annulla",
+        (Undo, Es) => "Deshacer",
+        (Undo, Va) => "Desfer",
+        (Undo, Ga) => "Cealaigh",
+
+        (PlusSlot, Fr) => "+ Place",
+        (PlusSlot, En) => "+ Space",
+        (PlusSlot, It) => "+ Posto",
+        (PlusSlot, Es) => "+ Plaza",
+        (PlusSlot, Va) => "+ Plaça",
+        (PlusSlot, Ga) => "+ Spás",
+
+        (Magnet, Fr) => "Aimant",
+        (Magnet, En) => "Magnet",
+        (Magnet, It) => "Calamita",
+        (Magnet, Es) => "Imán",
+        (Magnet, Va) => "Imant",
+        (Magnet, Ga) => "Maighnéad",
+
+        (Last, Fr) => "Dernière",
+        (Last, En) => "Last one",
+        (Last, It) => "Ultimo",
+        (Last, Es) => "Última",
+        (Last, Va) => "Última",
+        (Last, Ga) => "Deireanach",
+
+        (Bravo, Fr) => "Bravo !",
+        (Bravo, En) => "Well done!",
+        (Bravo, It) => "Bravo!",
+        (Bravo, Es) => "¡Bravo!",
+        (Bravo, Va) => "Molt bé!",
+        (Bravo, Ga) => "Maith thú!",
+
+        (Next, Fr) => "Suivant",
+        (Next, En) => "Next",
+        (Next, It) => "Avanti",
+        (Next, Es) => "Siguiente",
+        (Next, Va) => "Següent",
+        (Next, Ga) => "Ar aghaidh",
+
+        (Menu, Fr) => "Menu",
+        (Menu, En) => "Menu",
+        (Menu, It) => "Menu",
+        (Menu, Es) => "Menú",
+        (Menu, Va) => "Menú",
+        (Menu, Ga) => "Roghchlár",
+
+        (BonusWon, Fr) => "Bonus gagné : +1 {}",
+        (BonusWon, En) => "Bonus earned: +1 {}",
+        (BonusWon, It) => "Bonus vinto: +1 {}",
+        (BonusWon, Es) => "Bonus ganado: +1 {}",
+        (BonusWon, Va) => "Bonus guanyat: +1 {}",
+        (BonusWon, Ga) => "Bónas buaite: +1 {}",
+
+        (Jam, Fr) => "Bouchon !",
+        (Jam, En) => "Gridlock!",
+        (Jam, It) => "Ingorgo!",
+        (Jam, Es) => "¡Atasco!",
+        (Jam, Va) => "Embós!",
+        (Jam, Ga) => "Brú tráchta!",
+
+        (LoseReason, Fr) => "Plus de place, et personne ne peut monter.",
+        (LoseReason, En) => "No space left, and nobody can get on.",
+        (LoseReason, It) => "Nessun posto libero e nessuno può salire.",
+        (LoseReason, Es) => "No queda sitio y nadie puede subir.",
+        (LoseReason, Va) => "No queda lloc i ningú no pot pujar.",
+        (LoseReason, Ga) => "Níl spás ar bith fágtha, agus ní féidir le duine ar bith dul ar bord.",
+
+        (Retry, Fr) => "Recommencer",
+        (Retry, En) => "Try again",
+        (Retry, It) => "Riprova",
+        (Retry, Es) => "Reintentar",
+        (Retry, Va) => "Reintentar",
+        (Retry, Ga) => "Triail arís",
+
+        (RescueUndo, Fr) => "Annuler le dernier coup",
+        (RescueUndo, En) => "Undo the last move",
+        (RescueUndo, It) => "Annulla l'ultima mossa",
+        (RescueUndo, Es) => "Deshacer el último movimiento",
+        (RescueUndo, Va) => "Desfer l'últim moviment",
+        (RescueUndo, Ga) => "Cealaigh an beart deireanach",
+
+        (RescueSlot, Fr) => "Ouvrir une place",
+        (RescueSlot, En) => "Open a space",
+        (RescueSlot, It) => "Apri un posto",
+        (RescueSlot, Es) => "Abrir una plaza",
+        (RescueSlot, Va) => "Obrir una plaça",
+        (RescueSlot, Ga) => "Oscail spás",
+
+        (RescueMagnet, Fr) => "Aimant : faire passer devant",
+        (RescueMagnet, En) => "Magnet: call them forward",
+        (RescueMagnet, It) => "Calamita: falli passare avanti",
+        (RescueMagnet, Es) => "Imán: que pasen delante",
+        (RescueMagnet, Va) => "Imant: que passen davant",
+        (RescueMagnet, Ga) => "Maighnéad: tabhair chun tosaigh iad",
+
+        (InReserve, Fr) => "(bonus : {} en réserve)",
+        (InReserve, En) => "(bonus: {} left)",
+        (InReserve, It) => "(bonus: {} in riserva)",
+        (InReserve, Es) => "(bonus: {} en reserva)",
+        (InReserve, Va) => "(bonus: {} en reserva)",
+        (InReserve, Ga) => "(bónas: {} fágtha)",
+
+        (NoRescue, Fr) => "Pas de bonus utile en réserve.",
+        (NoRescue, En) => "No useful bonus left.",
+        (NoRescue, It) => "Nessun bonus utile in riserva.",
+        (NoRescue, Es) => "No queda ningún bonus útil.",
+        (NoRescue, Va) => "No queda cap bonus útil.",
+        (NoRescue, Ga) => "Níl bónas úsáideach ar bith fágtha.",
+
+        (NoBooster, Fr) => "Plus de bonus de ce type : gagne des niveaux pour en récupérer.",
+        (NoBooster, En) => "No bonus of this kind left: win levels to earn more.",
+        (NoBooster, It) => "Niente più bonus di questo tipo: vinci livelli per guadagnarne.",
+        (NoBooster, Es) => "No te quedan bonus de este tipo: gana niveles para conseguir más.",
+        (NoBooster, Va) => "No et queden bonus d'este tipus: guanya nivells per a aconseguir-ne més.",
+        (NoBooster, Ga) => "Níl a thuilleadh bónas den chineál seo agat: buaigh leibhéil chun tuilleadh a fháil.",
+
+        (Tuto1, Fr) => "Touche une voiture : elle file tout droit, dans le sens de sa flèche.",
+        (Tuto1, En) => "Tap a car: it drives straight ahead, the way its arrow points.",
+        (Tuto1, It) => "Tocca un'auto: va dritta, nella direzione della sua freccia.",
+        (Tuto1, Es) => "Toca un coche: avanza recto, en el sentido de su flecha.",
+        (Tuto1, Va) => "Toca un cotxe: va tot recte, en el sentit de la seua fletxa.",
+        (Tuto1, Ga) => "Tapáil carr: téann sé díreach ar aghaidh, sa treo a thaispeánann a shaighead.",
+
+        (Tuto1b, Fr) => "Garée ! Les passagers de sa couleur montent. Pleine, elle s'en va.",
+        (Tuto1b, En) => "Parked! Passengers of its colour get in. Once full, it drives off.",
+        (Tuto1b, It) => "Parcheggiata! Salgono i passeggeri del suo colore. Quando è piena, se ne va.",
+        (Tuto1b, Es) => "¡Aparcado! Suben los pasajeros de su color. Cuando se llena, se va.",
+        (Tuto1b, Va) => "Aparcat! Hi pugen els passatgers del seu color. Quan està ple, se'n va.",
+        (Tuto1b, Ga) => "Páirceáilte! Téann na paisinéirí den dath céanna isteach. Nuair a bhíonn sé lán, imíonn sé.",
+
+        (Tuto2, Fr) => "Une voiture bloquée cogne et revient : libère d'abord sa voie.",
+        (Tuto2, En) => "A blocked car bumps and comes back: clear its lane first.",
+        (Tuto2, It) => "Un'auto bloccata urta e torna indietro: prima libera la sua corsia.",
+        (Tuto2, Es) => "Un coche bloqueado choca y vuelve: primero despeja su carril.",
+        (Tuto2, Va) => "Un cotxe bloquejat xoca i torna: primer allibera el seu carril.",
+        (Tuto2, Ga) => "Buaileann carr atá sáinnithe an bac agus tagann sé ar ais: glan a lána ar dtús.",
+
+        (HintGarage, Fr) => "Le garage fait sortir ses voitures une par une, quand la case devant lui est libre.",
+        (HintGarage, En) => "The garage lets its cars out one by one, whenever the square in front of it is free.",
+        (HintGarage, It) => "Il garage fa uscire le sue auto una alla volta, quando la casella davanti è libera.",
+        (HintGarage, Es) => "El garaje saca sus coches de uno en uno, cuando la casilla de delante está libre.",
+        (HintGarage, Va) => "El garatge trau els seus cotxes d'un en un, quan la casella de davant està lliure.",
+        (HintGarage, Ga) => "Ligeann an garáiste a chuid carranna amach ceann ar cheann, nuair a bhíonn an chearnóg os a chomhair saor.",
+
+        (HintLocked, Fr) => "Places cadenassées : le bonus « + Place » en ouvre une. Garde-le pour les coups durs !",
+        (HintLocked, En) => "Locked spaces: the “+ Space” bonus opens one. Save it for tough moments!",
+        (HintLocked, It) => "Posti chiusi col lucchetto: il bonus «+ Posto» ne apre uno. Tienilo per i momenti difficili!",
+        (HintLocked, Es) => "Plazas con candado: el bonus «+ Plaza» abre una. ¡Guárdalo para los momentos difíciles!",
+        (HintLocked, Va) => "Places amb cadenat: el bonus «+ Plaça» n'obri una. Guarda'l per als moments difícils!",
+        (HintLocked, Ga) => "Spásanna faoi ghlas: osclaíonn an bónas “+ Spás” ceann acu. Coinnigh é le haghaidh na n-amanna crua!",
+
+        (HintLong, Fr) => "Camionnettes et bus prennent plus de place… et plus de passagers (6 et 10).",
+        (HintLong, En) => "Vans and buses take up more room… and more passengers (6 and 10).",
+        (HintLong, It) => "Furgoni e autobus occupano più spazio… e portano più passeggeri (6 e 10).",
+        (HintLong, Es) => "Furgonetas y autobuses ocupan más sitio… y llevan más pasajeros (6 y 10).",
+        (HintLong, Va) => "Furgonetes i autobusos ocupen més lloc… i porten més passatgers (6 i 10).",
+        (HintLong, Ga) => "Tógann veaineanna agus busanna níos mó spáis… agus níos mó paisinéirí (6 agus 10).",
+
+        (HintHelp, Fr) => "Coup de pouce : les voitures qui brillent montrent les 3 premiers coups.",
+        (HintHelp, En) => "A little help: the glowing cars show the first 3 moves.",
+        (HintHelp, It) => "Un aiutino: le auto che brillano mostrano le prime 3 mosse.",
+        (HintHelp, Es) => "Una ayudita: los coches que brillan muestran los 3 primeros movimientos.",
+        (HintHelp, Va) => "Una ajudeta: els cotxes que brillen mostren els 3 primers moviments.",
+        (HintHelp, Ga) => "Cúnamh beag: taispeánann na carranna a lonraíonn na chéad 3 bheart.",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_key_is_translated_and_fits_the_font() {
+        let font = include_bytes!("../assets/fonts/LilitaOne-Regular.ttf");
+        let face = ttf_parser::Face::parse(font, 0).expect("police");
+        for lang in Lang::ALL {
+            for t in T::ALL {
+                let s = tr(lang, t);
+                assert!(!s.is_empty(), "{lang:?} {t:?}");
+                for ch in s.chars() {
+                    assert!(ch == ' ' || face.glyph_index(ch).is_some(), "glyphe manquant {ch:?} ({lang:?} {t:?})");
+                }
+                // Même nombre d'emplacements qu'en français.
+                assert_eq!(s.matches("{}").count(), tr(Lang::Fr, t).matches("{}").count(), "{lang:?} {t:?}");
+            }
+            for ch in lang.name().chars() {
+                assert!(face.glyph_index(ch).is_some(), "glyphe manquant {ch:?} dans le nom de {lang:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn language_codes() {
+        assert_eq!(Lang::from_code("fr-FR"), Some(Lang::Fr));
+        assert_eq!(Lang::from_code("ca-ES-valencia"), Some(Lang::Va));
+        assert_eq!(Lang::from_code("es-ES"), Some(Lang::Es));
+        assert_eq!(Lang::from_code("ga-IE"), Some(Lang::Ga));
+        assert_eq!(Lang::from_code("en_GB.UTF-8"), Some(Lang::En));
+        assert_eq!(Lang::from_code("de"), None);
+        assert_eq!(fill("Niveau {} · record {}", &["3", "7"]), "Niveau 3 · record 7");
+    }
+}
