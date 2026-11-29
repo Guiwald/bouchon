@@ -62,6 +62,7 @@ python3 -m http.server -d dist 8795
 - `.github/workflows/` : la version web part sur GitHub Pages à chaque push sur `main` ; l'APK Android est
   construit par la CI (voir `docs/android.md`).
 - `docs/design_recherche.md` : la recherche de game design sur le genre, qui a guidé les choix.
+- `docs/v1.0.md` : ce que contient la version 1.0, les étapes pour y arriver et la check-list d'essai.
 
 Jeu original : il reprend les mécaniques d'un genre de puzzle mobile, avec son propre nom, ses propres graphismes
 (tout est dessiné par le code), ses sons (synthétisés) et ses niveaux (générés).
