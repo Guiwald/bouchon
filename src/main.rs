@@ -269,6 +269,7 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     let seg_w = 196.0;
     let seg: Vec<Rect> = (0..3).map(|i| Rect::new(V_W * 0.5 - (3.0 * seg_w + 20.0) * 0.5 + i as f32 * (seg_w + 10.0), 566.0, seg_w, 70.0)).collect();
     let cur = ctx.save.sk();
+    text_c(font, tr(lang, T::Difficulty), V_W * 0.5, 545.0, 22.0, Color::new(0.1, 0.2, 0.1, 0.7));
     for i in 0..3 {
         let r = seg[i];
         let sel = i == cur;

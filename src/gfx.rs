@@ -57,7 +57,6 @@ pub const GRASS: Color = rgb(128, 196, 104);
 pub const GRASS_DARK: Color = rgb(104, 172, 86);
 pub const PLAZA: Color = rgb(244, 230, 200);
 pub const PLAZA_DARK: Color = rgb(228, 210, 172);
-pub const SKY: Color = rgb(120, 190, 232);
 
 // ---------------------------------------------------------------------------------------------------
 // Transformations et formes
@@ -450,11 +449,6 @@ pub fn button_content_dy(pressed: bool) -> f32 {
     } else {
         -7.0
     }
-}
-
-pub fn ease_out_cubic(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    1.0 - (1.0 - t).powi(3)
 }
 
 pub fn ease_in_out(t: f32) -> f32 {

@@ -107,6 +107,7 @@ pub enum T {
 }
 
 impl T {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub const ALL: [T; 42] = [
         T::Tagline,
         T::Play,

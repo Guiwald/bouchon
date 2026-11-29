@@ -1,12 +1,40 @@
-//! Générateur procédural de niveaux, toujours résolubles.
+//! Générateur procédural de niveaux, toujours valides et toujours résolubles.
 //!
-//! ÉBAUCHE — à remplacer par l'implémentation complète (branche feat/generator).
+//! Étapes d'une tentative :
+//! 1. **Disposition à rebours** ([`layout`]) : on pose les véhicules du dernier à sortir au premier.
+//!    Chaque nouveau véhicule (ou garage) doit avoir sa voie de sortie libre de tout ce qui est déjà
+//!    posé ; il peut en revanche se poser sur la voie d'un véhicule déjà posé, ce qui crée du
+//!    blocage. Le graphe « A bloque B » est donc sans cycle : à tout moment, quel que soit le jeu du
+//!    joueur, au moins un véhicule peut sortir. Un garage ne bouge jamais : sa case ne doit se
+//!    trouver sur la voie de personne.
+//! 2. **Couleurs** équilibrées, les voitures des garages réparties entre les couleurs.
+//! 3. **Plan témoin** ([`plan`]) : on simule une partie avec le modèle du solveur et on écrit la
+//!    file au fil du plan. Chaque passager écrit monte tout de suite dans un véhicule garé, ce qui
+//!    rend le plan rejouable dans le vrai moteur. Le plan garde au plus `hold` véhicules garés à la
+//!    fois, va parfois « déterrer » une couleur absente (il gare ses bloqueurs, puis sert d'abord la
+//!    couleur déterrée) et entrelace des paquets de couleurs.
+//! 4. **Vérification** : le solveur doit trouver une solution, rejouée ensuite dans `GameState`.
+//! 5. **Mesure**, sur deux axes réglés séparément :
+//!    - la note des joueurs simulés (au hasard et glouton, voir [`target_band`]), qui suit surtout
+//!      l'enfouissement des couleurs demandées ;
+//!    - le nombre minimal de places nécessaires (voir [`slot_band`]), qui suit surtout
+//!      l'entrelacement de la file.
+//!
+//!    Pour les niveaux normaux et plus durs, on demande aussi qu'un joueur qui anticipe deux coups
+//!    gagne presque toujours. Hors cibles, on corrige les réglages et on recommence (au plus
+//!    [`ATTEMPTS`] tentatives, dans une limite de travail), puis on assouplit les paramètres, puis
+//!    on rend un niveau de secours trivial.
+//!
+//! Tout dépend seulement de `(params, seed)` : aucun chronomètre, aucun ordre de table de hachage,
+//! aucune fonction mathématique dont le résultat varie selon la plateforme. Les niveaux du mode
+//! infini sont identiques en natif et en WASM (vérifié par empreinte).
 
-use crate::logic::{Dir, Kind, LevelDef, VehicleDef};
+use crate::logic::{Dir, GarageDef, Kind, LevelDef, VehicleDef, MAX_COLORS};
 use crate::rng::Rng;
 use crate::skill::Skill;
+use crate::solver::{self, bit, bits, Model, Solve, St};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct GenParams {
     pub w: i32,
     pub h: i32,
@@ -22,36 +50,1040 @@ pub struct GenParams {
     pub locked: u8,
     /// 0 = facile (beaucoup de marge sur les places), 1 = très serré.
     pub tightness: f32,
+    /// Part de bus parmi les véhicules longs (le reste : des camionnettes), 0..1.
+    pub bus_share: f32,
+    /// Difficulté affichée, recopiée dans `LevelDef::tier` (0 normal, 1 difficile, 2 très difficile).
+    pub tier: u8,
 }
 
-/// Paramètres du n-ième niveau du mode infini (n commence à 1).
-pub fn endless_params(n: u32, skill: Skill) -> GenParams {
-    let n = n as i32 + skill.index() as i32 * 4;
-    GenParams {
-        w: (5 + n / 4).min(8),
-        h: (6 + n / 4).min(9),
-        colors: (3 + n as usize / 3).min(7),
-        vehicles: (10 + 2 * n as usize).min(34),
-        long_ratio: 0.25,
-        garages: if n > 3 { 1 } else { 0 },
-        garage_cars: 3,
+impl Default for GenParams {
+    fn default() -> Self {
+        endless_params(1, Skill::Normal)
+    }
+}
+
+/// Rôle d'un niveau dans la courbe en dents de scie.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Normal,
+    /// Pic de difficulté (affiché « difficile »).
+    Hard,
+    /// Gros pic (affiché « très difficile »).
+    VeryHard,
+    /// Respiration, juste après un pic.
+    Breather,
+}
+
+/// Courbe d'un niveau de difficulté du joueur : chaque paire va du début (progression 0) à la fin
+/// (progression 1) de la rampe.
+struct Curve {
+    w: (f32, f32),
+    h: (f32, f32),
+    colors: (f32, f32),
+    /// Part des cases occupées.
+    density: (f32, f32),
+    long: (f32, f32),
+    bus_share: f32,
+    max_garages: usize,
+    garage_cars: (f32, f32),
+    tightness: (f32, f32),
+    /// Bonus de `tightness` d'un pic, d'un gros pic, et malus d'une respiration.
+    boost: (f32, f32, f32),
+    /// Plafond de couleurs (hors pics, puis sur les pics).
+    max_colors: (usize, usize),
+}
+
+fn curve(skill: Skill) -> Curve {
+    match skill {
+        Skill::Easy => Curve {
+            w: (4.0, 6.0),
+            h: (5.0, 7.0),
+            colors: (2.0, 4.0),
+            density: (0.4, 0.5),
+            long: (0.05, 0.2),
+            bus_share: 0.25,
+            max_garages: 1,
+            garage_cars: (2.0, 3.0),
+            tightness: (0.0, 0.2),
+            boost: (0.12, 0.2, 0.1),
+            max_colors: (4, 5),
+        },
+        Skill::Normal => Curve {
+            w: (4.0, 7.0),
+            h: (5.0, 9.0),
+            colors: (2.3, 6.0),
+            density: (0.5, 0.7),
+            long: (0.1, 0.3),
+            bus_share: 0.3,
+            max_garages: 2,
+            garage_cars: (3.0, 4.0),
+            tightness: (0.25, 0.6),
+            boost: (0.2, 0.3, 0.2),
+            max_colors: (6, 7),
+        },
+        Skill::Hard => Curve {
+            w: (4.0, 7.0),
+            h: (6.0, 9.0),
+            colors: (3.0, 6.0),
+            density: (0.55, 0.75),
+            long: (0.15, 0.35),
+            bus_share: 0.35,
+            max_garages: 2,
+            garage_cars: (3.0, 4.0),
+            tightness: (0.5, 0.75),
+            boost: (0.12, 0.18, 0.15),
+            max_colors: (6, 7),
+        },
+    }
+}
+
+fn lerp((a, b): (f32, f32), k: f32) -> f32 {
+    a + (b - a) * k
+}
+
+/// Paramètres pour une progression `k` ∈ [0, 1], un rôle, et un nombre de garages.
+fn shape(skill: Skill, k: f32, role: Role, garages: usize) -> GenParams {
+    let c = curve(skill);
+    let k = unit(k);
+    let peak = matches!(role, Role::Hard | Role::VeryHard);
+    let w = (lerp(c.w, k) + 0.5) as i32;
+    let h = (lerp(c.h, k) + 0.5) as i32;
+    let mut colors = (lerp(c.colors, k) + 0.5) as usize;
+    if peak && k >= 0.3 {
+        colors += 1;
+    }
+    if role == Role::Breather {
+        colors = colors.saturating_sub(1);
+    }
+    let colors = colors.clamp(2, if peak { c.max_colors.1 } else { c.max_colors.0 });
+    let mut density = lerp(c.density, k);
+    if role == Role::Breather {
+        density -= 0.1;
+    }
+    let long_ratio = lerp(c.long, k);
+    let garages = garages.min(c.max_garages);
+    let tightness = lerp(c.tightness, k)
+        + match role {
+            Role::Normal => 0.0,
+            Role::Hard => c.boost.0,
+            Role::VeryHard => c.boost.1,
+            Role::Breather => -c.boost.2,
+        };
+    let tier = match role {
+        Role::Hard => 1,
+        Role::VeryHard => 2,
+        _ => 0,
+    };
+    let mut p = GenParams {
+        w,
+        h,
+        colors,
+        vehicles: 0,
+        long_ratio,
+        garages,
+        garage_cars: ((lerp(c.garage_cars, k) + 0.5) as usize).min(4),
         slots: 5,
         locked: 2,
-        tightness: (0.3 + n as f32 * 0.03).min(0.85),
+        tightness: tightness.clamp(0.0, 0.95),
+        bus_share: c.bus_share,
+        tier,
+    };
+    set_density(&mut p, density);
+    p
+}
+
+/// Fixe le nombre de véhicules du parking pour occuper la part `density` des cases.
+fn set_density(p: &mut GenParams, density: f32) {
+    let cells = density * (p.w * p.h) as f32 - (2 * p.garages) as f32;
+    let avg_len = 1.0 + p.long_ratio * (1.0 + p.bus_share);
+    p.vehicles = (cells / avg_len).max(3.0) as usize;
+}
+
+/// Rôle du n-ième niveau : un pic tous les 5 niveaux (gros pic tous les 10, à partir du 20e en
+/// Difficile, du 30e sinon, jamais en Facile), une respiration juste après chaque pic.
+pub fn role(n: u32, skill: Skill) -> Role {
+    let big_from = match skill {
+        Skill::Easy => u32::MAX,
+        Skill::Normal => 30,
+        Skill::Hard => 20,
+    };
+    if n % 10 == 0 && n >= big_from {
+        Role::VeryHard
+    } else if n % 5 == 0 {
+        Role::Hard
+    } else if n > 5 && n % 5 == 1 {
+        Role::Breather
+    } else {
+        Role::Normal
     }
 }
 
-/// Génère un niveau résoluble. ÉBAUCHE : niveau trivial en colonnes.
+/// Paramètres du n-ième niveau du mode infini (n commence à 1), pour un niveau de difficulté.
+///
+/// Rampe lente sur 40 niveaux, en dents de scie (voir [`role`]). La grille plafonne à 7×9 pour
+/// rester lisible sur un téléphone (6×7 en Facile) ; en Normal et Difficile, une grille 8×10 moins
+/// dense apparaît un niveau sur dix à partir du 45e. Au plus 6 couleurs, 7 sur les pics (5 en Facile).
+pub fn endless_params(n: u32, skill: Skill) -> GenParams {
+    let n = n.max(1);
+    let k = (n - 1).min(40) as f32 / 40.0;
+    let garage_from = match skill {
+        Skill::Easy => 12,
+        Skill::Normal => 8,
+        Skill::Hard => 5,
+    };
+    let garages = if n < garage_from {
+        0
+    } else if n % 3 == 1 && k < 0.6 {
+        0
+    } else {
+        1 + (k >= 0.5 && n % 2 == 0) as usize
+    };
+    let mut p = shape(skill, k, role(n, skill), garages);
+    if skill != Skill::Easy && n >= 45 && n % 10 == 5 {
+        p.w = 8;
+        p.h = 10;
+        set_density(&mut p, 0.5);
+    }
+    p
+}
+
+/// Paramètres du n-ième niveau de la campagne (n ≥ 4 ; les niveaux 1 à 3 sont faits main), utilisés
+/// par `examples/genlevels.rs`. Même ordre d'apparition des mécaniques dans les trois niveaux de
+/// difficulté : véhicules longs au niveau 6 (bus au 13), places verrouillées au 8 (5 ouvertes et
+/// 2 verrouillées ; 4 ouvertes avant), garages au 11 (au plus 4 voitures par garage).
+pub fn campaign_params(n: u32, skill: Skill) -> GenParams {
+    let n = n.max(4);
+    let k = (n - 4).min(36) as f32 / 36.0;
+    let garages = if n < 11 || (n > 11 && n % 3 == 0) {
+        0
+    } else {
+        1 + (k >= 0.5 && n % 2 == 0) as usize
+    };
+    let mut p = shape(skill, k, role(n, skill), garages);
+    if n < 8 {
+        p.slots = 4;
+        p.locked = 0;
+    }
+    if n < 6 {
+        p.long_ratio = 0.0;
+    }
+    if n < 13 {
+        p.bus_share = 0.0;
+    }
+    if n == 11 {
+        p.garage_cars = 2;
+    }
+    p.garage_cars = p.garage_cars.min(4);
+    let density = match role(n, skill) {
+        Role::Breather => lerp(curve(skill).density, k) - 0.1,
+        _ => lerp(curve(skill).density, k),
+    };
+    set_density(&mut p, density);
+    p
+}
+
+/// Nombre de tentatives par jeu de paramètres (avant assouplissement).
+pub const ATTEMPTS: u32 = 12;
+/// Budget du solveur pour accepter une tentative.
+const SOLVE_BUDGET: usize = 20_000;
+/// Parties simulées par joueur (au hasard, glouton) pour mesurer une tentative.
+const PLAYOUTS: usize = 32;
+/// Parties de l'anticipateur (plus coûteuses), seulement pour les tentatives prometteuses.
+const LOOK_PLAYOUTS: usize = 8;
+/// Budget du solveur pour chaque mesure de marge (avec moins de places).
+const MARGIN_BUDGET: usize = 6_000;
+/// Travail total permis pour un jeu de paramètres (nœuds du solveur, plus une estimation pour les
+/// parties simulées). Au-delà, on garde la meilleure tentative : borne le pire cas, sans chronomètre.
+const WORK_BUDGET: usize = 60_000;
+
+/// Génère un niveau valide et résoluble (prouvé par le solveur et rejoué dans le moteur), proche de
+/// la difficulté visée. Déterministe pour un couple `(p, seed)`.
 pub fn generate(p: &GenParams, seed: u64) -> LevelDef {
-    let mut rng = Rng::new(seed);
-    let mut vehicles = Vec::new();
-    let mut queue = Vec::new();
-    for x in 0..p.w {
-        for y in 0..p.h.min(3) {
-            let color = rng.below(p.colors.max(1)) as u8;
-            vehicles.push(VehicleDef { x, y, dir: Dir::Up.to_u8(), kind: Kind::Car.to_u8(), color });
-            queue.extend(std::iter::repeat(color).take(Kind::Car.capacity() as usize));
+    generate_info(p, seed).0
+}
+
+/// Comment s'est passée une génération (pour les tests et l'outil de campagne).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GenInfo {
+    /// 0 : paramètres demandés ; 1 et 2 : paramètres assouplis ; 3 : niveau de secours.
+    pub stage: u8,
+    /// Tentatives utilisées à la dernière étape.
+    pub attempts: u32,
+    /// Écart aux cibles de difficulté (0 = toutes atteintes).
+    pub penalty: f32,
+}
+
+/// Comme [`generate`], avec le compte rendu de la génération.
+pub fn generate_info(p: &GenParams, seed: u64) -> (LevelDef, GenInfo) {
+    let base = sanitize(p);
+    for stage in 0..3u64 {
+        let ps = relax(&base, stage);
+        if let Some((level, attempts, penalty)) = generate_with(&ps, mix(seed, stage)) {
+            return (level, GenInfo { stage: stage as u8, attempts, penalty });
         }
     }
-    LevelDef { w: p.w, h: p.h, vehicles, garages: vec![], slots: p.slots, locked: p.locked, queue, tier: 0 }
+    (fallback(&base), GenInfo { stage: 3, attempts: 0, penalty: f32::INFINITY })
 }
+
+/// Bande de note visée pour une `tightness` donnée (voir [`solver::Difficulty::score`]).
+pub fn target_band(tightness: f32) -> (f32, f32) {
+    let c = 0.05 + 0.8 * unit(tightness);
+    (c - 0.12, c + 0.12)
+}
+
+/// Bande visée pour le nombre minimal de places nécessaires (`min_slots`), sur `open` places
+/// ouvertes : marge de 3 ou 4 places pour un niveau très facile, 2 ou 3 en début de jeu, 1 ou 2 au
+/// milieu (pic d'occupation de 3 ou 4 sur 5), 0 ou 1 pour un pic de difficulté.
+pub fn slot_band(tightness: f32, open: usize) -> (usize, usize) {
+    if open <= 2 {
+        return (1, open.max(1));
+    }
+    let lo = (1.5 + unit(tightness) * (open - 2) as f32) as usize;
+    (lo.clamp(1, open), (lo + 1).min(open))
+}
+
+/// Réglages courants pendant les tentatives, corrigés après chaque mesure.
+struct Ctl {
+    /// Réglage de l'enfouissement (déterrages, blocages) : suit la note des joueurs simulés.
+    t: f32,
+    step: f32,
+    /// Véhicules ouverts à la fois dans le plan : suit le nombre minimal de places.
+    hold: usize,
+    /// Travail déjà dépensé (voir [`WORK_BUDGET`]).
+    work: usize,
+}
+
+/// Meilleure tentative pour ces paramètres, ou `None` si aucune n'a été prouvée résoluble.
+fn generate_with(p: &GenParams, seed: u64) -> Option<(LevelDef, u32, f32)> {
+    let open = p.slots as usize;
+    let (_, shi) = slot_band(p.tightness, open);
+    let mut ctl = Ctl { t: p.tightness, step: 0.18, hold: shi, work: 0 };
+    let mut best: Option<(f32, LevelDef)> = None;
+    let mut used = 0;
+    for a in 0..ATTEMPTS {
+        if ctl.work > WORK_BUDGET && best.is_some() {
+            break;
+        }
+        used = a + 1;
+        let sub = mix(seed, 100 + a as u64);
+        let knobs = Knobs::new(ctl.t, p.tightness, ctl.hold);
+        let Some(level) = build(p, &knobs, sub) else { continue };
+        let Some(penalty) = evaluate(&level, p, best.as_ref().map(|b| b.0), sub, &mut ctl) else {
+            continue;
+        };
+        if best.as_ref().is_none_or(|b| penalty < b.0) {
+            let done = penalty <= 0.0;
+            best = Some((penalty, level));
+            if done {
+                break;
+            }
+        }
+    }
+    best.map(|(penalty, level)| (level, used, penalty))
+}
+
+/// Vérifie et mesure une tentative ; corrige au passage les réglages. Renvoie la pénalité
+/// (0 = dans toutes les cibles) ou `None` si la tentative est rejetée.
+fn evaluate(level: &LevelDef, p: &GenParams, best: Option<f32>, seed: u64, ctl: &mut Ctl) -> Option<f32> {
+    if level.validate().is_err() {
+        return None;
+    }
+    let (m, s) = Model::from_level(level)?;
+    let (res, nodes) = m.solve(&s, m.open, SOLVE_BUDGET);
+    ctl.work += nodes + 2 * PLAYOUTS * m.n / 8;
+    let Solve::Solved(path) = res else {
+        // Trop dur à prouver : on desserre.
+        ctl.t = (ctl.t - ctl.step).max(0.0);
+        ctl.hold = ctl.hold.saturating_sub(1).max(1);
+        return None;
+    };
+    if !solver::replay(level, &path) {
+        return None;
+    }
+    // 1. Joueurs simulés : la note doit tomber dans la bande visée.
+    let (lo, hi) = target_band(p.tightness);
+    let mut rng = Rng::new(seed ^ 0xA5A5_5A5A_DEAD_BEEF);
+    let (rw, gw) = m.playouts(&s, PLAYOUTS, &mut rng);
+    let n = PLAYOUTS as f32;
+    let sc = solver::score(rw as f32 / n, gw as f32 / n);
+    let mut penalty = if sc < lo {
+        ctl.t = (ctl.t + ctl.step).min(1.0);
+        ctl.step *= 0.8;
+        lo - sc
+    } else if sc > hi {
+        ctl.t = (ctl.t - ctl.step).max(0.0);
+        ctl.step *= 0.8;
+        sc - hi
+    } else {
+        0.0
+    };
+    // 2. Pression sur les places : le nombre minimal de places nécessaires doit tomber dans sa bande.
+    let (slo, shi) = slot_band(p.tightness, m.open);
+    let (peak, _) = m.occupancy(&s, &path);
+    let mut solves = |open: usize| {
+        let (r, nodes) = m.solve(&s, open, MARGIN_BUDGET);
+        ctl.work += nodes;
+        matches!(r, Solve::Solved(_))
+    };
+    let too_loose = slo >= 2 && solves(slo - 1);
+    let too_tight = !too_loose && peak as usize > shi && !solves(shi);
+    if too_loose {
+        ctl.hold = (ctl.hold + 1).min(m.open);
+        penalty += 0.15;
+    } else if too_tight {
+        ctl.hold = ctl.hold.saturating_sub(1).max(1);
+        penalty += 0.15;
+    }
+    // 3. Un niveau normal ou plus dur doit rester gagnable en réfléchissant un peu : l'anticipateur
+    //    doit gagner presque toujours (mesuré seulement si la tentative peut devenir la meilleure).
+    if p.tightness >= 0.3 {
+        if penalty < 0.1 && best.is_none_or(|b| penalty < b) {
+            let lw = m.lookahead_playouts(&s, LOOK_PLAYOUTS, solver::LOOKAHEAD_DEPTH, &mut rng) as f32 / LOOK_PLAYOUTS as f32;
+            ctl.work += LOOK_PLAYOUTS * m.n * 8;
+            if lw < 0.6 {
+                penalty += 0.5 * (0.6 - lw);
+            }
+        } else {
+            penalty += 0.05;
+        }
+    }
+    Some(penalty)
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Boutons de réglage
+// ---------------------------------------------------------------------------------------------------
+
+/// Boutons internes du générateur.
+#[derive(Clone, Debug)]
+struct Knobs {
+    /// Véhicules « ouverts » en même temps dans le plan témoin : la file entrelace leurs couleurs,
+    /// ce qui oblige le joueur à les garder garés ensemble. Les déterrages restent dans cette limite.
+    hold: usize,
+    /// Probabilité d'aller déterrer une couleur absente.
+    p_dig: f32,
+    /// Probabilité de servir tout de suite (et en entier) un véhicule qu'on vient de garer.
+    p_emit: f32,
+    /// Probabilité de couper un véhicule en plusieurs paquets (sinon il est servi d'un bloc).
+    p_split: f32,
+    /// Taille maximale d'un paquet coupé.
+    chunk_max: usize,
+    /// Poids donné, lors de la pose, aux positions qui bloquent des véhicules déjà posés.
+    block_bias: u32,
+}
+
+impl Knobs {
+    /// `t_dig` règle l'enfouissement, `t_queue` le découpage de la file, `hold` l'entrelacement.
+    fn new(t_dig: f32, t_queue: f32, hold: usize) -> Knobs {
+        let (td, tq) = (unit(t_dig), unit(t_queue));
+        Knobs {
+            hold: hold.max(1),
+            p_dig: 0.1 + 0.8 * td,
+            p_emit: 0.8 - 0.7 * tq,
+            p_split: 0.3 + 0.6 * tq,
+            chunk_max: (6.0 - 3.0 * tq) as usize,
+            block_bias: 1 + (6.0 * td) as u32,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Construction d'une tentative
+// ---------------------------------------------------------------------------------------------------
+
+fn build(p: &GenParams, k: &Knobs, seed: u64) -> Option<LevelDef> {
+    let mut rng = Rng::new(seed);
+    let (mut vehicles, mut garages) = layout(p, k, &mut rng);
+    let total = vehicles.len() + garages.iter().map(|g| g.cars.len()).sum::<usize>();
+    if total == 0 {
+        return None;
+    }
+    let colors = p.colors.clamp(1, total);
+    // Couleurs équilibrées. Les voitures des garages d'abord, en tournant sur les couleurs, pour ne
+    // pas cacher toute une couleur au fond d'un garage.
+    let mut left = vec![total / colors; colors];
+    for c in left.iter_mut().take(total % colors) {
+        *c += 1;
+    }
+    rng.shuffle(&mut left);
+    let mut order: Vec<usize> = (0..colors).collect();
+    rng.shuffle(&mut order);
+    let mut turn = 0;
+    for g in &mut garages {
+        for car in &mut g.cars {
+            let mut c = order[turn % colors];
+            while left[c] == 0 {
+                turn += 1;
+                c = order[turn % colors];
+            }
+            left[c] -= 1;
+            *car = c as u8;
+            turn += 1;
+        }
+    }
+    let mut rest: Vec<u8> = Vec::with_capacity(vehicles.len());
+    for (c, &n) in left.iter().enumerate() {
+        rest.extend(std::iter::repeat(c as u8).take(n));
+    }
+    rng.shuffle(&mut rest);
+    for (v, c) in vehicles.iter_mut().zip(rest) {
+        v.color = c;
+    }
+    let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: p.slots, locked: p.locked, queue: vec![], tier: p.tier };
+    level.queue = plan(&level, k, &mut rng)?;
+    Some(level)
+}
+
+/// Disposition à rebours. Renvoie les véhicules (couleur 0) et les garages (voitures de couleur 0).
+fn layout(p: &GenParams, k: &Knobs, rng: &mut Rng) -> (Vec<VehicleDef>, Vec<GarageDef>) {
+    let (w, h) = (p.w, p.h);
+    let nc = (w * h) as usize;
+    let inb = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h;
+    // Masques précalculés : voie de sortie depuis chaque case et chaque direction, et cases
+    // occupées par chaque gabarit (0 si le véhicule dépasse de la grille).
+    let mut lane_m = vec![0u128; nc * 4];
+    let mut cells_m = vec![[0u128; 3]; nc * 4];
+    for c in 0..nc {
+        let (x, y) = ((c as i32) % w, (c as i32) / w);
+        for d in 0..4u8 {
+            let (dx, dy) = Dir::from_u8(d).delta();
+            let (mut lx, mut ly) = (x + dx, y + dy);
+            while inb(lx, ly) {
+                lane_m[c * 4 + d as usize] |= bit((ly * w + lx) as usize);
+                lx += dx;
+                ly += dy;
+            }
+            for kind in 0..3 {
+                let mut m = 0u128;
+                let mut ok = true;
+                for i in 0..=kind as i32 {
+                    let (cx, cy) = (x - dx * i, y - dy * i);
+                    if inb(cx, cy) {
+                        m |= bit((cy * w + cx) as usize);
+                    } else {
+                        ok = false;
+                    }
+                }
+                cells_m[c * 4 + d as usize][kind] = if ok { m } else { 0 };
+            }
+        }
+    }
+    // Entités à poser, du dernier à sortir au premier : 0 voiture, 1 camionnette, 2 bus, 3 garage.
+    let mut ents: Vec<u8> = Vec::with_capacity(p.vehicles + p.garages);
+    for _ in 0..p.vehicles {
+        ents.push(if rng.chance(p.long_ratio) {
+            if rng.chance(p.bus_share) {
+                2
+            } else {
+                1
+            }
+        } else {
+            0
+        });
+    }
+    ents.extend(std::iter::repeat(3).take(p.garages));
+    rng.shuffle(&mut ents);
+
+    let mut occ = 0u128; // cases prises (véhicules, garages et cases de sortie des garages)
+    let mut lanes = 0u128; // union des voies déjà posées (une case de garage n'a pas le droit d'y être)
+    let mut cover = vec![0u32; nc]; // nombre de voies déjà posées qui passent sur chaque case
+    let mut vehicles = Vec::new();
+    let mut garages = Vec::new();
+    let mut cand: Vec<(u32, usize, u8)> = Vec::with_capacity(nc * 4);
+    for e in ents {
+        let tries: &[u8] = match e {
+            3 => &[3],
+            2 => &[2, 1, 0],
+            1 => &[1, 0],
+            _ => &[0],
+        };
+        for &kind in tries {
+            cand.clear();
+            let mut total = 0u32;
+            for c in 0..nc {
+                for d in 0..4u8 {
+                    let i = c * 4 + d as usize;
+                    let (weight_cells, ok) = if kind == 3 {
+                        let (dx, dy) = Dir::from_u8(d).delta();
+                        let (fx, fy) = ((c as i32) % w + dx, (c as i32) / w + dy);
+                        if !inb(fx, fy) {
+                            continue;
+                        }
+                        let f = (fy * w + fx) as usize;
+                        let gm = bit(c) | bit(f);
+                        (bit(f), gm & occ == 0 && bit(c) & lanes == 0 && lane_m[f * 4 + d as usize] & occ == 0)
+                    } else {
+                        let cm = cells_m[i][kind as usize];
+                        (cm, cm != 0 && cm & occ == 0 && lane_m[i] & occ == 0)
+                    };
+                    if !ok {
+                        continue;
+                    }
+                    let blocking: u32 = bits(weight_cells).map(|x| cover[x]).sum();
+                    let weight = 4 + k.block_bias * blocking.min(6);
+                    total += weight;
+                    cand.push((weight, c, d));
+                }
+            }
+            if cand.is_empty() {
+                continue;
+            }
+            let mut r = rng.below(total as usize) as u32;
+            let Some(&(_, c, d)) = cand.iter().find(|&&(wt, _, _)| {
+                if r < wt {
+                    true
+                } else {
+                    r -= wt;
+                    false
+                }
+            }) else {
+                break;
+            };
+            let (x, y) = ((c as i32) % w, (c as i32) / w);
+            let i = c * 4 + d as usize;
+            if kind == 3 {
+                let (dx, dy) = Dir::from_u8(d).delta();
+                let f = ((y + dy) * w + x + dx) as usize;
+                let lane = lane_m[f * 4 + d as usize];
+                occ |= bit(c) | bit(f);
+                lanes |= lane;
+                bits(lane).for_each(|x| cover[x] += 1);
+                garages.push(GarageDef { x, y, dir: d, cars: vec![0; p.garage_cars] });
+            } else {
+                occ |= cells_m[i][kind as usize];
+                lanes |= lane_m[i];
+                bits(lane_m[i]).for_each(|x| cover[x] += 1);
+                vehicles.push(VehicleDef { x, y, dir: d, kind, color: 0 });
+            }
+            break;
+        }
+    }
+    (vehicles, garages)
+}
+
+/// Plan témoin : simule une partie et écrit la file au fur et à mesure. Chaque passager écrit monte
+/// aussitôt dans le plus ancien véhicule garé de sa couleur ; rejouer les mêmes coups dans le moteur
+/// (qui embarque dès que possible) donne donc les mêmes montées, en avance ou à l'heure, et le plan
+/// ne demande jamais plus de `hold` places.
+///
+/// Le plan garde jusqu'à `hold` véhicules garés ; quand c'est plein, il écrit des paquets de
+/// couleurs prises parmi eux (entrelacés) jusqu'à ce que l'un parte. Parfois, il va d'abord
+/// déterrer une couleur absente du haut du parking : il gare ses bloqueurs, puis la sert en premier.
+fn plan(level: &LevelDef, k: &Knobs, rng: &mut Rng) -> Option<Vec<u8>> {
+    let (m, mut s) = Model::from_level(level)?;
+    let hold = k.hold.clamp(1, m.open.max(1));
+    let mut q: Vec<u8> = Vec::new();
+    let mut target: Option<usize> = None;
+    for _ in 0..4 * m.n + 16 {
+        if s.present == 0 {
+            break;
+        }
+        if s.ns as usize >= hold {
+            round(&m, &mut s, &mut q, k, rng);
+            continue;
+        }
+        let free = m.free_mask(&s);
+        if free == 0 {
+            return None; // impossible avec une disposition à rebours
+        }
+        let v = match target {
+            Some(t) if free & bit(t) != 0 => t,
+            Some(t) => match m.closure(&s, t, usize::MAX) {
+                Some((_, mask)) if free & mask != 0 => pick_bit(free & mask, rng),
+                _ => {
+                    target = None;
+                    continue;
+                }
+            },
+            None => {
+                if rng.chance(k.p_dig) {
+                    if let Some(t) = pick_target(&m, &s, hold, free, rng) {
+                        target = Some(t);
+                        continue;
+                    }
+                }
+                pick_bit(free, rng)
+            }
+        };
+        let was_target = target == Some(v);
+        m.tap(&mut s, v);
+        if was_target {
+            // La couleur déterrée passe en tête de file, avant celles de ses bloqueurs.
+            target = None;
+            let r = first_room(&m, &s, m.color[v]);
+            let n = chunk(k, r, rng);
+            emit(&m, &mut s, &mut q, m.color[v], n);
+        } else if target.is_none() && rng.chance(k.p_emit) {
+            let r = first_room(&m, &s, m.color[v]);
+            emit(&m, &mut s, &mut q, m.color[v], r);
+        }
+    }
+    if s.present != 0 {
+        return None;
+    }
+    while s.ns > 0 {
+        round(&m, &mut s, &mut q, k, rng);
+    }
+    Some(q)
+}
+
+/// Taille d'un paquet pour un véhicule à qui il reste `r` places.
+fn chunk(k: &Knobs, r: usize, rng: &mut Rng) -> usize {
+    if r > 1 && rng.chance(k.p_split) {
+        rng.range(1, k.chunk_max.clamp(1, r) as i32) as usize
+    } else {
+        r
+    }
+}
+
+/// Écrit des paquets de couleurs garées jusqu'au départ d'un véhicule.
+fn round(m: &Model, s: &mut St, q: &mut Vec<u8>, k: &Knobs, rng: &mut Rng) {
+    let start = s.ns;
+    while s.ns == start && s.ns > 0 {
+        let i = rng.below(s.ns as usize);
+        let c = m.color[s.slot_v[i] as usize];
+        let r = first_room(m, s, c);
+        let n = chunk(k, r, rng);
+        emit(m, s, q, c, n);
+    }
+}
+
+/// Choisit un véhicule à déterrer : d'une couleur qui n'est ni libre ni garée, le moins enfoui de sa
+/// couleur, avec des bloqueurs qui tiennent dans les places du plan. Les plus enfouis sont préférés.
+fn pick_target(m: &Model, s: &St, hold: usize, free: u128, rng: &mut Rng) -> Option<usize> {
+    let room = hold.checked_sub(s.ns as usize + 1)?;
+    if room == 0 {
+        return None;
+    }
+    let mut avail = 0u16;
+    for v in bits(free) {
+        avail |= 1 << m.color[v];
+    }
+    for i in 0..s.ns as usize {
+        avail |= 1 << m.color[s.slot_v[i] as usize];
+    }
+    let mut cands: Vec<(usize, usize)> = Vec::new();
+    for c in 0..16 {
+        if avail & (1 << c) != 0 || s.present & m.color_mask[c] == 0 {
+            continue;
+        }
+        let mut best: Option<(usize, usize)> = None;
+        for v in bits(s.present & m.color_mask[c]) {
+            if let Some((size, _)) = m.closure(s, v, room) {
+                if best.is_none_or(|b| size < b.0) {
+                    best = Some((size, v));
+                }
+            }
+        }
+        if let Some((size, v)) = best {
+            cands.push((v, size));
+        }
+    }
+    let total: usize = cands.iter().map(|c| 1 + c.1).sum();
+    if total == 0 {
+        return None;
+    }
+    let mut r = rng.below(total);
+    for (v, size) in cands {
+        if r < 1 + size {
+            return Some(v);
+        }
+        r -= 1 + size;
+    }
+    None
+}
+
+fn pick_bit(mask: u128, rng: &mut Rng) -> usize {
+    let k = rng.below(mask.count_ones() as usize);
+    bits(mask).nth(k).unwrap_or(0)
+}
+
+/// Écrit `n` passagers de couleur `c` (ils montent aussitôt).
+fn emit(m: &Model, s: &mut St, q: &mut Vec<u8>, c: u8, n: usize) {
+    for _ in 0..n {
+        let ok = m.board_color(s, c);
+        debug_assert!(ok);
+        q.push(c);
+    }
+}
+
+/// Places restantes dans le premier véhicule garé de couleur `c`.
+fn first_room(m: &Model, s: &St, c: u8) -> usize {
+    (0..s.ns as usize).find(|&i| m.color[s.slot_v[i] as usize] == c).map_or(0, |i| (m.cap[s.slot_v[i] as usize] - s.slot_f[i]) as usize)
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Paramètres : bornes, assouplissement, secours
+// ---------------------------------------------------------------------------------------------------
+
+fn unit(x: f32) -> f32 {
+    if x.is_nan() {
+        0.0
+    } else {
+        x.clamp(0.0, 1.0)
+    }
+}
+
+/// Ramène les paramètres dans les limites du jeu et du modèle compact (128 cases, 120 véhicules).
+fn sanitize(p: &GenParams) -> GenParams {
+    let w = p.w.clamp(2, 10);
+    let mut h = p.h.clamp(2, 12);
+    while w * h > 128 {
+        h -= 1;
+    }
+    let garages = p.garages.min(4);
+    let garage_cars = if garages > 0 { p.garage_cars.clamp(1, 6) } else { p.garage_cars.min(6) };
+    let mut vehicles = p.vehicles.min(120 - garages * garage_cars).min((w * h) as usize);
+    if vehicles == 0 && garages == 0 {
+        vehicles = 1;
+    }
+    let slots = p.slots.clamp(1, solver::MAX_SLOTS as u8);
+    GenParams {
+        w,
+        h,
+        colors: p.colors.clamp(1, MAX_COLORS),
+        vehicles,
+        long_ratio: unit(p.long_ratio),
+        garages,
+        garage_cars,
+        slots,
+        locked: p.locked.min(solver::MAX_SLOTS as u8 - slots),
+        tightness: unit(p.tightness),
+        bus_share: unit(p.bus_share),
+        tier: p.tier.min(2),
+    }
+}
+
+/// Assouplit les paramètres après des échecs répétés (étape 0 : inchangés).
+fn relax(p: &GenParams, stage: u64) -> GenParams {
+    let mut q = p.clone();
+    if stage >= 1 {
+        q.vehicles = (p.vehicles * 3 / 4).max(1);
+        q.tightness = p.tightness * 0.6;
+    }
+    if stage >= 2 {
+        q.vehicles = (p.vehicles / 2).max(1);
+        q.colors = p.colors.saturating_sub(1).max(1);
+        q.garages = 0;
+        q.long_ratio = p.long_ratio * 0.5;
+        q.tightness = 0.0;
+    }
+    q
+}
+
+/// Niveau de secours, trivialement résoluble : une rangée de voitures libres et une file dans
+/// l'ordre de la rangée.
+fn fallback(p: &GenParams) -> LevelDef {
+    let n = (p.vehicles.max(1) as i32).min(p.w) as usize;
+    let colors = p.colors.clamp(1, n);
+    let vehicles: Vec<VehicleDef> = (0..n).map(|i| VehicleDef { x: i as i32, y: 0, dir: Dir::Up.to_u8(), kind: Kind::Car.to_u8(), color: (i % colors) as u8 }).collect();
+    let queue = vehicles.iter().flat_map(|v| std::iter::repeat(v.color).take(Kind::Car.capacity() as usize)).collect();
+    LevelDef { w: p.w, h: p.h, vehicles, garages: vec![], slots: p.slots, locked: p.locked, queue, tier: p.tier }
+}
+
+/// Mélange deux graines (arithmétique 64 bits, identique sur toutes les plateformes).
+fn mix(a: u64, b: u64) -> u64 {
+    Rng::new(a ^ b.wrapping_mul(0xD1B5_4A32_D192_ED03)).next_u64()
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check(level: &LevelDef) {
+        level.validate().unwrap_or_else(|e| panic!("{e:?} : {}", level.to_json()));
+        match solver::solve(level, 200_000) {
+            Solve::Solved(p) => assert!(solver::replay(level, &p)),
+            r => panic!("{r:?} : {}", level.to_json()),
+        }
+    }
+
+    #[test]
+    fn deterministic() {
+        for skill in Skill::ALL {
+            for n in [1, 7, 23] {
+                let p = endless_params(n, skill);
+                let a = generate(&p, 1234);
+                assert_eq!(a, generate(&p, 1234));
+                assert_ne!(a, generate(&p, 1235));
+            }
+        }
+    }
+
+    /// Le plan témoin prouve qu'on gagne avec `hold` places : le solveur doit le confirmer, et sa
+    /// solution doit gagner dans le vrai moteur.
+    #[test]
+    fn witness_is_a_proof() {
+        for seed in 0..60u64 {
+            let p = sanitize(&endless_params(1 + seed as u32 % 40, Skill::Hard));
+            let k = Knobs::new((seed % 7) as f32 / 6.0, (seed % 5) as f32 / 4.0, 1 + seed as usize % p.slots as usize);
+            let mut rng = Rng::new(seed);
+            let (vehicles, garages) = layout(&p, &k, &mut rng);
+            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, locked: 0, queue: vec![], tier: 0 };
+            // Couleurs au hasard : la disposition à rebours suffit à garantir le plan.
+            let colors = p.colors;
+            level.vehicles.iter_mut().for_each(|v| v.color = rng.below(colors) as u8);
+            level.garages.iter_mut().for_each(|g| g.cars.iter_mut().for_each(|c| *c = rng.below(colors) as u8));
+            level.queue = plan(&level, &k, &mut rng).expect("plan");
+            check(&level);
+        }
+    }
+
+    /// Mode infini, niveaux 1 à 60 dans les trois difficultés : valides, résolubles, lisibles, et
+    /// assez rapides (vérifié en mode release seulement).
+    #[test]
+    fn endless_levels_valid_solvable_and_fast() {
+        for skill in Skill::ALL {
+            let mut worst = (0u128, 0u32);
+            let mut total = 0u128;
+            for n in 1..=60 {
+                let p = endless_params(n, skill);
+                // En release, le minimum de trois mesures écarte le bruit d'une machine chargée.
+                let runs = if cfg!(debug_assertions) { 1 } else { 3 };
+                let mut dt = u128::MAX;
+                let mut level = None;
+                for _ in 0..runs {
+                    let t0 = std::time::Instant::now();
+                    level = Some(generate(&p, n as u64 * 7919));
+                    dt = dt.min(t0.elapsed().as_micros());
+                }
+                let level = level.unwrap();
+                total += dt;
+                if dt > worst.0 {
+                    worst = (dt, n);
+                }
+                check(&level);
+                let big = level.w * level.h > 63;
+                assert!(level.w <= 8 && level.h <= 10 && level.color_count() <= 7, "{n} {skill:?}");
+                assert!(!big || (n >= 45 && n % 10 == 5), "{n} {skill:?} {}x{}", level.w, level.h);
+                assert!(level.garages.iter().all(|g| g.cars.len() <= 4));
+            }
+            println!("{skill:?} : niveaux 1..=60 en {} ms, pire {} ms (niveau {})", total / 1000, worst.0 / 1000, worst.1);
+            if cfg!(not(debug_assertions)) {
+                assert!(worst.0 < 300_000, "{skill:?} : niveau {} trop lent : {} ms", worst.1, worst.0 / 1000);
+            }
+        }
+    }
+
+    #[test]
+    fn campaign_params_follow_the_introduction_order() {
+        for skill in Skill::ALL {
+            for n in 4..=40 {
+                let p = campaign_params(n, skill);
+                assert_eq!((p.slots, p.locked), if n < 8 { (4, 0) } else { (5, 2) });
+                assert!(n >= 6 || p.long_ratio == 0.0);
+                assert!(n >= 11 || p.garages == 0);
+                assert!(p.garage_cars <= 4 && p.w <= 7 && p.h <= 9 && p.colors <= 7);
+                assert_eq!(p.tier > 0, n % 5 == 0, "{n} {skill:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn degenerate_params_still_give_valid_levels() {
+        let base = endless_params(10, Skill::Normal);
+        let cases = vec![
+            GenParams { slots: 0, ..base.clone() },
+            GenParams { slots: 1, locked: 0, ..base.clone() },
+            GenParams { colors: 0, ..base.clone() },
+            GenParams { colors: 50, ..base.clone() },
+            GenParams { w: 1, h: 1, ..base.clone() },
+            GenParams { w: 0, h: -3, vehicles: 0, garages: 0, ..base.clone() },
+            GenParams { w: 3, h: 3, vehicles: 200, garages: 9, garage_cars: 40, ..base.clone() },
+            GenParams { w: 20, h: 20, vehicles: 300, ..base.clone() },
+            GenParams { tightness: f32::NAN, long_ratio: 7.0, bus_share: -1.0, ..base.clone() },
+            GenParams { vehicles: 0, garages: 2, garage_cars: 3, ..base.clone() },
+            GenParams { slots: 200, locked: 200, ..base.clone() },
+        ];
+        for (i, p) in cases.iter().enumerate() {
+            check(&generate(p, i as u64));
+        }
+    }
+
+    #[test]
+    fn fallback_is_solvable() {
+        let tiny = GenParams { w: 2, h: 2, vehicles: 9, colors: 5, slots: 1, ..endless_params(3, Skill::Easy) };
+        for p in [endless_params(1, Skill::Easy), endless_params(40, Skill::Hard), tiny] {
+            check(&fallback(&sanitize(&p)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod calibrate {
+    use super::*;
+
+    /// Rapport de calibrage (hors suite normale) :
+    /// `cargo test --release --lib calibrate -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn report_endless() {
+        for skill in Skill::ALL {
+            println!("{skill:?}\n  n  grille coul veh gar  t    tier | rand  glou  anti  pic moy min nœuds   ms");
+            for n in 1..=60 {
+                let p = endless_params(n, skill);
+                let t0 = std::time::Instant::now();
+                let l = generate(&p, n as u64 * 7919);
+                let ms = t0.elapsed().as_micros() as f32 / 1000.0;
+                let d = solver::difficulty(&l, 200, 1);
+                println!(
+                    "{n:3}  {}x{:<2}  {}   {:2}  {}   {:.2}  {}  | {:.2}  {:.2}  {:.2}  {}  {:.1}  {:?} {:6} {:5.1}",
+                    l.w, l.h, l.color_count(), l.vehicle_count(), l.garages.len(), p.tightness, l.tier,
+                    d.random_win, d.greedy_win, d.lookahead_win, d.peak_slots, d.mean_slots, d.min_slots, d.solver_nodes, ms
+                );
+            }
+        }
+    }
+
+    /// Temps et réussite sur beaucoup de graines :
+    /// `cargo test --release --lib timing_sweep -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn timing_sweep() {
+        for skill in Skill::ALL {
+            let mut worst = (0u128, 0u32, 0u64);
+            let mut sum = 0u128;
+            let mut count = 0u128;
+            let mut stages = [0usize; 4];
+            let mut perfect = 0usize;
+            for n in 1..=60u32 {
+                for seed in 0..25u64 {
+                    // Le minimum de trois mesures écarte le bruit d'une machine chargée.
+                    let p = endless_params(n, skill);
+                    let mut dt = u128::MAX;
+                    let mut info = None;
+                    for _ in 0..3 {
+                        let t0 = std::time::Instant::now();
+                        info = Some(generate_info(&p, seed * 1_000_003 + n as u64).1);
+                        dt = dt.min(t0.elapsed().as_micros());
+                    }
+                    let info = info.unwrap();
+                    sum += dt;
+                    count += 1;
+                    if dt > worst.0 {
+                        worst = (dt, n, seed);
+                    }
+                    stages[info.stage as usize] += 1;
+                    if info.penalty <= 0.0 {
+                        perfect += 1;
+                    }
+                }
+            }
+            println!(
+                "{skill:?} : moyenne {:.1} ms, pire {:.1} ms (n={}, graine {}), étapes {:?}, cibles atteintes {}/{}",
+                sum as f32 / count as f32 / 1000.0,
+                worst.0 as f32 / 1000.0,
+                worst.1,
+                worst.2,
+                stages,
+                perfect,
+                count
+            );
+        }
+    }
+}
+

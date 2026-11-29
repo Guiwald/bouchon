@@ -4,7 +4,7 @@ use macroquad::prelude::*;
 
 use bouchon::logic::{Blocker, Cell, Dir, GameState, LevelDef, TapResult, VState};
 use bouchon::skill::Skill;
-use bouchon::solver::{solve, Solve};
+use bouchon::solver::{solve_state, Solve};
 
 use crate::gfx::*;
 use crate::i18n::{fill, tr, T};
@@ -314,7 +314,6 @@ const B_MAGNET: usize = 2;
 pub struct Play {
     pub level: LevelDef,
     pub kind: PlayKind,
-    pub skill: Skill,
     st: GameState,
     lay: Layout,
     cars: Vec<VCar>,
@@ -336,7 +335,6 @@ pub struct Play {
     slot_flash: f32,
     unlock_flash: Vec<f32>,
     reward: Option<usize>,
-    pressed: Option<u32>,
 }
 
 impl Play {
@@ -349,7 +347,6 @@ impl Play {
             cars: Vec::new(),
             level,
             kind,
-            skill,
             st,
             lay,
             hops: Vec::new(),
@@ -369,7 +366,6 @@ impl Play {
             slot_flash: 0.0,
             unlock_flash: vec![0.0; n_slots],
             reward: None,
-            pressed: None,
         };
         p.sync_visuals();
         p.intro_hints(ctx);
@@ -410,7 +406,7 @@ impl Play {
     }
 
     fn compute_hint(&mut self) {
-        if let Solve::Solved(mut seq) = solve(&self.level, 300_000) {
+        if let Solve::Solved(mut seq) = solve_state(&self.st, 300_000) {
             seq.truncate(3);
             self.hint_seq = seq;
             self.hint_i = 0;
