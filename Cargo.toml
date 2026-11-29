@@ -31,11 +31,26 @@ opt-level = 1
 opt-level = 3
 
 [package.metadata.android]
+# Construit par cargo-quad-apk (voir docs/android.md et .github/workflows/android.yml).
+# Le dernier segment de package_name doit rester égal au nom du binaire (« bouchon ») :
+# l'outil en tire le nom de la bibliothèque native chargée au démarrage.
 package_name = "fr.guiwald.bouchon"
 label = "Bouchon !"
-assets = "assets"
+# version_code / version_name : injectés par la CI (numéro de run, tag ou version Cargo).
+# Pas de dossier assets : le jeu embarque ses ressources avec include_bytes!.
+res = "android/res"
+icon = "@mipmap/ic_launcher"
 fullscreen = true
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
+# Android 8.0 minimum (d8 est appelé avec --min-api 26 par l'outil) ; cible et compilation : API 36.
+min_sdk_version = 26
+android_version = 36
+target_sdk_version = 36
+
+[package.metadata.android.application_attributes]
+"android:roundIcon" = "@mipmap/ic_launcher_round"
 
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "portrait"
+# Obligatoire pour une activité avec intent-filter dès targetSdk 31, sinon l'installation échoue.
+"android:exported" = "true"
