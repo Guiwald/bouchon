@@ -181,8 +181,6 @@ async fn main() {
                     PlayAction::Next => {
                         next = Some(match p.kind {
                             PlayKind::Campaign(i) => {
-                                ctx.save.set_done(i);
-                                ctx.save.store();
                                 if i + 1 < ctx.campaign().len() {
                                     start_campaign(&mut ctx, i + 1, 0)
                                 } else {
@@ -190,10 +188,9 @@ async fn main() {
                                     start_endless(&mut ctx, n, 0)
                                 }
                             }
-                            PlayKind::Endless(n) => {
-                                ctx.save.endless_won(n);
-                                ctx.save.store();
-                                start_endless(&mut ctx, n + 1, 0)
+                            PlayKind::Endless(_) => {
+                                let n = ctx.save.endless();
+                                start_endless(&mut ctx, n, 0)
                             }
                         });
                     }

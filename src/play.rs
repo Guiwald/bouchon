@@ -88,13 +88,14 @@ fn fillet(pts: &[Vec2], r: f32, samples: usize) -> Vec<Vec2> {
 
 pub const CROWD_TOP: f32 = 92.0;
 pub const CROWD_BOTTOM: f32 = 528.0;
-pub const BAY_Y: f32 = 552.0;
 pub const BAY_W: f32 = 90.0;
 pub const BAY_H: f32 = 122.0;
 const PERSON_STEP: f32 = 9.0;
 const ROAD: f32 = 26.0;
 
 pub struct Layout {
+    pub crowd_bottom: f32,
+    pub bay_y: f32,
     pub lot: Rect,
     pub cell: f32,
     pub ring: Rect,
@@ -104,7 +105,12 @@ pub struct Layout {
 
 impl Layout {
     pub fn new(level: &LevelDef) -> Layout {
-        let zone = Rect::new(44.0, 732.0, 632.0, 408.0);
+        // La foule ne prend que les rangées dont elle a besoin ; le parking récupère le reste.
+        let rows = crowd_rows(level.queue.len());
+        let crowd_bottom = crowd_bottom(rows);
+        let bay_y = crowd_bottom + 24.0;
+        let zone_top = bay_y + BAY_H + 58.0;
+        let zone = Rect::new(44.0, zone_top, 632.0, LOT_BOTTOM - zone_top);
         let cell = (zone.w / level.w as f32).min(zone.h / level.h as f32).min(86.0);
         let (lw, lh) = (cell * level.w as f32, cell * level.h as f32);
         let lot = Rect::new(V_W * 0.5 - lw * 0.5, zone.y + (zone.h - lh) * 0.5, lw, lh);
@@ -113,8 +119,8 @@ impl Layout {
         let gap = 8.0;
         let total = n as f32 * BAY_W + (n.max(1) - 1) as f32 * gap;
         let x0 = V_W * 0.5 - total * 0.5;
-        let bays = (0..n).map(|i| Rect::new(x0 + i as f32 * (BAY_W + gap), BAY_Y, BAY_W, BAY_H)).collect();
-        Layout { lot, cell, ring, bays, crowd: crowd_path() }
+        let bays = (0..n).map(|i| Rect::new(x0 + i as f32 * (BAY_W + gap), bay_y, BAY_W, BAY_H)).collect();
+        Layout { crowd_bottom, bay_y, lot, cell, ring, bays, crowd: crowd_path(rows) }
     }
 
     pub fn cell_center(&self, (x, y): (i32, i32)) -> Vec2 {
@@ -208,12 +214,35 @@ impl Layout {
     }
 }
 
+const CROWD_GAP: f32 = 46.0;
+const CROWD_XL: f32 = 54.0;
+const CROWD_XR: f32 = 666.0;
+/// Bas de la zone du parking (au-dessus de la barre des bonus).
+const LOT_BOTTOM: f32 = 1122.0;
+
+/// Rangées de foule pour `people` passagers, avec une rangée de marge (entre 4 et 9).
+fn crowd_rows(people: usize) -> i32 {
+    let need = people as f32 * PERSON_STEP;
+    let first = V_W * 0.5 - CROWD_XL;
+    let per = (CROWD_XR - CROWD_XL) + std::f32::consts::PI * CROWD_GAP * 0.5;
+    let rows = if need <= first { 1 } else { 1 + ((need - first) / per).ceil() as i32 };
+    (rows + 1).clamp(4, 9)
+}
+
+fn crowd_front_y(rows: i32) -> f32 {
+    CROWD_TOP + 42.0 + (rows - 1) as f32 * CROWD_GAP
+}
+
+/// Bas de la place piétonne pour `rows` rangées.
+fn crowd_bottom(rows: i32) -> f32 {
+    crowd_front_y(rows) + 26.0
+}
+
 /// Le chemin en serpentin de la foule ; l'abscisse 0 est la tête de file, juste au-dessus des places.
-fn crowd_path() -> Path {
-    let (xl, xr) = (54.0, 666.0);
-    let y0 = CROWD_BOTTOM - 26.0;
-    let gap = 46.0;
-    let rows = (((y0 - CROWD_TOP - 14.0) / gap) as i32 + 1).max(1);
+fn crowd_path(rows: i32) -> Path {
+    let (xl, xr) = (CROWD_XL, CROWD_XR);
+    let y0 = crowd_front_y(rows);
+    let gap = CROWD_GAP;
     let mut pts = vec![vec2(V_W * 0.5, y0)];
     let mut going_left = true;
     for r in 0..rows {
@@ -481,6 +510,12 @@ impl Play {
                     if self.st.is_won() {
                         self.outcome = Some(Outcome::Won);
                         ctx.audio.play(Sfx::Win);
+                        // La victoire est enregistrée tout de suite, quel que soit le bouton touché ensuite.
+                        match self.kind {
+                            PlayKind::Campaign(i) => ctx.save.set_done(i),
+                            PlayKind::Endless(n) if n > 0 => ctx.save.endless_won(n),
+                            PlayKind::Endless(_) => {}
+                        }
                         let b = self.reward_kind();
                         if ctx.save.boosters[b] < MAX_BOOSTER {
                             ctx.save.boosters[b] += 1;
@@ -934,7 +969,7 @@ impl Play {
 
     pub fn draw(&self, ctx: &Ctx, view: Rect, mouse_pos: Vec2) {
         let font = &ctx.fonts.main;
-        draw_backdrop(view);
+        draw_backdrop_to(view, self.lay.crowd_bottom);
         self.draw_crowd(ctx);
         self.draw_bays(ctx);
         self.draw_lot(font);
@@ -1114,8 +1149,9 @@ impl Play {
     fn draw_bays(&self, ctx: &Ctx) {
         let font = &ctx.fonts.main;
         // Bande d'asphalte
-        draw_rectangle(-400.0, BAY_Y - 18.0, V_W + 800.0, BAY_H + 36.0, ASPHALT_DARK);
-        draw_rectangle(-400.0, BAY_Y - 18.0, V_W + 800.0, 4.0, shade(ASPHALT_DARK, 1.2));
+        let by = self.lay.bay_y;
+        draw_rectangle(-400.0, by - 18.0, V_W + 800.0, BAY_H + 36.0, ASPHALT_DARK);
+        draw_rectangle(-400.0, by - 18.0, V_W + 800.0, 4.0, shade(ASPHALT_DARK, 1.2));
         let flash = self.slot_flash > 0.0 && ((self.slot_flash * 14.0) as i32) % 2 == 0;
         let free: Vec<usize> = (0..self.st.unlocked).filter(|&i| self.st.slots[i].is_none() && !self.slot_busy_on_screen(i, usize::MAX)).collect();
         let last_one = free.len() == 1 && self.st.vehicles_left() > 0 && self.outcome.is_none();
@@ -1360,6 +1396,11 @@ pub fn round_button(r: Rect, col: Color, pressed: bool) {
 }
 
 pub fn draw_backdrop(view: Rect) {
+    draw_backdrop_to(view, CROWD_BOTTOM);
+}
+
+/// Fond : herbe, et place piétonne jusqu'à `crowd_bottom`.
+pub fn draw_backdrop_to(view: Rect, crowd_bottom: f32) {
     // Herbe partout, place piétonne en haut.
     draw_rectangle(view.x, view.y, view.w, view.h, GRASS);
     let step = 48.0;
@@ -1374,8 +1415,8 @@ pub fn draw_backdrop(view: Rect) {
         }
         y += step;
     }
-    rrect(14.0, CROWD_TOP - 6.0, V_W - 28.0, CROWD_BOTTOM - CROWD_TOP + 6.0, 30.0, shade(PLAZA, 0.92));
-    rrect(18.0, CROWD_TOP - 2.0, V_W - 36.0, CROWD_BOTTOM - CROWD_TOP - 4.0, 28.0, PLAZA);
+    rrect(14.0, CROWD_TOP - 6.0, V_W - 28.0, crowd_bottom - CROWD_TOP + 6.0, 30.0, shade(PLAZA, 0.92));
+    rrect(18.0, CROWD_TOP - 2.0, V_W - 36.0, crowd_bottom - CROWD_TOP - 4.0, 28.0, PLAZA);
 }
 
 fn draw_banner(font: &Font, text: &str, top: f32, a: f32) {
@@ -1507,8 +1548,13 @@ mod tests {
 
     #[test]
     fn crowd_path_is_long_enough() {
-        let p = crowd_path();
+        let p = crowd_path(9);
         assert!(p.len() / PERSON_STEP > 400.0, "capacité {}", p.len() / PERSON_STEP);
+        assert_eq!(crowd_bottom(9), CROWD_BOTTOM);
+        for people in [4usize, 8, 100, 168, 260, 400, 700] {
+            let rows = crowd_rows(people);
+            assert!(crowd_path(rows).len() / PERSON_STEP >= (people as f32).min(600.0), "{people} passagers, {rows} rangées");
+        }
         let (front, _) = p.at(0.0);
         assert!((front.x - V_W * 0.5).abs() < 1.0);
     }
