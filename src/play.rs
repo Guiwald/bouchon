@@ -8,6 +8,7 @@ use bouchon::solver::{solve_state, Solve};
 
 use crate::gfx::*;
 use crate::i18n::{fill, tr, T};
+use crate::save::{WinGift, BOOSTERS, BOOSTER_UNLOCK};
 use crate::sfx::Sfx;
 use crate::Ctx;
 
@@ -363,7 +364,13 @@ pub struct Play {
     tutorial: bool,
     slot_flash: f32,
     unlock_flash: Vec<f32>,
-    reward: Option<usize>,
+    /// Ce que la victoire a rapporté (bonus débloqué ou gagné).
+    gift: WinGift,
+    /// Carte de présentation d'un bonus tout juste débloqué, et depuis quand elle est affichée.
+    intro_card: Option<usize>,
+    card_t: f32,
+    /// Halo sur un bouton de bonus qu'on vient de présenter.
+    booster_pulse: [f32; BOOSTERS],
 }
 
 impl Play {
@@ -394,10 +401,14 @@ impl Play {
             tutorial: false,
             slot_flash: 0.0,
             unlock_flash: vec![0.0; n_slots],
-            reward: None,
+            gift: WinGift::None,
+            intro_card: None,
+            card_t: 0.0,
+            booster_pulse: [0.0; BOOSTERS],
         };
         p.sync_visuals();
         p.intro_hints(ctx);
+        p.booster_intro(ctx);
         if fails >= [2, 3, 4][skill.index()] {
             p.compute_hint();
             if !p.hint_seq.is_empty() {
@@ -429,6 +440,23 @@ impl Play {
                 ctx.save.mark_seen(key);
                 ctx.save.store();
                 self.banner = Some((text.into(), 8.0));
+                return;
+            }
+        }
+    }
+
+    /// Présente, une seule fois, chaque bonus débloqué (pas pendant les tutoriels).
+    fn booster_intro(&mut self, ctx: &mut Ctx) {
+        if matches!(self.kind, PlayKind::Campaign(i) if i < 3) {
+            return;
+        }
+        for b in 0..BOOSTERS {
+            let key = BOOSTER_KEYS[b];
+            if ctx.save.booster_unlocked(b) && !ctx.save.seen(key) {
+                ctx.save.mark_seen(key);
+                ctx.save.store();
+                self.intro_card = Some(b);
+                self.card_t = 0.0;
                 return;
             }
         }
@@ -476,11 +504,17 @@ impl Play {
     pub fn update(&mut self, ctx: &mut Ctx, mouse: Option<Vec2>) -> PlayAction {
         let dt = get_frame_time().min(1.0 / 20.0);
         self.time += dt;
-        if let Some((_, t)) = &mut self.banner {
+        // Le conseil du niveau attend que la carte d'un nouveau bonus soit fermée.
+        if self.intro_card.is_some() {
+            self.card_t += dt;
+        } else if let Some((_, t)) = &mut self.banner {
             *t -= dt;
             if *t <= 0.0 {
                 self.banner = None;
             }
+        }
+        for p in &mut self.booster_pulse {
+            *p = (*p - dt).max(0.0);
         }
         self.slot_flash = (self.slot_flash - dt).max(0.0);
         for f in &mut self.unlock_flash {
@@ -516,10 +550,8 @@ impl Play {
                             PlayKind::Endless(n) if n > 0 => ctx.save.endless_won(n),
                             PlayKind::Endless(_) => {}
                         }
-                        let b = self.reward_kind();
-                        if ctx.save.boosters[b] < MAX_BOOSTER {
-                            ctx.save.boosters[b] += 1;
-                            self.reward = Some(b);
+                        if !matches!(self.kind, PlayKind::Endless(0)) {
+                            self.gift = ctx.save.record_win();
                         }
                         ctx.save.store();
                         for _ in 0..120 {
@@ -541,14 +573,16 @@ impl Play {
         PlayAction::None
     }
 
-    fn reward_kind(&self) -> usize {
-        match self.kind {
-            PlayKind::Campaign(i) => [B_UNDO, B_MAGNET, B_SLOT][i % 3],
-            PlayKind::Endless(n) => [B_UNDO, B_MAGNET, B_SLOT][n as usize % 3],
-        }
-    }
-
     fn click(&mut self, ctx: &mut Ctx, m: Vec2) -> Option<PlayAction> {
+        // Carte d'un nouveau bonus : seul son bouton répond.
+        if let Some(b) = self.intro_card {
+            if self.card_t > 0.4 && card_button_rect().contains(m) {
+                ctx.audio.play(Sfx::Click);
+                self.intro_card = None;
+                self.booster_pulse[b] = 3.0;
+            }
+            return None;
+        }
         // Boutons du haut
         if home_rect().contains(m) {
             ctx.audio.play(Sfx::Click);
@@ -719,11 +753,12 @@ impl Play {
 
     /// Bonus à proposer quand on est coincé.
     fn rescue_booster(&self, ctx: &Ctx) -> Option<usize> {
-        if self.st.locked_slots() > 0 && ctx.save.boosters[B_SLOT] > 0 {
+        let has = |b: usize| ctx.save.booster_unlocked(b) && ctx.save.boosters[b] > 0;
+        if self.st.locked_slots() > 0 && has(B_SLOT) {
             Some(B_SLOT)
-        } else if ctx.save.boosters[B_MAGNET] > 0 && self.magnet_useful() {
+        } else if has(B_MAGNET) && self.magnet_useful() {
             Some(B_MAGNET)
-        } else if ctx.save.boosters[B_UNDO] > 0 && !self.undo.is_empty() {
+        } else if has(B_UNDO) && !self.undo.is_empty() {
             Some(B_UNDO)
         } else {
             None
@@ -737,6 +772,7 @@ impl Play {
 
     fn booster_available(&self, ctx: &Ctx, b: usize) -> bool {
         !self.st.is_won()
+            && ctx.save.booster_unlocked(b)
             && ctx.save.boosters[b] > 0
             && match b {
                 B_UNDO => !self.undo.is_empty(),
@@ -748,7 +784,9 @@ impl Play {
     fn use_booster(&mut self, ctx: &mut Ctx, b: usize) -> bool {
         if !self.booster_available(ctx, b) {
             ctx.audio.play(Sfx::NoSlot);
-            if ctx.save.boosters[b] == 0 {
+            if !ctx.save.booster_unlocked(b) {
+                self.banner = Some((fill(tr(ctx.lang, T::BoosterLocked), &[&BOOSTER_UNLOCK[b].to_string()]), 3.0));
+            } else if ctx.save.boosters[b] == 0 {
                 self.banner = Some((tr(ctx.lang, T::NoBooster).into(), 3.0));
             }
             return false;
@@ -1016,6 +1054,9 @@ impl Play {
             let a = (t * 3.0).min(1.0);
             draw_banner(font, text, CROWD_TOP + 48.0, a);
         }
+        if let Some(b) = self.intro_card {
+            self.draw_booster_card(ctx, b);
+        }
         if let Some(o) = self.outcome {
             self.draw_outcome(ctx, o);
         }
@@ -1259,30 +1300,57 @@ impl Play {
             icon_restart(vec2(rr.x + rr.w * 0.5, rr.y + rr.h * 0.5 - 4.0), 36.0, INK, 5.0);
         }
         // Bonus
-        let names = [tr(ctx.lang, T::Undo), tr(ctx.lang, T::PlusSlot), tr(ctx.lang, T::Magnet)];
-        let colors = [rgb(90, 160, 240), rgb(250, 180, 50), rgb(236, 90, 120)];
-        for b in 0..3 {
+        for b in 0..BOOSTERS {
             let r = booster_rect(b);
-            let avail = self.booster_available(ctx, b) && self.outcome.is_none();
-            let col = if avail { colors[b] } else { mix(colors[b], rgb(150, 150, 160), 0.7) };
-            let pressed = avail && r.contains(mouse) && is_mouse_button_down(MouseButton::Left);
-            button_face(r, col, pressed, 22.0);
-            let dy = button_content_dy(pressed);
-            let ic = vec2(r.x + 40.0, r.y + r.h * 0.5 + dy);
-            match b {
-                B_UNDO => icon_undo(ic, 40.0, WHITE, 5.0),
-                B_SLOT => {
-                    icon_plus(ic + vec2(-2.0, 0.0), 32.0, WHITE, 7.0);
-                }
-                _ => icon_magnet(ic, 42.0, WHITE, rgb(200, 210, 230)),
+            if self.booster_pulse[b] > 0.0 {
+                let k = self.booster_pulse[b].min(1.0) * (0.6 + 0.4 * (self.time * 7.0).sin());
+                rrect(r.x - 10.0, r.y - 10.0, r.w + 20.0, r.h + 20.0, 30.0, Color::new(1.0, 0.92, 0.35, 0.75 * k));
             }
-            let sz = fit_size(font, names[b], 24.0, r.w - 92.0);
-            text_c_outline(font, names[b], r.x + r.w * 0.5 + 22.0, r.y + r.h * 0.5 + dy, sz, WHITE, shade(col, 0.5));
+            if !ctx.save.booster_unlocked(b) {
+                // Pas encore débloqué : cadenas et progression (victoires / seuil).
+                let col = rgb(176, 180, 192);
+                button_face(r, col, false, 22.0);
+                icon_lock(vec2(r.x + 40.0, r.y + r.h * 0.5 - 4.0), 40.0, WHITE, 5.0);
+                let t = format!("{}/{}", ctx.save.wins.min(BOOSTER_UNLOCK[b]), BOOSTER_UNLOCK[b]);
+                text_c_outline(font, &t, r.x + r.w * 0.5 + 22.0, r.y + r.h * 0.5 - 4.0, 26.0, WHITE, shade(col, 0.55));
+                continue;
+            }
+            let avail = self.booster_available(ctx, b) && self.outcome.is_none() && self.intro_card.is_none();
+            let col = if avail { BOOSTER_COLORS[b] } else { mix(BOOSTER_COLORS[b], rgb(150, 150, 160), 0.7) };
+            let pressed = avail && r.contains(mouse) && is_mouse_button_down(MouseButton::Left);
+            draw_booster_face(ctx, r, b, col, pressed);
+            let dy = button_content_dy(pressed);
             let n = ctx.save.boosters[b];
             let bc = vec2(r.x + r.w - 6.0, r.y - 2.0 + dy);
             draw_circle(bc.x, bc.y, 16.0, if n > 0 { rgb(255, 255, 255) } else { rgb(220, 220, 225) });
             text_c(font, &format!("{n}"), bc.x, bc.y, 20.0, INK);
         }
+    }
+
+    /// Carte de présentation d'un bonus tout juste débloqué.
+    fn draw_booster_card(&self, ctx: &Ctx, b: usize) {
+        let font = &ctx.fonts.main;
+        let k = ease_out_back((self.card_t / 0.35).min(1.0));
+        draw_rectangle(-1000.0, -1000.0, 3000.0, 4000.0, Color::new(0.06, 0.07, 0.15, 0.5 * (self.card_t / 0.25).min(1.0)));
+        let card = card_rect();
+        let off = (1.0 - k) * 320.0;
+        let cy = card.y + off;
+        rrect(card.x + 4.0, cy + 10.0, card.w, card.h, 34.0, Color::new(0.0, 0.0, 0.1, 0.25));
+        rrect(card.x, cy, card.w, card.h, 34.0, rgb(255, 250, 240));
+        let t = tr(ctx.lang, T::BonusNew);
+        text_c_outline(font, t, V_W * 0.5, cy + 66.0, fit_size(font, t, 60.0, card.w - 60.0), rgb(255, 210, 60), rgb(200, 90, 20));
+        // Le bouton du bonus, tel qu'il apparaît en jeu, un peu plus grand.
+        let face = Rect::new(V_W * 0.5 - 150.0, cy + 120.0, 300.0, 92.0);
+        let wob = (self.card_t * 3.0).sin() * 3.0;
+        draw_booster_face(ctx, Rect::new(face.x, face.y + wob, face.w, face.h), b, BOOSTER_COLORS[b], false);
+        let desc = tr(ctx.lang, [T::BonusUndoDesc, T::BonusSlotDesc, T::BonusMagnetDesc][b]);
+        let h = text_wrap_c(font, desc, V_W * 0.5, cy + 245.0, 28.0, card.w - 80.0, INK);
+        text_wrap_c(font, tr(ctx.lang, T::BonusGift), V_W * 0.5, cy + 245.0 + h + 22.0, 23.0, card.w - 100.0, shade(INK, 1.6));
+        let r = card_button_rect();
+        let r = Rect::new(r.x, r.y + off, r.w, r.h);
+        button_face(r, rgb(76, 190, 100), false, 26.0);
+        let t = tr(ctx.lang, T::GotIt);
+        text_c_outline(font, t, r.x + r.w * 0.5, r.y + r.h * 0.5 - 7.0, fit_size(font, t, 34.0, r.w - 30.0), WHITE, rgb(40, 120, 60));
     }
 
     fn draw_outcome(&self, ctx: &Ctx, o: Outcome) {
@@ -1308,10 +1376,14 @@ impl Play {
                     icon_star(c + vec2(2.0, 4.0), 40.0 * s, Color::new(0.0, 0.0, 0.0, 0.15));
                     icon_star(c, 40.0 * s, rgb(255, 200, 40));
                 }
-                if let Some(b) = self.reward {
-                    let names = [tr(ctx.lang, T::Undo), tr(ctx.lang, T::PlusSlot), tr(ctx.lang, T::Magnet)];
-                    let t = fill(tr(ctx.lang, T::BonusWon), &[names[b]]);
-                    text_c(font, &t, V_W * 0.5, cy + 250.0, fit_size(font, &t, 28.0, 480.0), INK);
+                let names = [tr(ctx.lang, T::Undo), tr(ctx.lang, T::PlusSlot), tr(ctx.lang, T::Magnet)];
+                let gift = match self.gift {
+                    WinGift::Unlocked(b) => Some((fill(tr(ctx.lang, T::BonusUnlocked), &[names[b]]), BOOSTER_COLORS[b])),
+                    WinGift::Reward(b) => Some((fill(tr(ctx.lang, T::BonusWon), &[names[b]]), INK)),
+                    WinGift::None => None,
+                };
+                if let Some((t, col)) = gift {
+                    text_c(font, &t, V_W * 0.5, cy + 250.0, fit_size(font, &t, 28.0, 480.0), col);
                 }
                 button_face(r1, rgb(76, 190, 100), false, 26.0);
                 let t = tr(ctx.lang, T::Next);
@@ -1341,8 +1413,39 @@ impl Play {
 }
 
 const HOP_TIME: f32 = 0.24;
-/// Réserve maximale par bonus.
-const MAX_BOOSTER: u32 = 5;
+/// Couleurs des boutons de bonus.
+const BOOSTER_COLORS: [Color; BOOSTERS] = [
+    Color::new(90.0 / 255.0, 160.0 / 255.0, 240.0 / 255.0, 1.0),
+    Color::new(250.0 / 255.0, 180.0 / 255.0, 50.0 / 255.0, 1.0),
+    Color::new(236.0 / 255.0, 90.0 / 255.0, 120.0 / 255.0, 1.0),
+];
+/// Clés des conseils « bonus déjà présenté ».
+const BOOSTER_KEYS: [&str; BOOSTERS] = ["bonus_undo", "bonus_slot", "bonus_magnet"];
+
+/// Face d'un bouton de bonus : icône et nom.
+fn draw_booster_face(ctx: &Ctx, r: Rect, b: usize, col: Color, pressed: bool) {
+    let font = &ctx.fonts.main;
+    let names = [tr(ctx.lang, T::Undo), tr(ctx.lang, T::PlusSlot), tr(ctx.lang, T::Magnet)];
+    button_face(r, col, pressed, 22.0);
+    let dy = button_content_dy(pressed);
+    let ic = vec2(r.x + 40.0, r.y + r.h * 0.5 + dy);
+    match b {
+        B_UNDO => icon_undo(ic, 40.0, WHITE, 5.0),
+        B_SLOT => icon_plus(ic + vec2(-2.0, 0.0), 32.0, WHITE, 7.0),
+        _ => icon_magnet(ic, 42.0, WHITE, rgb(200, 210, 230)),
+    }
+    let sz = fit_size(font, names[b], 24.0 * (r.h / 72.0).min(1.3), r.w - 92.0);
+    text_c_outline(font, names[b], r.x + r.w * 0.5 + 22.0, r.y + r.h * 0.5 + dy, sz, WHITE, shade(col, 0.5));
+}
+
+fn card_rect() -> Rect {
+    Rect::new(70.0, 300.0, 580.0, 600.0)
+}
+
+fn card_button_rect() -> Rect {
+    let c = card_rect();
+    Rect::new(150.0, c.y + c.h - 110.0, 420.0, 80.0)
+}
 
 fn lateral_of(person: usize) -> f32 {
     let base = [0.0, -12.5, 12.5][person % 3];

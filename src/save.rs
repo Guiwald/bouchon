@@ -28,6 +28,29 @@ pub struct SaveData {
     /// (voir [`CAMPAIGN_VERSION`]). Absente des sauvegardes de la v0.1 : version 1.
     #[nserde(default)]
     pub campaign_ver: Vec<u32>,
+    /// Victoires au total (campagnes et mode infini, toutes difficultés) : elles débloquent les bonus.
+    #[nserde(default)]
+    pub wins: u32,
+}
+
+/// Bonus : annuler, place en plus, aimant (même ordre que `SaveData::boosters`).
+pub const BOOSTERS: usize = 3;
+/// Victoires nécessaires pour débloquer chaque bonus. « + Place » arrive avec les places cadenassées
+/// (niveau 8 de la campagne).
+pub const BOOSTER_UNLOCK: [u32; BOOSTERS] = [3, 7, 12];
+/// Bonus offerts au moment du déblocage.
+pub const BOOSTER_GIFT: u32 = 2;
+/// Réserve maximale par bonus.
+pub const MAX_BOOSTER: u32 = 5;
+
+/// Ce qu'une victoire rapporte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WinGift {
+    /// Un bonus se débloque (avec `BOOSTER_GIFT` exemplaires).
+    Unlocked(usize),
+    /// Un exemplaire de plus d'un bonus déjà débloqué.
+    Reward(usize),
+    None,
 }
 
 impl Default for SaveData {
@@ -39,11 +62,12 @@ impl Default for SaveData {
             done: vec![Vec::new(); 3],
             endless: vec![1; 3],
             endless_best: vec![0; 3],
-            boosters: vec![3, 2, 2],
+            boosters: vec![0; BOOSTERS],
             sound: true,
             symbols: true,
             hints: Vec::new(),
             campaign_ver: CAMPAIGN_VERSION.to_vec(),
+            wins: 0,
         }
     }
 }
@@ -64,7 +88,14 @@ impl SaveData {
     /// à zéro.
     fn upgrade(&mut self) -> bool {
         let s = self;
-        s.boosters.resize(3, 1);
+        // Sauvegarde de la v0.1 : on y jouait avec les trois bonus. On compte ses victoires connues, et
+        // on garde les trois bonus débloqués.
+        if s.campaign_ver.is_empty() {
+            let done: usize = s.done.iter().map(|d| d.iter().filter(|&&x| x).count()).sum();
+            let endless: u32 = s.endless.iter().map(|&e| e.saturating_sub(1)).sum();
+            s.wins = s.wins.max(done as u32 + endless).max(BOOSTER_UNLOCK[BOOSTERS - 1]);
+        }
+        s.boosters.resize(BOOSTERS, 0);
         s.unlocked.resize(3, 0);
         s.done.resize(3, Vec::new());
         s.endless.resize(3, 1);
@@ -120,6 +151,31 @@ impl SaveData {
         let sk = self.sk();
         self.endless[sk] = n + 1;
         self.endless_best[sk] = self.endless_best[sk].max(n);
+    }
+
+    pub fn booster_unlocked(&self, b: usize) -> bool {
+        self.wins >= BOOSTER_UNLOCK[b]
+    }
+
+    /// Compte une victoire : débloque un bonus (et en offre quelques-uns), ou en rapporte un, celui
+    /// dont la réserve est la plus basse (à égalité, en tournant).
+    pub fn record_win(&mut self) -> WinGift {
+        self.wins += 1;
+        if let Some(b) = (0..BOOSTERS).find(|&b| BOOSTER_UNLOCK[b] == self.wins) {
+            self.boosters[b] = (self.boosters[b] + BOOSTER_GIFT).min(MAX_BOOSTER);
+            return WinGift::Unlocked(b);
+        }
+        let turn = self.wins as usize % BOOSTERS;
+        let pick = (0..BOOSTERS)
+            .filter(|&b| self.booster_unlocked(b) && self.boosters[b] < MAX_BOOSTER)
+            .min_by_key(|&b| (self.boosters[b], (b + BOOSTERS - turn) % BOOSTERS));
+        match pick {
+            Some(b) => {
+                self.boosters[b] += 1;
+                WinGift::Reward(b)
+            }
+            None => WinGift::None,
+        }
     }
 
     pub fn seen(&self, hint: &str) -> bool {
@@ -248,5 +304,49 @@ mod tests {
     fn fresh_save_is_current() {
         let mut s = SaveData::default();
         assert!(!s.upgrade());
+        assert_eq!((s.wins, s.boosters.clone()), (0, vec![0; BOOSTERS]));
+        assert!((0..BOOSTERS).all(|b| !s.booster_unlocked(b)));
+    }
+
+    /// Une ancienne sauvegarde garde ses trois bonus débloqués et sa réserve.
+    #[test]
+    fn old_save_keeps_its_boosters() {
+        let old = r#"{"skill":0,"lang":"","unlocked":[2,0,0],"done":[[true,true],[],[]],"endless":[1,1,1],"endless_best":[0,0,0],"boosters":[3,2,2],"sound":true,"symbols":true,"hints":[]}"#;
+        let mut s = SaveData::deserialize_json(old).unwrap();
+        s.upgrade();
+        assert!((0..BOOSTERS).all(|b| s.booster_unlocked(b)));
+        assert_eq!(s.boosters, vec![3, 2, 2]);
+    }
+
+    /// Les bonus arrivent un par un, au fil des victoires, puis chaque victoire en rapporte un.
+    #[test]
+    fn boosters_unlock_one_by_one() {
+        let mut s = SaveData::default();
+        let mut unlocked_at = Vec::new();
+        for w in 1..=20u32 {
+            let before = s.boosters.clone();
+            match s.record_win() {
+                WinGift::Unlocked(b) => {
+                    unlocked_at.push((b, w));
+                    assert_eq!(s.boosters[b], before[b] + BOOSTER_GIFT);
+                }
+                WinGift::Reward(b) => {
+                    assert!(s.booster_unlocked(b));
+                    assert_eq!(s.boosters[b], before[b] + 1);
+                    // Le bonus le moins fourni parmi ceux débloqués.
+                    assert!((0..BOOSTERS).filter(|&c| s.booster_unlocked(c)).all(|c| before[b] <= before[c]));
+                }
+                // Rien : aucun bonus débloqué, ou toutes les réserves déjà pleines.
+                WinGift::None => assert!((0..BOOSTERS).filter(|&c| s.booster_unlocked(c)).all(|c| before[c] == MAX_BOOSTER)),
+            }
+            assert!(s.boosters.iter().all(|&n| n <= MAX_BOOSTER));
+            for b in 0..BOOSTERS {
+                assert_eq!(s.booster_unlocked(b), w >= BOOSTER_UNLOCK[b]);
+                if !s.booster_unlocked(b) {
+                    assert_eq!(s.boosters[b], 0);
+                }
+            }
+        }
+        assert_eq!(unlocked_at, vec![(0, 3), (1, 7), (2, 12)]);
     }
 }
