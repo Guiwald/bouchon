@@ -1,12 +1,13 @@
 # Niveaux : générateur, solveur, difficulté
 
-Ce document explique d'où viennent les niveaux de *Bouchon !* : les trois campagnes (Facile,
-Normal, Difficile) et le mode infini. Le code est dans `src/gen.rs` (générateur), `src/solver.rs`
-(solveur et mesures) et `src/campaign.rs` (chargement des campagnes).
+Ce document explique d'où viennent les niveaux de *Bouchon !* : les quatre campagnes (Facile,
+Normal, Difficile, Expert) et le mode infini. Le code est dans `src/logic.rs` (règles),
+`src/gen.rs` (générateur), `src/solver.rs` (solveur et mesures) et `src/campaign.rs` (chargement des
+campagnes).
 
 ## Garantie
 
-Chaque niveau livré, dans les trois campagnes comme en mode infini :
+Chaque niveau livré, dans les quatre campagnes comme en mode infini :
 
 - passe `LevelDef::validate()` ;
 - est **prouvé résoluble par `solver::solve()` avec ses seules places ouvertes**. Le solveur
@@ -16,6 +17,47 @@ Chaque niveau livré, dans les trois campagnes comme en mode infini :
 
 Les tests vérifient tout cela à chaque `cargo test --lib`.
 
+## Les mécaniques du chapitre 2
+
+Deux mécaniques s'ajoutent aux règles de base (spécification : `docs/idees/selection.md`, §2).
+
+**Les groupes de voyageurs** (`LevelDef::groups`, tailles des groupes dans l'ordre de la file ; vide :
+tout le monde voyage seul).
+- Dans un niveau à groupes, une couleur est « groupée » (deux sur les pics) : toutes ses personnes
+  vont par 2 ou par 3, les autres couleurs voyagent seules.
+- Le groupe de tête monte d'un bloc dans le plus ancien véhicule garé de sa couleur qui a assez de
+  sièges pour lui. Sinon il attend, même si un véhicule de sa couleur a quelques sièges libres. Le
+  moteur fait monter les membres un par un (`board_one`, pour l'animation) : la cible est choisie
+  pour le premier, les autres suivent dans le même véhicule.
+- **Siège perdu** : si les sièges qui restent à un véhicule garé ne s'obtiennent en additionnant
+  aucune des tailles de groupes restants de sa couleur, il ne partira jamais. La partie est perdue
+  sur-le-champ (`GameState::lost_seat`, `Defeat::LostSeat`) ; le groupe en cours finit de monter,
+  puis plus personne ne monte.
+- **Aimant** : il déplace des groupes entiers. Pour chaque véhicule garé, il prend les premiers
+  groupes de sa couleur qui tiennent dans ses sièges, en sautant un groupe qui rendrait le remplissage
+  exact impossible (s'il n'y en a pas, il prend ceux qui tiennent).
+
+**Les barrières de couleur** (`LevelDef::barriers` : case, couleur C, k de 1 à 3 ; au plus 2).
+- Une barrière est un obstacle (`Blocker::Barrier`) tant que k véhicules de couleur C ne sont pas
+  partis pleins (les voitures de garage comptent). Le compteur se déduit de l'état, rien n'est stocké.
+- Elle est posée sur une case vide, ni un garage ni la case de sortie d'un garage.
+
+**La défaite** (`GameState::defeat`, `is_stuck`) : un siège perdu, ou personne ne peut monter et aucun
+coup n'est possible : aucune place libre (`Defeat::SlotsFull`) ou aucun véhicule libre de sortir
+(`Defeat::NoMove`, en pratique une barrière fermée). Sans mécanique, rien ne change : avec une
+disposition à rebours, il reste toujours un véhicule libre.
+
+Les anciens fichiers de niveaux se lisent toujours : les deux champs sont `#[nserde(default)]`.
+
+Ce que l'interface peut lire dans `GameState` :
+- `queue_groups()` : les groupes restants, dans l'ordre, (couleur, taille) ; `head_group_len()`,
+  `group_id[p]` et `group_len[g]` pour savoir quels passagers se tiennent la main ;
+- `boarding_target()` : le véhicule que vise le groupe de tête (`None` : il attend, « ? ») ;
+  `group_vehicle()` : celui où un groupe est en train de monter ;
+- `lost_seat()` : le véhicule au siège perdu ; `defeat()` : la cause de la défaite ;
+- `barrier_states()` (case, couleur, k, départs qui manquent, levée), `barrier_left(i)`,
+  `closed_barrier_at(case)`, et `Blocker::Barrier(i)` dans `TapResult::Blocked`.
+
 ## Le solveur
 
 `solve(level, node_budget)` renvoie `Solved(coups)`, `Unsolvable` ou `Unknown` (budget épuisé).
@@ -24,25 +66,37 @@ compris : le premier coup de la solution sert d'indice. `replay(level, coups)` r
 dans le moteur.
 
 Pour aller vite, le solveur travaille sur un modèle compact du jeu : des masques de 128 bits pour
-les cases occupées et les véhicules restants, et la liste des véhicules garés. Un test compare ce
-modèle au moteur, coup par coup, sur des centaines de niveaux aléatoires, et un autre compare le
-solveur à l'ancien solveur naïf.
+les cases occupées et les véhicules restants, la liste des véhicules garés, et la file rangée en
+éléments (couleur, taille) : un voyageur seul est un élément de taille 1, un groupe un élément de
+taille 2 ou 3. Les barrières fermées sont des cases occupées de plus ; le nombre de départs d'une
+couleur se déduit de l'état. Un test compare ce modèle au moteur, coup par coup, sur 1 200 niveaux
+aléatoires (la moitié avec des groupes et des barrières), et un autre compare le solveur à l'ancien
+solveur naïf sur 3 000 niveaux, qui ne connaît ni le siège perdu ni l'effet des barrières sur
+l'élagage : il vérifie que les élagages sont exacts.
 
 C'est une recherche en profondeur, avec trois accélérations :
 
 - **Mémoire des impasses.** Un état déjà perdu n'est pas réexploré. Sa clé décrit les véhicules
   restants, la tête de file, et les places par (couleur, gabarit, passagers montés). L'ordre entre
   couleurs différentes ne compte pas, deux voitures identiques sont interchangeables.
-- **Élagage exact.** Après l'embarquement, la couleur X de tête n'a aucun véhicule garé. Personne ne
-  montera donc avant qu'un véhicule X se gare, et les places ne font que se remplir. Il faut un
-  véhicule X qui tienne, avec tous ses bloqueurs directs et indirects, dans les places libres.
-  Sinon, l'état est perdu. Les bloqueurs comprennent les voitures d'un garage dont la sortie barre
-  la route.
+- **Élagages exacts.**
+  - Après l'embarquement, l'élément de tête (couleur X, taille g) n'a aucun véhicule garé qui ait g
+    sièges. Personne ne montera donc avant qu'un véhicule X se gare (un véhicule encore au parking
+    ou au garage est vide, avec 4 sièges ou plus), et les places ne font que se remplir. Il faut un
+    véhicule X qui tienne, avec tous ses bloqueurs directs et indirects, dans les places libres.
+    Sinon, l'état est perdu. Les bloqueurs comprennent les voitures d'un garage dont la sortie barre
+    la route.
+  - Personne ne montant, personne ne part, et aucune barrière ne se lève : un véhicule (ou un de
+    ses bloqueurs) dont la voie traverse une barrière fermée ne peut pas servir.
+  - Siège perdu : on précalcule, pour chaque position de tête et chaque couleur, le masque des
+    sommes atteignables avec les éléments restants (`S[i] = S[i+1] | S[i+1] << taille_i`).
 - **Ordre des coups.** D'abord les véhicules libres de la couleur de tête, puis les bloqueurs du
   véhicule X le moins enfoui, puis les autres, dans l'ordre où leur couleur sera demandée.
 
-Sur les niveaux générés, une solution sort en général en à peine plus de nœuds qu'il n'y a de
-véhicules.
+La clé n'a pas changé : la tête désigne un élément, et l'état des barrières se déduit des véhicules
+restants et garés. Sur les niveaux générés, une solution sort en général en à peine plus de nœuds
+qu'il n'y a de véhicules. Les trois joueurs simulés jouent avec les nouvelles règles sans
+changement ; l'anticipateur reconnaît un siège perdu comme une impasse.
 
 ## Le générateur
 
@@ -68,6 +122,22 @@ Une tentative se déroule ainsi :
    Cela oblige le joueur à garder ces couleurs garées ensemble. Parfois, le plan va déterrer une
    couleur absente du haut du parking : il gare ses bloqueurs, puis sert d'abord la couleur
    déterrée.
+   Avec des **groupes**, une ou deux couleurs groupées sont choisies parmi celles qui ont au moins
+   deux véhicules de capacités différentes (au besoin, deux véhicules du parking échangent leurs
+   couleurs). Quand le plan gare un véhicule d'une couleur groupée, il découpe sa capacité en parts
+   de 2 et 3 (voiture 2 + 2 ; camionnette 3 + 3, rarement 2 + 2 + 2 ; bus 3 + 3 + 2 + 2 avec un 3 en
+   tête, rarement 2 × 5), écrites comme des groupes. Chacun vise le plus ancien véhicule garé de sa
+   couleur qui a de la place : il lui reste une somme de parts, donc assez de sièges, et le moteur
+   fait le même choix. Sans 3, aucun siège ne se perdrait (toutes les capacités sont paires).
+   Les **barrières** se posent après le plan, sans toucher ni la disposition ni la file. On rejoue
+   le témoin : t(C, k) est le coup après lequel a lieu le k-ième départ de C. Une case vide reçoit
+   une barrière (C, k) si tous les véhicules dont la voie la traverse sortent après t(C, k), si elle
+   coupe au moins une voie, si t(C, k) tombe dans les deux premiers tiers du témoin et si ce n'est
+   ni un garage ni sa case de sortie : le témoin reste valable. La première barrière doit être un
+   **leurre** (elle barre un véhicule libre au départ, d'une couleur demandée avant t(C, k)) ; on
+   préfère ensuite une couleur C différente de celles des véhicules barrés. Si k ne se place nulle
+   part, on essaie k − 1. Les mécaniques tirent leurs hasards d'un flux à part : un niveau sans
+   mécanique est exactement celui d'avant leur arrivée.
 4. **Vérification.** Le solveur, avec un budget de 20 000 nœuds, puis la rejouée dans le moteur.
 5. **Mesure et réglage, sur deux axes séparés.**
    - La note des joueurs simulés doit tomber dans `target_band(tightness)`. Elle dépend surtout de
@@ -78,11 +148,16 @@ Une tentative se déroule ainsi :
      (voir plus bas). En Facile, c'est l'ancienne règle : au moins 60 % au-delà d'une `tightness` de
      0,3. Trop facile, on serre les réglages ; trop dur, la pénalité suffit à écarter la tentative.
 
+   - Les mécaniques doivent compter : au moins 1 **piège de remplissage** (2 sur un pic) le long de
+     la solution, c'est-à-dire un état où un véhicule libre d'une couleur groupée, autre que le coup
+     joué, mène à un siège perdu dans les embarquements qui suivent (`gen::fill_traps`) ; pour les
+     barrières, le leurre (`gen::barred_decoys`).
+
    Hors cible, on corrige les réglages et on recommence : au plus 12 tentatives, dans une limite de
    travail comptée en nœuds de solveur. Si aucune tentative n'est prouvée, on assouplit les
-   paramètres (moins de véhicules, moins serré), puis on rend un niveau de secours trivial : une
-   rangée de voitures libres servies dans l'ordre. En pratique, sur 4 500 générations de test,
-   aucune n'a eu besoin d'assouplir.
+   paramètres (moins de véhicules, moins serré ; au second assouplissement, sans mécanique), puis on
+   rend un niveau de secours trivial : une rangée de voitures libres servies dans l'ordre. En
+   pratique, sur 6 000 générations de test (`timing_sweep`), une seule a eu besoin d'assouplir.
 
 Les paramètres hors bornes sont ramenés dans les limites : grille d'au plus 128 cases, au plus
 120 véhicules, de 1 à 8 places, au plus 8 couleurs. Les grilles restent lisibles sur un téléphone,
@@ -120,8 +195,8 @@ Les bandes visées, pour une `tightness` t (avec 5 places ouvertes) :
 
 ## Les quatre difficultés
 
-`endless_params(n, skill)` et `campaign_params(n, skill)` suivent une rampe sur 40 niveaux, en dents
-de scie : un pic tous les 5 niveaux, un gros pic tous les 10 (à partir du 20ᵉ en Difficile, du 30ᵉ en
+`endless_params(n, skill)` et `campaign_params(n, skill)` suivent une rampe sur 40 niveaux (le
+chapitre 2 de la campagne reprend la fin de rampe, de 0,6 à 1,0), en dents de scie : un pic tous les 5 niveaux, un gros pic tous les 10 (à partir du 20ᵉ en Difficile, du 30ᵉ en
 Normal, jamais en Facile), et une respiration juste après chaque pic, plus lâche et avec une couleur
 de moins.
 
@@ -138,8 +213,9 @@ de moins.
 | Écart des pics (difficile / très difficile / respiration) | – | −0,15 / −0,25 / +0,1 | −0,15 / −0,25 / +0,15 | −0,12 / −0,18 / +0,1 |
 | Gros pics (tous les 10 niveaux) | jamais | dès le 30ᵉ | dès le 20ᵉ | dès le 10ᵉ |
 
-Mesures moyennes des campagnes livrées (niveaux 4 à 40, 120 parties par joueur). Facile n'a pas
-changé depuis la v0.1 ; Normal et Difficile sont ceux de la v0.2 :
+Mesures moyennes du chapitre 1 des campagnes livrées (niveaux 4 à 40, 120 parties par joueur ; le
+chapitre 2 est plus bas, dans « Ce que font les mécaniques »). Facile n'a pas changé depuis la
+v0.1 ; Normal et Difficile sont ceux de la v0.2 :
 
 | Campagne | Niveaux | Hasard | Glouton | Anticipateur | Places minimales |
 |---|---|---|---|---|---|
@@ -167,43 +243,107 @@ de recherche sur le genre conseillait plutôt 25 à 50 %. Facile reste entre 30 
 
 ## Les campagnes
 
-Chaque campagne compte 40 niveaux (`campaign::CAMPAIGN_LEN`). Elles sont stockées dans
-`assets/levels_easy.json`, `assets/levels_normal.json` et `assets/levels_hard.json`, des tableaux
-JSON de `LevelDef` (nanoserde) embarqués avec `include_str!`. `campaign(skill)` les charge.
+Chaque campagne compte 60 niveaux (`campaign::CAMPAIGN_LEN`) en deux chapitres : 1 à 40
+(`CHAPTER1_LEN`), puis 41 à 60. Elles sont stockées dans `assets/levels_easy.json`,
+`levels_normal.json`, `levels_hard.json` et `levels_expert.json`, des tableaux JSON de `LevelDef`
+(nanoserde) embarqués avec `include_str!`. `campaign(skill)` les charge.
 
-Les mécaniques arrivent dans le même ordre dans les trois campagnes :
+Les mécaniques arrivent dans le même ordre dans les quatre campagnes :
 
 - niveaux 1 à 3 : tutoriels faits main, identiques partout (`campaign::tutorial_levels()`) :
   1. deux voitures libres ;
   2. une voiture bloquée doit attendre ;
   3. la couleur de tête est enterrée et il faut garer un bloqueur ;
 - niveau 6 : camionnettes ; bus à partir du 13 ;
-- niveau 8 : 5 places ouvertes et 2 verrouillées (avant : 4 ouvertes, aucune verrouillée) ;
+- niveau 8 : 5 places ouvertes et 2 verrouillées (avant : 4 ouvertes, aucune verrouillée ; Expert :
+  4 ouvertes et 3 verrouillées) ;
 - niveau 11 : premier garage, avec 2 voitures ; jamais plus de 4 voitures par garage ;
-- tous les 5 niveaux : un niveau difficile (`tier` 1), et `tier` 2 aux niveaux 30 et 40 (et 20 en
-  Difficile) ; le niveau suivant est une respiration.
+- tous les 5 niveaux : un niveau difficile (`tier` 1), et `tier` 2 aux gros pics ; le niveau suivant
+  est une respiration ;
+- niveaux 41 à 60 : le chapitre 2, avec les groupes et les barrières.
+
+### Le chapitre 2
+
+Les niveaux 1 à 40 n'ont pas changé depuis la v0.2.3 (un test compare leur empreinte), si bien que
+`CAMPAIGN_VERSION` n'a pas bougé et que la progression des joueurs reste valable. Les niveaux 41 et
+46 sont faits main et identiques dans les quatre campagnes (`campaign::chapter2_intro_levels()`,
+avec 5 places ouvertes et 2 verrouillées, Expert compris) ; les autres viennent de
+`gen::campaign_params(42..=60)`, sur une progression de 0,6 à 1,0, avec les mêmes dents de scie.
+Leurs mécaniques sont données par `gen::chapter2_mechanics` :
+
+| Niveaux | Rôle | Contenu |
+|---|---|---|
+| 41 | respiration, fait main | groupes : une voiture et une camionnette vertes, libres ; une file 3, 3, puis 2, 2. La camionnette d'abord gagne, la voiture d'abord perd un siège |
+| 42–44 | pratique | une couleur groupée, une marge d'au moins 2 places |
+| 45 | pic | deux couleurs groupées |
+| 46 | respiration, fait main | barrières : une barrière rouge, k = 1, coupe la voie de la seule voiture bleue ; une voiture rouge libre ; 4 rouges, puis 4 bleus |
+| 47–49 | pratique | une barrière, k = 1 |
+| 50 | gros pic (pic en Facile) | deux couleurs groupées et une barrière |
+| 51–59 | jeu libre, pic au 55 | groupes (51, 53, 58), barrière (52, 54 avec k = 2, 56), les deux (55, 57, 59 avec k = 2) |
+| 60 | gros pic (pic en Facile) | deux couleurs groupées et une barrière, k = 2 |
+
+- **Expert** (réglage 5 de la sélection) : une seule pratique par mécanique (42 et 47), des groupes
+  sans pratique aux 43–44, puis des mélanges dès le 48 (48 : k = 1 ; 49, 50, 52, 58 : k = 2 ;
+  54 : k = 3).
+- **Au plus 2 mécaniques par niveau**, en comptant les garages : un niveau à groupes et à barrière
+  n'a pas de garage.
+- **Niveaux de pratique** : taillés comme une respiration (une couleur de moins, moins denses),
+  sans garage, avec une `tightness` d'au plus 0,45 (0,2 en Expert, qui n'a que 4 places) pour laisser
+  2 places de marge.
+
+Pour chaque niveau généré, l'outil de campagne exige en plus, au choix entre les candidats :
+- les mécaniques prévues (nombre de couleurs groupées, de barrières, et leur k) ;
+- groupes : au moins 1 piège de remplissage (2 sur un pic), et un anticipateur qui baisse d'au moins
+  0,05 par rapport au même niveau dont la file est dégroupée (`gen::without_groups`) ;
+- barrières : un leurre, et un anticipateur qui baisse d'au moins 0,05 par rapport au même niveau
+  sans barrière (`gen::without_barriers`), ou un nombre minimal de places qui monte ;
+- pratique : une marge d'au moins 2 places (vérifiée aussi par les tests) ;
+- en Facile, un anticipateur à au moins 0,7.
+
+Ce sont des pénalités, pas des refus, et elles ne sont pas toutes tenues. Recompte sur les campagnes
+livrées (400 parties par joueur, une graine ; Facile / Normal / Difficile / Expert) :
+
+| Exigence | Facile | Normal | Difficile | Expert |
+|---|---|---|---|---|
+| Groupes : assez de pièges | 10/12 | 12/12 | 12/12 | 14/14 |
+| Groupes : anticipateur − 0,05 | 11/12 | 11/12 | 11/12 | 12/14 |
+| Barrières : anticipateur − 0,05, ou places minimales + 1 | 7/11 | 5/11 | 5/11 | 8/12 |
+| Barrières : leurre | 11/11 | 11/11 | 11/11 | 12/12 |
+| Pratique : marge d'au moins 2 places | 6/6 | 6/6 | 6/6 | 2/2 |
+| Anticipateur dans sa bande (± 0,02), hors pratique | – | 11/12 | 12/12 | 16/16 |
+
+En mode infini, où les pièges ne sont qu'une pénalité, les niveaux à groupes en ont assez sauf en
+Facile (6 sur 22), où le plan sert vite chaque véhicule et laisse rarement une voiture de la couleur
+groupée libre au mauvais moment.
 
 ### Régénérer les campagnes
 
 ```sh
-cargo run --release --example genlevels
+cargo run --release --example genlevels -- --chapter2
 ```
 
-On peut ne régénérer qu'une partie : `cargo run --release --example genlevels normal hard`.
+`--chapter2` garde tels quels les niveaux 1 à 40 du fichier existant (par compris) et ne génère que
+les niveaux 41 à 60. C'est le mode à utiliser. Sans option, l'outil régénère tout : les niveaux 1 à
+40 sortent identiques tant que le générateur n'a pas changé pour eux (les mécaniques tirent leurs
+hasards d'un flux à part), mais il faut alors vérifier le test `chapter1_is_unchanged`, et monter la
+version de la campagne s'il échoue. On peut ne régénérer qu'une partie :
+`cargo run --release --example genlevels -- normal hard --chapter2`.
 
 Pour chaque niveau, l'outil génère des candidats avec des graines fixes, ce qui rend les fichiers
-reproductibles : 12 en Facile, 160 en Normal et en Difficile, 240 en Expert, mesurés en parallèle. Il mesure chacun
-avec `difficulty()` et garde le plus proche des cibles. En Facile : note au centre de sa bande,
-`min_slots` dans sa bande, anticipateur au moins à 70 %. En Normal et en Difficile : anticipateur
-dans sa bande (`GenParams::look`) et près de son centre, puis `min_slots` assez haut. Il réécrit
-ensuite les fichiers demandés et affiche un tableau par niveau : paramètres,
-voitures/camionnettes/bus, garages, places, passagers, densité, mesures avec la bande visée. Il faut
-moins d'une minute.
+reproductibles : 12 en Facile (64 au chapitre 2), 160 en Normal et en Difficile, 240 en Expert,
+mesurés en parallèle. Il mesure chacun avec `difficulty()` (au chapitre 2, aussi sans ses groupes et
+sans ses barrières) et garde le plus proche des cibles. En Facile : note au centre de sa bande,
+`min_slots` dans sa bande, anticipateur au moins à 70 %. En Normal, Difficile et Expert :
+anticipateur dans sa bande (`GenParams::look`) et près de son centre, puis `min_slots` assez haut.
+Il réécrit ensuite les fichiers demandés et affiche un tableau par niveau : paramètres,
+voitures/camionnettes/bus, garages, places, passagers, densité, mesures avec la bande visée, puis
+couleurs groupées, barrières (k), pièges, leurres, et l'anticipateur sans groupes / sans barrières.
+Il faut un peu plus d'une minute.
 
-Pour changer la progression, modifier `campaign_params` ou les courbes (`curve`, `look_band`) dans
-`src/gen.rs`, relancer l'outil, puis `cargo test --lib`. **Monter ensuite la version de la campagne
-régénérée** dans `campaign::CAMPAIGN_VERSION` : la sauvegarde efface alors la progression de cette
-campagne-là, dont les étoiles se rapportaient aux anciens niveaux.
+Pour changer la progression du chapitre 1, modifier `campaign_params` ou les courbes (`curve`,
+`look_band`) dans `src/gen.rs`, relancer l'outil, puis `cargo test --lib`. **Monter ensuite la
+version de la campagne régénérée** dans `campaign::CAMPAIGN_VERSION` : la sauvegarde efface alors la
+progression de cette campagne-là, dont les étoiles se rapportaient aux anciens niveaux.
 
 `cargo test --release --lib probe_hardness -- --ignored --nocapture` montre ce que la construction
 brute donne quand on la pousse au maximum, sans sélection : utile pour savoir si une cible est
@@ -219,20 +359,78 @@ Pour qu'un même niveau soit reproductible, la graine doit dériver de `n` (et d
 veut). Le mode infini démarre plus loin sur la rampe : 5 niveaux d'avance en Normal, 12 en
 Difficile, 20 en Expert. Son niveau 1 ressemble ainsi au niveau 9, 16 ou 24 de la campagne.
 
-Mesures du mode infini (graines du jeu, 200 parties par joueur) :
+**Mécaniques** (`gen::endless_mechanics`, choisies par `(n, skill)` seulement) :
+- groupes à partir du niveau 10 (15 en Facile, 1 en Expert), un niveau sur deux ; une couleur
+  groupée, deux sur les pics ;
+- barrières à partir du niveau 20 (25 en Facile, 5 en Expert), sur les niveaux sans groupes et sur
+  les pics ; une barrière, deux sur les gros pics ; k = 1, puis 2 en fin de rampe (Expert : un de
+  plus sur les gros pics, jusqu'à 3 ; Facile : toujours 1) ;
+- le premier niveau de chaque mécanique la présente seule et n'est pas un pic : comme les seuils
+  tombent sur des pics, c'est le niveau suivant (groupes au 11, 16 ou 1 ; barrières au 21, 26 ou
+  6), et l'interface peut y afficher sa bannière (`gen::endless_mechanics_intro`) ;
+- au plus 2 mécaniques par niveau, garages compris : un niveau à groupes et à barrière n'a pas de
+  garage ;
+- en Facile, un niveau à mécanique demande un anticipateur à au moins 0,6 ;
+- les niveaux sans mécanique sont exactement ceux de la v0.2.3.
+
+Mesures du mode infini (graines du jeu, 200 parties par joueur), glouton / anticipateur :
 
 | | Niveaux 1–10 | 11–20 | 21–40 | 41–60 |
 |---|---|---|---|---|
-| Normal : glouton / anticipateur | 0,61 / 0,95 | 0,59 / 0,94 | 0,23 / 0,74 | 0,19 / 0,73 |
-| Difficile : glouton / anticipateur | 0,27 / 0,85 | 0,19 / 0,63 | 0,08 / 0,55 | 0,07 / 0,45 |
-| Expert : glouton / anticipateur | 0,08 / 0,44 | 0,04 / 0,34 | 0,02 / 0,38 | 0,02 / 0,32 |
+| Facile | 1,00 / 1,00 | 0,87 / 1,00 | 0,84 / 0,97 | 0,80 / 1,00 |
+| Normal | 0,61 / 0,95 | 0,50 / 0,89 | 0,22 / 0,72 | 0,14 / 0,66 |
+| Difficile | 0,27 / 0,85 | 0,17 / 0,60 | 0,06 / 0,48 | 0,04 / 0,50 |
+| Expert | 0,02 / 0,40 | 0,02 / 0,29 | 0,02 / 0,32 | 0,02 / 0,31 |
+
+Avant les mécaniques, la v0.2.3 donnait en Normal 0,59 / 0,94 (11–20), 0,23 / 0,74 (21–40) et
+0,19 / 0,73 (41–60) ; en Difficile 0,19 / 0,63, 0,08 / 0,55 et 0,07 / 0,45.
 
 Le générateur ne mesure l'anticipateur que sur 12 parties : la bande est visée de plus loin qu'en
 campagne, et environ la moitié des niveaux tombent exactement dedans.
 
 Temps de génération en natif (`timing_sweep` : niveaux 1 à 60, 25 graines chacun, sur un Mac
-Apple Silicon) : moyenne 0,2 / 8,6 / 11,1 ms, pire cas 3 / 38 / 48 ms (Facile / Normal /
-Difficile). Le module WASM est environ 1,5 fois plus lent : largement sous le budget de 300 ms.
+Apple Silicon) : moyenne 0,7 / 11,0 / 14,6 / 8,0 ms, pire cas 8 / 63 / 60 / 39 ms (Facile /
+Normal / Difficile / Expert). Les mécaniques coûtent peu : un placement de barrières, le compte des
+pièges et un élagage de plus dans le solveur. Le module WASM est environ 1,5 fois plus lent :
+largement sous le budget de 300 ms.
+
+## Ce que font les mécaniques
+
+L'anticipateur, avec la mécanique et sur le même niveau sans elle (file dégroupée, ou barrières
+retirées) :
+
+| | Facile | Normal | Difficile | Expert |
+|---|---|---|---|---|
+| Chapitre 2, niveaux à groupes (12 ; 14 en Expert) | 0,87 / 1,00 | 0,71 / 0,91 | 0,57 / 0,86 | 0,32 / 0,47 |
+| Chapitre 2, niveaux à barrières (11 ; 12 en Expert) | 0,91 / 0,94 | 0,78 / 0,82 | 0,59 / 0,66 | 0,35 / 0,45 |
+| Mode infini, niveaux à groupes | 0,98 / 1,00 | 0,69 / 0,85 | 0,51 / 0,73 | 0,33 / 0,43 |
+| Mode infini, niveaux à barrières | 0,98 / 0,97 | 0,68 / 0,67 | 0,46 / 0,50 | 0,29 / 0,25 |
+
+- **Les groupes comptent vraiment** : ils retirent 0,1 à 0,25 à l'anticipateur. Le glouton, qui prend
+  un véhicule libre de la couleur de tête, tombe dans les pièges de remplissage ; l'anticipateur
+  voit un siège perdu à deux coups, mais pas un remplissage qui se joue plus loin.
+- **Les barrières comptent peu pour l'anticipateur.** En mode infini, l'effet moyen est à peu près
+  nul : elles retirent des coups autant qu'elles en piègent, et le générateur n'y vérifie que le
+  leurre (une barrière qui barre un véhicule libre au départ), comme le prévoit la sélection. En
+  campagne, l'outil choisit les candidats où elles comptent, mais n'en trouve pas toujours. Rendre
+  les barrières plus décisives (choisir la case par l'effet mesuré, viser des couleurs C plus
+  enfouies) reste à faire.
+- Mesures du chapitre 2 par tier (120 parties par joueur ; les niveaux de pratique, plus lâches,
+  sont dans le tier 0) :
+
+| Campagne | Niveaux | Hasard | Glouton | Anticipateur | Places minimales |
+|---|---|---|---|---|---|
+| Facile | normaux (14) | 0,48 | 0,79 | 0,94 | 1,6 |
+| Facile | difficiles (4) | 0,15 | 0,28 | 0,80 | 2,0 |
+| Normal | normaux (14) | 0,02 | 0,40 | 0,83 | 3,1 |
+| Normal | difficiles (2) | 0,00 | 0,04 | 0,58 | 4,0 |
+| Normal | très difficiles (2) | 0,00 | 0,06 | 0,52 | 4,5 |
+| Difficile | normaux (14) | 0,02 | 0,39 | 0,72 | 3,3 |
+| Difficile | difficiles (2) | 0,00 | 0,04 | 0,38 | 4,0 |
+| Difficile | très difficiles (2) | 0,00 | 0,01 | 0,25 | 4,0 |
+| Expert | normaux (14) | 0,00 | 0,13 | 0,42 | 3,3 (sur 4) |
+| Expert | difficiles (2) | 0,00 | 0,01 | 0,17 | 3,5 (sur 4) |
+| Expert | très difficiles (2) | 0,00 | 0,00 | 0,12 | 3,5 (sur 4) |
 
 ## Le par et les étoiles
 
@@ -249,7 +447,14 @@ par les animations. ★★★ demande de ne jamais dépasser le par, sans bonus.
 ## Tests
 
 ```sh
-cargo test --lib                     # tout, y compris les trois campagnes
+cargo test --lib                     # tout, y compris les quatre campagnes
 cargo test --release --lib -- --nocapture   # idem, avec les temps du mode infini (vérifiés < 300 ms)
 cargo test --release --lib calibrate -- --ignored --nocapture   # rapport de calibrage complet
+cargo test --release --lib timing_sweep -- --ignored --nocapture   # temps sur 25 graines par niveau
 ```
+
+Les tests des mécaniques : règles du moteur (groupes, siège perdu, barrière, défaite sans coup,
+aimant par groupes entiers, lecture des anciens JSON) ; modèle compact contre moteur et solveur
+contre l'oracle naïf, sur des niveaux avec groupes et barrières ; témoin avec mécaniques ; calendrier
+du mode infini ; niveaux 41 et 46 (la leçon de chacun) ; chapitre 1 inchangé (empreinte) ;
+mécaniques, leurres et marges du chapitre 2.

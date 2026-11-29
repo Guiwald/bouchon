@@ -7,9 +7,17 @@
 //! Toucher un véhicule le fait rouler tout droit dans le sens de sa flèche. Si la voie jusqu'au bord du
 //! parking est libre et qu'une place d'attente est libre, il sort et se gare. Les passagers montent dans
 //! l'ordre de la file : celui de devant monte dans un véhicule garé de sa couleur (le plus ancien
-//! d'abord). Un véhicule plein s'en va et libère sa place. On gagne quand tout le monde est parti ; on
-//! perd quand toutes les places sont prises et que le passager de devant ne trouve aucun véhicule de sa
-//! couleur.
+//! d'abord). Un véhicule plein s'en va et libère sa place. On gagne quand tout le monde est parti.
+//!
+//! Deux mécaniques s'ajoutent (chapitre 2) :
+//! - **les groupes de voyageurs** ([`LevelDef::groups`]) : un groupe de 2 ou 3 monte d'un bloc dans le
+//!   plus ancien véhicule garé de sa couleur qui a assez de sièges ; un véhicule à qui il reste des
+//!   sièges que plus aucun groupe ne peut remplir exactement ne partira jamais (« siège perdu ») ;
+//! - **les barrières de couleur** ([`LevelDef::barriers`]) : une case qui bloque les voies tant que
+//!   `k` véhicules de sa couleur ne sont pas partis pleins.
+//!
+//! On perd ([`GameState::defeat`]) sur un siège perdu, ou quand personne ne peut monter et qu'aucun
+//! coup n'est possible : aucune place libre, ou aucun véhicule libre de sortir.
 //!
 //! Le moteur est « instantané » : chaque action modifie l'état tout de suite. Le rendu anime ensuite les
 //! événements renvoyés, et décide du rythme d'embarquement grâce à [`GameState::board_one`].
@@ -152,7 +160,24 @@ pub struct GarageDef {
     pub cars: Vec<u8>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, SerJson, DeJson)]
+/// Une barrière de couleur, posée sur une case vide du parking : un obstacle tant que `k` véhicules de
+/// sa couleur ne sont pas partis pleins (les voitures sorties d'un garage comptent), puis la case
+/// redevient vide pour de bon.
+#[derive(Clone, Debug, Default, PartialEq, Eq, SerJson, DeJson)]
+pub struct BarrierDef {
+    pub x: i32,
+    pub y: i32,
+    pub color: u8,
+    /// Départs de sa couleur nécessaires pour la lever : 1 à 3.
+    pub k: u8,
+}
+
+/// Nombre maximal de barrières d'un niveau.
+pub const MAX_BARRIERS: usize = 2;
+/// Taille maximale d'un groupe de voyageurs.
+pub const MAX_GROUP: u8 = 3;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, SerJson, DeJson)]
 pub struct LevelDef {
     pub w: i32,
     pub h: i32,
@@ -170,6 +195,13 @@ pub struct LevelDef {
     /// donné par le solveur). Sert à la 3e étoile. 0 : inconnu (alors les places ouvertes).
     #[nserde(default)]
     pub par: u8,
+    /// Tailles des groupes de voyageurs (1 à 3), dans l'ordre de la file ; leur somme vaut
+    /// `queue.len()` et chaque groupe est d'une seule couleur. Vide : tout le monde voyage seul.
+    #[nserde(default)]
+    pub groups: Vec<u8>,
+    /// Barrières de couleur (au plus [`MAX_BARRIERS`]).
+    #[nserde(default)]
+    pub barriers: Vec<BarrierDef>,
 }
 
 impl VehicleDef {
@@ -199,6 +231,19 @@ pub enum LevelError {
     TooManyColors,
     ColorCountMismatch { color: u8, seats: u32, people: u32 },
     NoSlots,
+    /// La somme des tailles des groupes ne vaut pas la longueur de la file.
+    GroupSum { groups: usize, people: usize },
+    /// Groupe d'une taille hors de 1 à 3 (index du groupe).
+    GroupSize(usize),
+    /// Groupe de plusieurs couleurs (index du groupe).
+    GroupColors(usize),
+    /// Plus de [`MAX_BARRIERS`] barrières.
+    TooManyBarriers,
+    /// Barrière hors de la grille, sur un véhicule, un garage, la case de sortie d'un garage ou une
+    /// autre barrière (index de la barrière).
+    BarrierCell(usize),
+    /// `k` hors de 1 à 3, ou plus grand que le nombre de véhicules de sa couleur (index de la barrière).
+    BarrierK(usize),
 }
 
 impl LevelDef {
@@ -286,7 +331,62 @@ impl LevelDef {
                 return Err(LevelError::ColorCountMismatch { color: c as u8, seats: seats[c], people: people[c] });
             }
         }
+        if !self.groups.is_empty() {
+            let sum: usize = self.groups.iter().map(|&g| g as usize).sum();
+            if sum != self.queue.len() {
+                return Err(LevelError::GroupSum { groups: sum, people: self.queue.len() });
+            }
+            let mut i = 0;
+            for (gi, &g) in self.groups.iter().enumerate() {
+                if g == 0 || g > MAX_GROUP {
+                    return Err(LevelError::GroupSize(gi));
+                }
+                let members = &self.queue[i..i + g as usize];
+                if members.iter().any(|&c| c != members[0]) {
+                    return Err(LevelError::GroupColors(gi));
+                }
+                i += g as usize;
+            }
+        }
+        if self.barriers.len() > MAX_BARRIERS {
+            return Err(LevelError::TooManyBarriers);
+        }
+        let mut vehicles_of = vec![0u32; n.max(MAX_COLORS)];
+        for v in &self.vehicles {
+            vehicles_of[v.color as usize] += 1;
+        }
+        for g in &self.garages {
+            for &c in &g.cars {
+                vehicles_of[c as usize] += 1;
+            }
+        }
+        for (bi, b) in self.barriers.iter().enumerate() {
+            let c = (b.x, b.y);
+            if !inb(c) || occ[(c.1 * self.w + c.0) as usize] || self.garages.iter().any(|g| g.front() == c) {
+                return Err(LevelError::BarrierCell(bi));
+            }
+            occ[(c.1 * self.w + c.0) as usize] = true;
+            if b.k == 0 || b.k > 3 || b.color as usize >= vehicles_of.len() || b.k as u32 > vehicles_of[b.color as usize] {
+                return Err(LevelError::BarrierK(bi));
+            }
+        }
         Ok(())
+    }
+
+    /// Tailles des groupes de la file, dans l'ordre : `groups`, ou des 1 si le niveau n'a pas de
+    /// groupes (ou des groupes incohérents avec la file).
+    pub fn group_sizes(&self) -> Vec<u8> {
+        let sum: usize = self.groups.iter().map(|&g| g as usize).sum();
+        if self.groups.is_empty() || sum != self.queue.len() || self.groups.contains(&0) {
+            vec![1; self.queue.len()]
+        } else {
+            self.groups.clone()
+        }
+    }
+
+    /// Le niveau a au moins un groupe de plus d'une personne.
+    pub fn has_groups(&self) -> bool {
+        self.group_sizes().iter().any(|&g| g > 1)
     }
 
     /// « Par » utilisable : le par connu, sinon les places ouvertes.
@@ -384,6 +484,44 @@ pub enum Cell {
 pub enum Blocker {
     Vehicle(usize),
     Garage(usize),
+    /// Une barrière fermée (index dans [`GameState::barriers`]).
+    Barrier(usize),
+}
+
+/// Une barrière de couleur, côté partie. Son compteur se déduit de l'état (véhicules de sa couleur
+/// partis pleins) : rien n'est stocké, Annuler la restaure d'elle-même.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Barrier {
+    pub x: i32,
+    pub y: i32,
+    pub color: Color,
+    /// Départs de sa couleur nécessaires pour la lever.
+    pub k: u32,
+}
+
+/// État d'une barrière, pour l'affichage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BarrierState {
+    pub x: i32,
+    pub y: i32,
+    pub color: Color,
+    pub k: u32,
+    /// Départs de sa couleur qui manquent encore (0 : levée).
+    pub left: u32,
+    pub open: bool,
+}
+
+/// Cause d'une défaite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Defeat {
+    /// Ce véhicule garé ne partira jamais : les sièges qui lui restent ne s'obtiennent en
+    /// additionnant aucune des tailles de groupes restants de sa couleur. Prioritaire sur les autres.
+    LostSeat(usize),
+    /// Toutes les places ouvertes sont prises et personne ne peut monter.
+    SlotsFull,
+    /// Des places sont libres, mais aucun véhicule ne peut sortir et personne ne peut monter (en
+    /// pratique : une barrière fermée coupe les dernières voies).
+    NoMove,
 }
 
 /// Ce qui se passe quand on touche un véhicule.
@@ -426,7 +564,18 @@ pub struct GameState {
     pub queue_order: Vec<usize>,
     /// Position du passager de devant dans `queue_order`.
     pub head: usize,
+    /// Groupe de chaque passager d'origine (index dans `group_len`). Les membres d'un groupe sont
+    /// toujours consécutifs dans `queue_order`, même après l'aimant.
+    pub group_id: Vec<u32>,
+    /// Taille de chaque groupe (1 : voyageur seul).
+    pub group_len: Vec<u8>,
+    /// Barrières de couleur.
+    pub barriers: Vec<Barrier>,
     park_counter: u32,
+    /// Véhicule où monte le groupe en cours, quand une partie seulement de ses membres est montée.
+    group_vehicle: Option<usize>,
+    /// Au moins un groupe de plus d'une personne.
+    grouped: bool,
 }
 
 impl GameState {
@@ -470,6 +619,12 @@ impl GameState {
             garages.push(Garage { x: g.x, y: g.y, dir: Dir::from_u8(g.dir), cars, next: 0 });
         }
         let total_slots = (level.slots + level.locked) as usize;
+        let sizes = level.group_sizes();
+        let mut group_id = Vec::with_capacity(level.queue.len());
+        for (gi, &g) in sizes.iter().enumerate() {
+            group_id.extend(std::iter::repeat(gi as u32).take(g as usize));
+        }
+        let barriers = level.barriers.iter().map(|b| Barrier { x: b.x, y: b.y, color: b.color, k: b.k as u32 }).collect();
         let mut st = GameState {
             w: level.w,
             h: level.h,
@@ -481,7 +636,12 @@ impl GameState {
             queue: level.queue.clone(),
             queue_order: (0..level.queue.len()).collect(),
             head: 0,
+            group_id,
+            grouped: sizes.iter().any(|&g| g > 1),
+            group_len: sizes,
+            barriers,
             park_counter: 0,
+            group_vehicle: None,
         };
         for v in &st.vehicles {
             if v.state == VState::Lot {
@@ -549,7 +709,11 @@ impl GameState {
         let mut free = 0;
         while self.in_bounds((x, y)) {
             match self.grid[self.idx((x, y))] {
-                Cell::Empty => {}
+                Cell::Empty => {
+                    if let Some(b) = self.closed_barrier_at((x, y)) {
+                        return Some((Blocker::Barrier(b), free));
+                    }
+                }
                 Cell::Vehicle(o) => return Some((Blocker::Vehicle(o), free)),
                 Cell::Garage(g) => return Some((Blocker::Garage(g), free)),
             }
@@ -612,27 +776,89 @@ impl GameState {
         self.queue_order[self.head..].iter().map(move |&p| self.queue[p])
     }
 
-    /// Véhicule garé qui prendrait le passager de devant (le plus ancien de sa couleur), s'il y en a un.
+    /// Passagers restants du groupe de tête (ceux qui ne sont pas encore montés). 0 si la file est vide.
+    pub fn head_group_len(&self) -> usize {
+        let Some(&p) = self.queue_order.get(self.head) else { return 0 };
+        let g = self.group_id[p];
+        self.queue_order[self.head..].iter().take_while(|&&q| self.group_id[q] == g).count()
+    }
+
+    /// Groupes restants de la file, dans l'ordre : (couleur, taille). Le groupe de tête compte ses
+    /// seuls membres pas encore montés.
+    pub fn queue_groups(&self) -> Vec<(Color, u8)> {
+        let rest = &self.queue_order[self.head..];
+        let mut out: Vec<(Color, u8)> = Vec::new();
+        let mut last = None;
+        for &p in rest {
+            let g = self.group_id[p];
+            if last == Some(g) {
+                if let Some(e) = out.last_mut() {
+                    e.1 += 1;
+                }
+            } else {
+                out.push((self.queue[p], 1));
+                last = Some(g);
+            }
+        }
+        out
+    }
+
+    /// Le niveau a des groupes de plus d'une personne.
+    pub fn is_grouped(&self) -> bool {
+        self.grouped
+    }
+
+    /// Véhicule où monte le groupe en cours, si une partie de ses membres seulement est montée.
+    pub fn group_vehicle(&self) -> Option<usize> {
+        self.group_vehicle
+    }
+
+    /// Véhicule garé que vise le groupe de tête : le plus ancien de sa couleur qui a assez de sièges
+    /// pour tout le groupe (ou celui où le groupe a commencé à monter). `None` : il attend. Sans
+    /// groupes, c'est le plus ancien véhicule garé de sa couleur.
     pub fn boarding_target(&self) -> Option<usize> {
+        if let Some(v) = self.group_vehicle {
+            return Some(v);
+        }
         let c = self.head_color()?;
+        let need = self.head_group_len() as u32;
         self.slots
             .iter()
             .flatten()
             .map(|&id| &self.vehicles[id])
-            .filter(|v| v.color == c && v.filled < v.kind.capacity())
+            .filter(|v| v.color == c && v.remaining() >= need)
             .min_by_key(|v| v.parked_seq)
             .map(|v| v.id)
     }
 
     /// Fait monter le passager de devant si son véhicule est prêt (`ready(id)` : le rendu dit si le
-    /// véhicule est arrivé à sa place).
+    /// véhicule est arrivé à sa place). Une personne à la fois : les autres membres de son groupe
+    /// suivent dans le même véhicule aux appels suivants. Après un siège perdu, le groupe en cours
+    /// finit de monter, puis plus personne ne monte.
     pub fn board_one(&mut self, ready: impl Fn(usize) -> bool) -> Option<Boarding> {
+        if self.group_vehicle.is_none() && self.lost_seat().is_some() {
+            return None;
+        }
+        self.board_next(ready)
+    }
+
+    /// Fait monter tout le monde possible sans s'arrêter sur un siège perdu (pour l'oracle des tests,
+    /// qui ne doit rien savoir de cette règle).
+    #[cfg(test)]
+    pub(crate) fn board_all_unchecked(&mut self) {
+        while self.board_next(|_| true).is_some() {}
+    }
+
+    /// `board_one` sans le test du siège perdu.
+    fn board_next(&mut self, ready: impl Fn(usize) -> bool) -> Option<Boarding> {
         let id = self.boarding_target()?;
         if !ready(id) {
             return None;
         }
+        let rest = self.head_group_len();
         let person = self.queue_order[self.head];
         self.head += 1;
+        self.group_vehicle = if rest > 1 { Some(id) } else { None };
         let VState::Slot(slot) = self.vehicles[id].state else { unreachable!() };
         let v = &mut self.vehicles[id];
         v.filled += 1;
@@ -658,9 +884,97 @@ impl GameState {
         self.vehicles.iter().all(|v| v.state == VState::Gone)
     }
 
-    /// Partie perdue : toutes les places ouvertes sont prises et personne ne peut monter.
+    /// Véhicule garé au « siège perdu », s'il y en a un (le plus ancien) : les sièges qui lui restent
+    /// ne s'obtiennent en additionnant aucune des tailles de groupes restants de sa couleur, il ne
+    /// partira jamais. Les membres du groupe en cours qui ne sont pas encore montés comptent comme
+    /// montés dans leur véhicule. Toujours `None` sans groupes.
+    pub fn lost_seat(&self) -> Option<usize> {
+        if !self.grouped {
+            return None;
+        }
+        let mut start = self.head;
+        let mut reserved = (usize::MAX, 0u32);
+        if let Some(v) = self.group_vehicle {
+            let k = self.head_group_len();
+            reserved = (v, k as u32);
+            start += k;
+        }
+        // Sommes atteignables (bit r : r sièges) avec les groupes restants, par couleur.
+        let mut reach = [1u16; 256];
+        let rest = &self.queue_order[start..];
+        let mut i = 0;
+        while i < rest.len() {
+            let g = self.group_id[rest[i]];
+            let mut j = i;
+            while j < rest.len() && self.group_id[rest[j]] == g {
+                j += 1;
+            }
+            let c = self.queue[rest[i]] as usize;
+            reach[c] |= (reach[c] << (j - i).min(15)) & 0x7FF;
+            i = j;
+        }
+        let mut parked: Vec<&Vehicle> = self.slots.iter().flatten().map(|&id| &self.vehicles[id]).collect();
+        parked.sort_by_key(|v| v.parked_seq);
+        parked
+            .iter()
+            .find(|v| {
+                let r = v.remaining() - if v.id == reserved.0 { reserved.1.min(v.remaining()) } else { 0 };
+                r > 0 && (r > 10 || reach[v.color as usize] & (1 << r) == 0)
+            })
+            .map(|v| v.id)
+    }
+
+    /// Cause de la défaite, si la partie est perdue : un siège perdu, ou personne ne peut monter et
+    /// aucun coup n'est possible (aucune place libre, ou aucun véhicule libre de sortir).
+    pub fn defeat(&self) -> Option<Defeat> {
+        if self.is_won() {
+            return None;
+        }
+        if let Some(v) = self.lost_seat() {
+            return Some(Defeat::LostSeat(v));
+        }
+        if self.boarding_target().is_some() {
+            return None;
+        }
+        if self.free_slot().is_none() {
+            return Some(Defeat::SlotsFull);
+        }
+        if self.exitable().is_empty() {
+            return Some(Defeat::NoMove);
+        }
+        None
+    }
+
+    /// Partie perdue (voir [`GameState::defeat`]).
     pub fn is_stuck(&self) -> bool {
-        !self.is_won() && self.free_slot().is_none() && self.boarding_target().is_none()
+        self.defeat().is_some()
+    }
+
+    /// Départs de sa couleur qui manquent encore à la barrière `i` (0 : levée).
+    pub fn barrier_left(&self, i: usize) -> u32 {
+        let b = &self.barriers[i];
+        let gone = self.vehicles.iter().filter(|v| v.color == b.color && v.state == VState::Gone).count() as u32;
+        b.k.saturating_sub(gone)
+    }
+
+    pub fn barrier_open(&self, i: usize) -> bool {
+        self.barrier_left(i) == 0
+    }
+
+    /// État de chaque barrière, dans l'ordre de [`GameState::barriers`].
+    pub fn barrier_states(&self) -> Vec<BarrierState> {
+        (0..self.barriers.len())
+            .map(|i| {
+                let b = self.barriers[i];
+                let left = self.barrier_left(i);
+                BarrierState { x: b.x, y: b.y, color: b.color, k: b.k, left, open: left == 0 }
+            })
+            .collect()
+    }
+
+    /// Barrière fermée sur cette case, s'il y en a une.
+    pub fn closed_barrier_at(&self, c: (i32, i32)) -> Option<usize> {
+        (0..self.barriers.len()).find(|&i| (self.barriers[i].x, self.barriers[i].y) == c && !self.barrier_open(i))
     }
 
     /// Bonus : ouvre une place verrouillée. Renvoie la place ouverte.
@@ -680,7 +994,86 @@ impl GameState {
     /// Bonus « aimant » : fait passer devant, dans l'ordre d'arrivée des véhicules garés, les passagers
     /// qui peuvent les remplir. Le reste de la file garde son ordre. Renvoie le nombre de passagers
     /// déplacés.
+    ///
+    /// Avec des groupes, l'aimant déplace des groupes entiers : pour chaque véhicule garé, il prend
+    /// les premiers groupes de sa couleur dont la taille tient dans les sièges restants, en sautant
+    /// un groupe qui rendrait le remplissage exact impossible (s'il n'y en a pas, il prend ceux qui
+    /// tiennent). Les membres du groupe en cours restent devant.
     pub fn magnet(&mut self) -> usize {
+        if !self.grouped {
+            return self.magnet_singles();
+        }
+        let mut parked: Vec<&Vehicle> = self.slots.iter().flatten().map(|&id| &self.vehicles[id]).collect();
+        parked.sort_by_key(|v| v.parked_seq);
+        let mut need: Vec<(Color, u32)> = parked.iter().map(|v| (v.color, v.remaining())).collect();
+        let mut start = self.head;
+        let mut front: Vec<usize> = Vec::new();
+        if let Some(gv) = self.group_vehicle {
+            let k = self.head_group_len();
+            front.extend_from_slice(&self.queue_order[start..start + k]);
+            start += k;
+            if let Some(i) = parked.iter().position(|v| v.id == gv) {
+                need[i].1 = need[i].1.saturating_sub(k as u32);
+            }
+        }
+        let committed = front.len();
+        // Groupes restants : (couleur, taille, passagers).
+        let rest = &self.queue_order[start..];
+        let mut groups: Vec<(Color, u32, &[usize])> = Vec::new();
+        let mut i = 0;
+        while i < rest.len() {
+            let g = self.group_id[rest[i]];
+            let mut j = i;
+            while j < rest.len() && self.group_id[rest[j]] == g {
+                j += 1;
+            }
+            groups.push((self.queue[rest[i]], (j - i) as u32, &rest[i..j]));
+            i = j;
+        }
+        let mut taken = vec![false; groups.len()];
+        for &(c, n0) in &need {
+            let mut n = n0;
+            // Premier passage : remplissage exact ; second : ce qui tient.
+            for exact in [true, false] {
+                for gi in 0..groups.len() {
+                    if n == 0 {
+                        break;
+                    }
+                    let (gc, size, members) = groups[gi];
+                    if taken[gi] || gc != c || size > n {
+                        continue;
+                    }
+                    if exact && size < n {
+                        let mut reach = 1u32;
+                        for (gj, &(oc, os, _)) in groups.iter().enumerate().skip(gi + 1) {
+                            if !taken[gj] && oc == c {
+                                reach |= (reach << os.min(20)) & 0x7FF;
+                            }
+                        }
+                        if reach & (1 << (n - size)) == 0 {
+                            continue;
+                        }
+                    }
+                    taken[gi] = true;
+                    front.extend_from_slice(members);
+                    n -= size;
+                }
+            }
+        }
+        let moved = front.len() - committed;
+        let mut new_rest = front;
+        for (gi, g) in groups.iter().enumerate() {
+            if !taken[gi] {
+                new_rest.extend_from_slice(g.2);
+            }
+        }
+        self.queue_order.truncate(self.head);
+        self.queue_order.extend(new_rest);
+        moved
+    }
+
+    /// L'aimant sans groupes (inchangé depuis la v0.2).
+    fn magnet_singles(&mut self) -> usize {
         let mut parked: Vec<&Vehicle> = self.slots.iter().flatten().map(|&id| &self.vehicles[id]).collect();
         parked.sort_by_key(|v| v.parked_seq);
         let mut need: Vec<(Color, u32)> = parked.iter().map(|v| (v.color, v.remaining())).collect();
@@ -733,6 +1126,7 @@ mod tests {
             queue: vec![1, 1, 1, 1, 0, 0, 0, 0],
             tier: 0,
             par: 0,
+            ..Default::default()
         }
     }
 
@@ -773,6 +1167,7 @@ mod tests {
             queue: vec![0; 10],
             tier: 0,
             par: 0,
+            ..Default::default()
         };
         l.validate().unwrap();
         let mut s = GameState::new(&l);
@@ -794,6 +1189,7 @@ mod tests {
             queue: vec![0, 0, 0, 0, 1, 1, 1, 1],
             tier: 0,
             par: 0,
+            ..Default::default()
         };
         l.validate().unwrap();
         let mut s = GameState::new(&l);
@@ -820,6 +1216,7 @@ mod tests {
             queue: [vec![2; 4], vec![0; 4], vec![1; 4]].concat(),
             tier: 0,
             par: 0,
+            ..Default::default()
         };
         l.validate().unwrap();
         let mut s = GameState::new(&l);
@@ -846,6 +1243,7 @@ mod tests {
             queue: vec![1, 0, 1, 0, 1, 0, 1, 0],
             tier: 0,
             par: 0,
+            ..Default::default()
         };
         let mut s = GameState::new(&l);
         s.tap(0);
@@ -860,5 +1258,227 @@ mod tests {
         let l = simple();
         let j = l.to_json();
         assert_eq!(LevelDef::from_json(&j).unwrap(), l);
+        let mut g = groups_level();
+        g.barriers.push(BarrierDef { x: 0, y: 0, color: 1, k: 1 });
+        assert_eq!(LevelDef::from_json(&g.to_json()).unwrap(), g);
+    }
+
+    /// Un niveau d'avant les mécaniques (sans `groups` ni `barriers`) se lit toujours.
+    #[test]
+    fn old_json_still_reads() {
+        let j = r#"{"w":3,"h":3,"vehicles":[{"x":1,"y":1,"dir":0,"kind":0,"color":0}],"garages":[],"slots":2,"locked":1,"queue":[0,0,0,0],"tier":0,"par":1}"#;
+        let l = LevelDef::from_json(j).unwrap();
+        assert!(l.groups.is_empty() && l.barriers.is_empty());
+        assert_eq!(l.group_sizes(), vec![1; 4]);
+        assert_eq!(l.validate(), Ok(()));
+    }
+
+    /// Une voiture et une camionnette vertes (3), libres ; la file : 3, 3, puis 2, 2.
+    fn groups_level() -> LevelDef {
+        LevelDef {
+            w: 4,
+            h: 5,
+            vehicles: vec![v(1, 1, Dir::Up, Kind::Van, 3), v(2, 3, Dir::Down, Kind::Car, 3), v(3, 1, Dir::Right, Kind::Car, 1)],
+            slots: 5,
+            locked: 2,
+            queue: [vec![3; 10], vec![1; 4]].concat(),
+            groups: vec![3, 3, 2, 2, 1, 1, 1, 1],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn validate_groups_and_barriers() {
+        let l = groups_level();
+        assert_eq!(l.validate(), Ok(()));
+        assert!(l.has_groups());
+        let bad = |f: &dyn Fn(&mut LevelDef)| {
+            let mut b = l.clone();
+            f(&mut b);
+            b.validate()
+        };
+        assert!(matches!(bad(&|b| b.groups.push(1)), Err(LevelError::GroupSum { .. })));
+        assert!(matches!(bad(&|b| b.groups = vec![3, 3, 4, 1, 1, 1, 1]), Err(LevelError::GroupSize(2))));
+        assert!(matches!(bad(&|b| b.groups = vec![3, 3, 2, 3, 1, 1, 1]), Err(LevelError::GroupColors(3))));
+        let bar = |x, y, color, k| BarrierDef { x, y, color, k };
+        assert_eq!(bad(&|b| b.barriers = vec![bar(0, 0, 3, 2)]), Ok(()));
+        assert!(matches!(bad(&|b| b.barriers = vec![bar(1, 1, 3, 1)]), Err(LevelError::BarrierCell(0))));
+        assert!(matches!(bad(&|b| b.barriers = vec![bar(9, 0, 3, 1)]), Err(LevelError::BarrierCell(0))));
+        assert!(matches!(bad(&|b| b.barriers = vec![bar(0, 0, 3, 1), bar(0, 0, 1, 1)]), Err(LevelError::BarrierCell(1))));
+        assert!(matches!(bad(&|b| b.barriers = vec![bar(0, 0, 3, 3)]), Err(LevelError::BarrierK(0))));
+        assert!(matches!(bad(&|b| b.barriers = vec![bar(0, 0, 1, 0)]), Err(LevelError::BarrierK(0))));
+        assert!(matches!(bad(&|b| b.barriers = vec![bar(0, 0, 1, 1), bar(0, 1, 1, 1), bar(0, 2, 1, 1)]), Err(LevelError::TooManyBarriers)));
+        // Pas sur la case de sortie d'un garage, même vide.
+        let mut gar = l.clone();
+        gar.garages.push(GarageDef { x: 0, y: 4, dir: Dir::Up.to_u8(), cars: vec![] });
+        gar.barriers.push(bar(0, 3, 1, 1));
+        assert!(matches!(gar.validate(), Err(LevelError::BarrierCell(0))));
+    }
+
+    /// Camionnette d'abord : les deux 3 la remplissent, puis les deux 2 la voiture. Voiture d'abord :
+    /// le premier 3 lui laisse 1 siège que personne ne remplira.
+    #[test]
+    fn groups_board_together_and_lost_seat() {
+        let l = groups_level();
+        let mut s = GameState::new(&l);
+        assert!(s.is_grouped());
+        assert_eq!(s.queue_groups(), vec![(3, 3), (3, 3), (3, 2), (3, 2), (1, 1), (1, 1), (1, 1), (1, 1)]);
+        assert_eq!(s.head_group_len(), 3);
+        assert!(matches!(s.tap(0), TapResult::Exit { .. }));
+        // Une personne à la fois, dans le même véhicule.
+        let b = s.board_one(|_| true).unwrap();
+        assert_eq!((b.vehicle, b.person), (0, 0));
+        assert_eq!(s.group_vehicle(), Some(0));
+        assert_eq!(s.head_group_len(), 2);
+        assert_eq!(s.queue_groups()[0], (3, 2));
+        assert_eq!(s.board_all(), 5);
+        assert_eq!(s.vehicles[0].state, VState::Gone);
+        // Les 2 attendent : pas de véhicule vert garé.
+        assert_eq!(s.boarding_target(), None);
+        assert_eq!(s.defeat(), None);
+        s.tap(1);
+        assert_eq!(s.board_all(), 4);
+        s.tap(2);
+        s.board_all();
+        assert!(s.is_won());
+
+        let mut s = GameState::new(&l);
+        s.tap(1); // la voiture d'abord
+        assert_eq!(s.boarding_target(), Some(1));
+        assert_eq!(s.lost_seat(), None);
+        s.board_one(|_| true);
+        // Dès que le premier membre monte, ses deux compagnons sont réservés : il restera 1 siège.
+        assert_eq!(s.lost_seat(), Some(1));
+        assert_eq!(s.defeat(), Some(Defeat::LostSeat(1)));
+        // Le groupe finit de monter, puis plus personne.
+        assert_eq!(s.board_all(), 2);
+        assert_eq!(s.vehicles[1].filled, 3);
+        s.tap(0);
+        assert_eq!(s.board_all(), 0);
+        assert!(s.is_stuck());
+    }
+
+    /// Le groupe de tête saute un véhicule plus ancien qui n'a pas assez de sièges.
+    #[test]
+    fn head_group_skips_a_vehicle_without_room() {
+        let l = LevelDef {
+            w: 3,
+            h: 2,
+            vehicles: vec![v(0, 0, Dir::Up, Kind::Car, 0), v(1, 0, Dir::Up, Kind::Van, 0), v(2, 0, Dir::Up, Kind::Car, 1)],
+            slots: 3,
+            locked: 0,
+            queue: [vec![0; 2], vec![0; 3], vec![1; 4], vec![0; 2], vec![0; 3]].concat(),
+            groups: vec![2, 3, 1, 1, 1, 1, 2, 3],
+            ..Default::default()
+        };
+        l.validate().unwrap();
+        let mut s = GameState::new(&l);
+        s.tap(0);
+        assert_eq!(s.board_all(), 2); // le 2 dans la voiture ; le 3 attend (2 sièges seulement)
+        assert_eq!(s.boarding_target(), None);
+        assert_eq!(s.lost_seat(), None); // 2 = le dernier 2
+        s.tap(1);
+        assert_eq!(s.boarding_target(), Some(1)); // la camionnette, plus récente
+        assert_eq!(s.board_all(), 3);
+        s.tap(2);
+        s.board_all();
+        assert_eq!(s.vehicles[0].filled, 4);
+        assert_eq!(s.vehicles[1].filled, 6);
+        assert!(s.is_won());
+    }
+
+    /// Une barrière rouge, k = 1, coupe la voie de la voiture bleue : elle cogne, puis le départ d'un
+    /// rouge lève la barrière.
+    #[test]
+    fn barrier_blocks_until_its_color_departs() {
+        let l = LevelDef {
+            w: 4,
+            h: 5,
+            vehicles: vec![v(1, 2, Dir::Up, Kind::Car, 1), v(3, 3, Dir::Right, Kind::Car, 0)],
+            slots: 5,
+            locked: 2,
+            queue: [vec![0; 4], vec![1; 4]].concat(),
+            barriers: vec![BarrierDef { x: 1, y: 0, color: 0, k: 1 }],
+            ..Default::default()
+        };
+        l.validate().unwrap();
+        let mut s = GameState::new(&l);
+        assert_eq!(s.barrier_states(), vec![BarrierState { x: 1, y: 0, color: 0, k: 1, left: 1, open: false }]);
+        assert_eq!(s.tap(0), TapResult::Blocked { id: 0, blocker: Blocker::Barrier(0), free: 1 });
+        assert_eq!(s.exitable(), vec![1]);
+        assert!(matches!(s.tap(1), TapResult::Exit { .. }));
+        assert!(!s.barrier_open(0));
+        s.board_all();
+        assert!(s.barrier_open(0));
+        assert_eq!(s.closed_barrier_at((1, 0)), None);
+        assert!(s.can_exit(0));
+        s.tap(0);
+        s.board_all();
+        assert!(s.is_won());
+    }
+
+    /// Des places libres, une seule voie, barrée par une barrière qui ne se lèvera jamais : la partie
+    /// est perdue sans que les places soient pleines.
+    #[test]
+    fn no_move_is_a_defeat() {
+        let l = LevelDef {
+            w: 2,
+            h: 3,
+            vehicles: vec![v(0, 2, Dir::Up, Kind::Car, 1), v(1, 2, Dir::Up, Kind::Car, 0)],
+            slots: 3,
+            locked: 0,
+            queue: [vec![1; 4], vec![0; 4]].concat(),
+            barriers: vec![BarrierDef { x: 0, y: 0, color: 0, k: 1 }],
+            ..Default::default()
+        };
+        l.validate().unwrap();
+        let mut s = GameState::new(&l);
+        assert_eq!(s.defeat(), None);
+        s.tap(1); // le rouge se gare mais les bleus sont devant : personne ne monte
+        s.board_all();
+        assert_eq!(s.exitable(), Vec::<usize>::new());
+        assert!(s.free_slot().is_some());
+        assert_eq!(s.defeat(), Some(Defeat::NoMove));
+        assert!(s.is_stuck());
+    }
+
+    /// L'aimant déplace des groupes entiers, sans en couper, et garde devant un groupe en train de
+    /// monter.
+    #[test]
+    fn magnet_moves_whole_groups() {
+        let l = LevelDef {
+            w: 3,
+            h: 2,
+            vehicles: vec![v(0, 0, Dir::Up, Kind::Van, 0), v(1, 0, Dir::Up, Kind::Van, 0), v(2, 0, Dir::Up, Kind::Car, 1)],
+            slots: 3,
+            locked: 0,
+            queue: [vec![1; 4], vec![0; 3], vec![0; 2], vec![0; 2], vec![0; 2], vec![0; 3]].concat(),
+            groups: vec![1, 1, 1, 1, 3, 2, 2, 2, 3],
+            ..Default::default()
+        };
+        l.validate().unwrap();
+        // Une camionnette (6) garée : 3 puis 2 lui laisseraient 1 siège ; l'aimant prend 3 + 3.
+        let mut s = GameState::new(&l);
+        s.tap(0);
+        assert_eq!(s.board_all(), 0);
+        assert_eq!(s.magnet(), 6);
+        assert_eq!(s.queue_groups(), vec![(0, 3), (0, 3), (1, 1), (1, 1), (1, 1), (1, 1), (0, 2), (0, 2), (0, 2)]);
+        assert_eq!(s.board_all(), 6);
+        assert_eq!(s.vehicles[0].state, VState::Gone);
+        // Groupe en cours de montée : ses membres restent devant, leurs sièges sont réservés.
+        let l2 = LevelDef {
+            queue: [vec![0; 2], vec![1; 4], vec![0; 2], vec![0; 2], vec![0; 3], vec![0; 3]].concat(),
+            groups: vec![2, 1, 1, 1, 1, 2, 2, 3, 3],
+            ..l.clone()
+        };
+        l2.validate().unwrap();
+        let mut s = GameState::new(&l2);
+        s.tap(0);
+        s.board_one(|_| true);
+        assert_eq!(s.group_vehicle(), Some(0));
+        assert_eq!(s.magnet(), 4);
+        assert_eq!(s.queue_groups(), vec![(0, 1), (0, 2), (0, 2), (1, 1), (1, 1), (1, 1), (1, 1), (0, 3), (0, 3)]);
+        assert_eq!(s.board_all(), 5);
+        assert_eq!(s.vehicles[0].state, VState::Gone);
     }
 }
