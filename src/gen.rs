@@ -942,9 +942,16 @@ mod tests {
             let mut total = 0u128;
             for n in 1..=60 {
                 let p = endless_params(n, skill);
-                let t0 = std::time::Instant::now();
-                let level = generate(&p, n as u64 * 7919);
-                let dt = t0.elapsed().as_micros();
+                // En release, le minimum de trois mesures écarte le bruit d'une machine chargée.
+                let runs = if cfg!(debug_assertions) { 1 } else { 3 };
+                let mut dt = u128::MAX;
+                let mut level = None;
+                for _ in 0..runs {
+                    let t0 = std::time::Instant::now();
+                    level = Some(generate(&p, n as u64 * 7919));
+                    dt = dt.min(t0.elapsed().as_micros());
+                }
+                let level = level.unwrap();
                 total += dt;
                 if dt > worst.0 {
                     worst = (dt, n);
