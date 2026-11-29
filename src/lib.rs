@@ -4,4 +4,5 @@ pub mod campaign;
 pub mod gen;
 pub mod logic;
 pub mod rng;
+pub mod skill;
 pub mod solver;
