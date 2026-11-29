@@ -585,11 +585,6 @@ impl Model {
         })
     }
 
-    /// Le niveau a des groupes de plus d'une personne.
-    pub fn grouped(&self) -> bool {
-        !self.reach.is_empty()
-    }
-
     #[inline]
     pub fn won(&self, s: &St) -> bool {
         s.present == 0 && s.ns == 0
