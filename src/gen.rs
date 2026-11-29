@@ -620,7 +620,7 @@ fn build(p: &GenParams, k: &Knobs, seed: u64) -> Option<LevelDef> {
     for (v, c) in vehicles.iter_mut().zip(rest) {
         v.color = c;
     }
-    let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: p.slots, locked: p.locked, queue: vec![], tier: p.tier, par: 0 };
+    let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: p.slots, locked: p.locked, queue: vec![], tier: p.tier, par: 0, groups: vec![], barriers: vec![] };
     level.queue = plan(&level, k, &mut rng)?;
     Some(level)
 }
@@ -974,7 +974,7 @@ fn fallback(p: &GenParams) -> LevelDef {
     let colors = p.colors.clamp(1, n);
     let vehicles: Vec<VehicleDef> = (0..n).map(|i| VehicleDef { x: i as i32, y: 0, dir: Dir::Up.to_u8(), kind: Kind::Car.to_u8(), color: (i % colors) as u8 }).collect();
     let queue = vehicles.iter().flat_map(|v| std::iter::repeat(v.color).take(Kind::Car.capacity() as usize)).collect();
-    LevelDef { w: p.w, h: p.h, vehicles, garages: vec![], slots: p.slots, locked: p.locked, queue, tier: p.tier, par: 0 }
+    LevelDef { w: p.w, h: p.h, vehicles, garages: vec![], slots: p.slots, locked: p.locked, queue, tier: p.tier, par: 0, groups: vec![], barriers: vec![] }
 }
 
 /// Mélange deux graines (arithmétique 64 bits, identique sur toutes les plateformes).
@@ -1025,7 +1025,7 @@ mod tests {
             let k = Knobs::new((seed % 7) as f32 / 6.0, (seed % 5) as f32 / 4.0, 1 + seed as usize % p.slots as usize);
             let mut rng = Rng::new(seed);
             let (vehicles, garages) = layout(&p, &k, &mut rng);
-            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, locked: 0, queue: vec![], tier: 0, par: 0 };
+            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, locked: 0, queue: vec![], tier: 0, par: 0, groups: vec![], barriers: vec![] };
             // Couleurs au hasard : la disposition à rebours suffit à garantir le plan.
             let colors = p.colors;
             level.vehicles.iter_mut().for_each(|v| v.color = rng.below(colors) as u8);

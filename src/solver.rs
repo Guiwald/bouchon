@@ -7,7 +7,11 @@
 //! exactement celles de `logic.rs` ; un test différentiel le vérifie.
 //!
 //! Recherche : parcours en profondeur avec mémoire des états perdants (clé canonique), ordre des
-//! coups guidé par la file et élagage exact des impasses (voir [`Model::feasible`]).
+//! coups guidé par la file et élagages exacts des impasses (voir [`Model::feasible`]) : couleur de
+//! tête impossible à déterrer, siège perdu (groupes), voies coupées par une barrière fermée.
+//!
+//! Dans le modèle, la file est une suite d'éléments (couleur, taille) : un voyageur seul est un
+//! élément de taille 1, un groupe un élément de taille 2 ou 3, qui monte d'un bloc.
 
 use std::collections::HashSet;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -228,8 +232,18 @@ pub(crate) struct Model {
     pub garages: Vec<GarageM>,
     /// Véhicules de chaque couleur.
     pub color_mask: [u128; 16],
-    /// File restante, de l'avant vers l'arrière.
+    /// File restante en éléments, de l'avant vers l'arrière : couleur et taille (1 à 3).
     pub queue: Vec<u8>,
+    pub qsize: Vec<u8>,
+    /// Pour chaque position de tête et chaque couleur, les sommes atteignables avec les éléments
+    /// restants (bit r : r sièges). Vide quand tout le monde voyage seul (aucun siège ne se perd).
+    reach: Vec<[u16; 16]>,
+    /// Barrières : case, couleur, départs nécessaires.
+    pub bar_cell: Vec<u128>,
+    pub bar_color: Vec<u8>,
+    pub bar_k: Vec<u8>,
+    /// Nombre de véhicules de chaque couleur.
+    color_total: [u8; 16],
     /// Places d'attente ouvertes (bornées à [`MAX_SLOTS`]).
     pub open: usize,
     /// Le nombre de places a été borné : un « insoluble » n'est alors pas une preuve.
@@ -243,13 +257,16 @@ pub(crate) struct St {
     pub lot: u128,
     /// Véhicules pas encore touchés (dans le parking ou dans un garage).
     pub present: u128,
-    /// Cases occupées (véhicules du parking et garages).
+    /// Cases occupées (véhicules du parking, garages et barrières fermées).
     pub occ: u128,
+    /// Cases des barrières fermées (aussi dans `occ`). Se déduit du reste de l'état : n'entre pas
+    /// dans la clé.
+    pub bar: u128,
     /// Véhicules garés, dans l'ordre d'arrivée, et passagers déjà montés.
     pub slot_v: [u8; MAX_SLOTS],
     pub slot_f: [u8; MAX_SLOTS],
     pub ns: u8,
-    /// Index du passager de devant dans `Model::queue`.
+    /// Index de l'élément de devant dans `Model::queue`.
     pub head: u16,
 }
 
@@ -263,6 +280,15 @@ impl Model {
     /// `None` si la partie dépasse les limites du modèle (128 cases, 128 véhicules, 16 couleurs,
     /// [`MAX_SLOTS`] véhicules garés).
     pub fn from_state(st: &GameState) -> Option<(Model, St)> {
+        if st.group_vehicle().is_some() {
+            // Un groupe est en train de monter : on le laisse finir (ses sièges lui sont réservés).
+            let mut c = st.clone();
+            while c.group_vehicle().is_some() && c.board_one(|_| true).is_some() {}
+            if c.group_vehicle().is_some() {
+                return None;
+            }
+            return Model::from_state(&c);
+        }
         let (w, h) = (st.w, st.h);
         let n = st.vehicles.len();
         if w <= 0 || h <= 0 || (w * h) as usize > 128 || n > 128 {
@@ -292,12 +318,44 @@ impl Model {
             blockers: vec![Vec::new(); n],
             garages,
             color_mask: [0; 16],
-            queue: st.queue_colors().collect(),
+            queue: Vec::new(),
+            qsize: Vec::new(),
+            reach: Vec::new(),
+            bar_cell: Vec::new(),
+            bar_color: Vec::new(),
+            bar_k: Vec::new(),
+            color_total: [0; 16],
             open: st.unlocked.min(MAX_SLOTS),
             clamped: st.unlocked > MAX_SLOTS,
         };
+        // File en éléments : les membres d'un groupe sont consécutifs.
+        let rest = &st.queue_order[st.head..];
+        let mut i = 0;
+        while i < rest.len() {
+            let g = st.group_id[rest[i]];
+            let mut j = i;
+            while j < rest.len() && st.group_id[rest[j]] == g {
+                j += 1;
+            }
+            if j - i > 10 {
+                return None;
+            }
+            m.queue.push(st.queue[rest[i]]);
+            m.qsize.push((j - i) as u8);
+            i = j;
+        }
         if m.queue.iter().any(|&c| c >= 16) || m.queue.len() >= u16::MAX as usize {
             return None;
+        }
+        if m.qsize.iter().any(|&g| g > 1) {
+            let len = m.queue.len();
+            m.reach = vec![[1u16; 16]; len + 1];
+            for i in (0..len).rev() {
+                let mut r = m.reach[i + 1];
+                let c = m.queue[i] as usize;
+                r[c] |= (r[c] << m.qsize[i]) & 0x7FF;
+                m.reach[i] = r;
+            }
         }
         for v in &st.vehicles {
             if v.color >= 16 {
@@ -329,6 +387,7 @@ impl Model {
             m.cells.push(cells);
             m.lane.push(lane);
             m.color_mask[v.color as usize] |= bit(v.id);
+            m.color_total[v.color as usize] += 1;
         }
         // Garages : à réveiller par leurs voitures et par tout véhicule posé sur leur case de sortie.
         for (gi, g) in m.garages.iter().enumerate() {
@@ -374,7 +433,20 @@ impl Model {
             m.blockers[v] = bits(b).map(|i| i as u8).collect();
         }
         // État.
-        let mut s = St { lot: 0, present: 0, occ: garage_cells, slot_v: [NONE; MAX_SLOTS], slot_f: [0; MAX_SLOTS], ns: 0, head: 0 };
+        let mut s = St { lot: 0, present: 0, occ: garage_cells, bar: 0, slot_v: [NONE; MAX_SLOTS], slot_f: [0; MAX_SLOTS], ns: 0, head: 0 };
+        for (i, b) in st.barriers.iter().enumerate() {
+            if !inb(b.x, b.y) || b.color >= 16 {
+                continue;
+            }
+            let cell = cbit(b.x, b.y);
+            m.bar_cell.push(cell);
+            m.bar_color.push(b.color);
+            m.bar_k.push(b.k.min(255) as u8);
+            if !st.barrier_open(i) {
+                s.bar |= cell;
+            }
+        }
+        s.occ |= s.bar;
         let mut parked: Vec<(u32, usize)> = Vec::new();
         for v in &st.vehicles {
             match v.state {
@@ -418,7 +490,7 @@ impl Model {
         let b = bit(v);
         s.lot &= !b;
         s.present &= !b;
-        s.occ &= !self.cells[v];
+        s.occ = (s.occ & !self.cells[v]) | s.bar;
         let i = s.ns as usize;
         s.slot_v[i] = v as u8;
         s.slot_f[i] = 0;
@@ -440,15 +512,25 @@ impl Model {
         }
     }
 
-    /// Fait monter un passager de couleur `c` dans le plus ancien véhicule garé de sa couleur.
+    /// Fait monter un passager seul de couleur `c` dans le plus ancien véhicule garé de sa couleur.
     /// Renvoie faux si aucun véhicule garé n'a cette couleur.
     #[inline]
     pub fn board_color(&self, s: &mut St, c: u8) -> bool {
+        self.board_group(s, c, 1)
+    }
+
+    /// Fait monter d'un bloc un élément (couleur `c`, taille `g`) dans le plus ancien véhicule garé de
+    /// sa couleur qui a au moins `g` sièges libres. Renvoie faux s'il n'y en a pas (l'élément attend).
+    #[inline]
+    pub fn board_group(&self, s: &mut St, c: u8, g: u8) -> bool {
         let ns = s.ns as usize;
-        let Some(i) = (0..ns).find(|&i| self.color[s.slot_v[i] as usize] == c) else {
+        let Some(i) = (0..ns).find(|&i| {
+            let v = s.slot_v[i] as usize;
+            self.color[v] == c && self.cap[v] - s.slot_f[i] >= g
+        }) else {
             return false;
         };
-        s.slot_f[i] += 1;
+        s.slot_f[i] += g;
         if s.slot_f[i] >= self.cap[s.slot_v[i] as usize] {
             for j in i..ns - 1 {
                 s.slot_v[j] = s.slot_v[j + 1];
@@ -457,15 +539,55 @@ impl Model {
             s.slot_v[ns - 1] = NONE;
             s.slot_f[ns - 1] = 0;
             s.ns -= 1;
+            if s.bar != 0 {
+                self.open_barriers(s, c);
+            }
         }
         true
     }
 
-    /// Embarque tant que le passager de devant trouve un véhicule.
+    /// Véhicules de couleur `c` déjà partis pleins : ni dans le parking, ni au garage, ni garés.
+    pub fn departed(&self, s: &St, c: u8) -> u8 {
+        let parked = (0..s.ns as usize).filter(|&i| self.color[s.slot_v[i] as usize] == c).count() as u8;
+        self.color_total[c as usize] - (s.present & self.color_mask[c as usize]).count_ones() as u8 - parked
+    }
+
+    /// Lève les barrières de couleur `c` qui ont eu leurs départs.
+    fn open_barriers(&self, s: &mut St, c: u8) {
+        let gone = self.departed(s, c);
+        for b in 0..self.bar_cell.len() {
+            if self.bar_color[b] == c && s.bar & self.bar_cell[b] != 0 && gone >= self.bar_k[b] {
+                s.bar &= !self.bar_cell[b];
+                s.occ &= !self.bar_cell[b];
+            }
+        }
+    }
+
+    /// Embarque tant que l'élément de devant trouve un véhicule.
     pub fn board_all(&self, s: &mut St) {
-        while (s.head as usize) < self.queue.len() && self.board_color(s, self.queue[s.head as usize]) {
+        while (s.head as usize) < self.queue.len() && self.board_group(s, self.queue[s.head as usize], self.qsize[s.head as usize]) {
             s.head += 1;
         }
+    }
+
+    /// Siège perdu : un véhicule garé à qui il reste des sièges qu'aucune somme de tailles d'éléments
+    /// restants de sa couleur ne remplit exactement. Il ne partira jamais : l'état est perdu.
+    #[inline]
+    pub fn lost(&self, s: &St) -> bool {
+        if self.reach.is_empty() {
+            return false;
+        }
+        let r = &self.reach[s.head as usize];
+        (0..s.ns as usize).any(|i| {
+            let v = s.slot_v[i] as usize;
+            let left = self.cap[v] - s.slot_f[i];
+            r[self.color[v] as usize] & (1 << left) == 0
+        })
+    }
+
+    /// Le niveau a des groupes de plus d'une personne.
+    pub fn grouped(&self) -> bool {
+        !self.reach.is_empty()
     }
 
     #[inline]
@@ -474,10 +596,11 @@ impl Model {
     }
 
     /// Ensemble des véhicules qui doivent quitter le parking avant `v` (fermeture transitive de ses
-    /// bloqueurs encore présents) et sa taille. `None` si `v` ne pourra jamais sortir ou si la
-    /// taille dépasse `limit`.
+    /// bloqueurs encore présents) et sa taille. `None` si `v` ne pourra jamais sortir, si la taille
+    /// dépasse `limit`, ou si la voie de `v` ou d'un de ses bloqueurs traverse une barrière fermée :
+    /// c'est exact dans [`Model::feasible`], où aucune barrière ne se lève avant que `v` se gare.
     pub fn closure(&self, s: &St, v: usize, limit: usize) -> Option<(usize, u128)> {
-        if self.never & bit(v) != 0 {
+        if self.never & bit(v) != 0 || self.lane[v] & s.bar != 0 {
             return None;
         }
         let mut seen = bit(v);
@@ -491,7 +614,7 @@ impl Model {
             for &b in &self.blockers[x] {
                 let bb = bit(b as usize);
                 if s.present & bb != 0 && seen & bb == 0 {
-                    if self.never & bb != 0 {
+                    if self.never & bb != 0 || self.lane[b as usize] & s.bar != 0 {
                         return None;
                     }
                     seen |= bb;
@@ -512,7 +635,16 @@ impl Model {
     /// montera avant qu'un véhicule X se gare, donc les places ne font que se remplir. Il faut un
     /// véhicule X dont les bloqueurs (directs et indirects) tiennent, avec lui, dans les places
     /// libres. Renvoie le meilleur véhicule X (le moins enfoui) et l'ensemble de ses bloqueurs.
+    ///
+    /// Avec des groupes, l'élément de tête (X, g) n'a aucun véhicule garé qui ait g sièges ; un
+    /// véhicule encore au parking ou au garage est vide, avec 4 sièges ou plus : la condition reste
+    /// exacte. Personne ne montant, personne ne part et aucune barrière ne se lève : un véhicule dont
+    /// la voie traverse une barrière fermée ne peut pas servir (voir [`Model::closure`]). Un siège
+    /// perdu ([`Model::lost`]) rend aussi l'état perdu.
     pub fn feasible(&self, s: &St, open: usize) -> Option<(usize, u128)> {
+        if self.lost(s) {
+            return None;
+        }
         let head = s.head as usize;
         if head >= self.queue.len() {
             return None; // des véhicules restent mais plus personne pour les remplir
@@ -549,13 +681,14 @@ impl Model {
             need |= 1 << self.color[v];
         }
         let mut first = [u16::MAX; 16];
-        for (k, &c) in self.queue[s.head as usize..].iter().enumerate() {
+        let h = s.head as usize;
+        for (k, (&c, &g)) in self.queue[h..].iter().zip(&self.qsize[h..]).enumerate() {
             if need == 0 {
                 break;
             }
             let c = c as usize;
-            if cover[c] > 0 {
-                cover[c] -= 1;
+            if cover[c] >= g as u16 {
+                cover[c] -= g as u16;
             } else if need & (1 << c) != 0 {
                 first[c] = k as u16;
                 need &= !(1 << c);
@@ -637,7 +770,7 @@ impl Model {
             if self.won(&s) {
                 return true;
             }
-            if s.ns as usize >= self.open {
+            if s.ns as usize >= self.open || self.lost(&s) {
                 return false;
             }
             let free = self.free_mask(&s);
@@ -716,7 +849,7 @@ impl Model {
             if self.won(&s) {
                 return true;
             }
-            if s.ns as usize >= self.open {
+            if s.ns as usize >= self.open || self.lost(&s) {
                 return false;
             }
             let free = self.free_mask(&s);
@@ -866,7 +999,7 @@ impl Search<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::logic::{Dir, GarageDef, Kind, VehicleDef};
+    use crate::logic::{BarrierDef, Dir, GarageDef, Kind, VehicleDef};
 
     fn v(x: i32, y: i32, dir: Dir, kind: Kind, color: u8) -> VehicleDef {
         VehicleDef { x, y, dir: dir.to_u8(), kind: kind.to_u8(), color }
@@ -923,10 +1056,27 @@ mod tests {
 
     /// Petit niveau aléatoire valide (pas forcément résoluble), avec parfois un garage.
     pub(crate) fn random_level(rng: &mut Rng, max_vehicles: usize) -> LevelDef {
+        random_level_with(rng, max_vehicles, false)
+    }
+
+    /// Comme [`random_level`], avec souvent des groupes (une couleur par 2 et 3) et des barrières.
+    pub(crate) fn random_mech_level(rng: &mut Rng, max_vehicles: usize) -> LevelDef {
+        random_level_with(rng, max_vehicles, true)
+    }
+
+    /// Découpe `seats` (pair) en parts de 2 et de 3, mélangées.
+    fn parts_of(seats: usize, rng: &mut Rng) -> Vec<u8> {
+        let threes = 2 * rng.range(0, (seats / 6) as i32) as usize;
+        let mut parts: Vec<u8> = std::iter::repeat(3).take(threes).chain(std::iter::repeat(2).take((seats - 3 * threes) / 2)).collect();
+        rng.shuffle(&mut parts);
+        parts
+    }
+
+    fn random_level_with(rng: &mut Rng, max_vehicles: usize, mech: bool) -> LevelDef {
         loop {
             let (w, h) = (rng.range(2, 4), rng.range(2, if max_vehicles > 6 { 5 } else { 4 }));
             let colors = rng.range(1, 3) as usize;
-            let mut l = LevelDef { w, h, vehicles: vec![], garages: vec![], slots: rng.range(1, 3) as u8, locked: 0, queue: vec![], tier: 0, par: 0 };
+            let mut l = LevelDef { w, h, vehicles: vec![], garages: vec![], slots: rng.range(1, 3) as u8, locked: 0, queue: vec![], tier: 0, par: 0, groups: vec![], barriers: vec![] };
             let nv = rng.range(1, max_vehicles as i32) as usize;
             for _ in 0..nv * 4 {
                 if l.vehicles.len() >= nv {
@@ -954,6 +1104,13 @@ mod tests {
             if l.vehicle_count() == 0 {
                 continue;
             }
+            if mech {
+                add_mechanics(&mut l, colors, rng);
+                if l.validate().is_ok() {
+                    return l;
+                }
+                continue;
+            }
             for vd in &l.vehicles {
                 l.queue.extend(std::iter::repeat(vd.color).take(Kind::from_u8(vd.kind).capacity() as usize));
             }
@@ -972,16 +1129,84 @@ mod tests {
         }
     }
 
-    /// Le modèle compact suit exactement le moteur, coup par coup.
+    /// File en éléments (une couleur groupée, parfois) et barrières, sur une disposition déjà posée.
+    fn add_mechanics(l: &mut LevelDef, colors: usize, rng: &mut Rng) {
+        let mut seats = vec![0usize; colors];
+        for vd in &l.vehicles {
+            seats[vd.color as usize] += Kind::from_u8(vd.kind).capacity() as usize;
+        }
+        for g in &l.garages {
+            for &c in &g.cars {
+                seats[c as usize] += 4;
+            }
+        }
+        let grouped = if rng.chance(0.7) { Some(rng.below(colors)) } else { None };
+        // Éléments : des parts de 2 et 3 pour la couleur groupée, des paires de voyageurs seuls sinon.
+        let mut chunks: Vec<(u8, Vec<u8>)> = Vec::new();
+        for (c, &n) in seats.iter().enumerate() {
+            if Some(c) == grouped {
+                for p in parts_of(n, rng) {
+                    chunks.push((c as u8, vec![p]));
+                }
+            } else {
+                for _ in 0..n / 2 {
+                    chunks.push((c as u8, vec![1, 1]));
+                }
+            }
+        }
+        rng.shuffle(&mut chunks);
+        l.queue.clear();
+        l.groups.clear();
+        for (c, sizes) in chunks {
+            for g in sizes {
+                l.queue.extend(std::iter::repeat(c).take(g as usize));
+                l.groups.push(g);
+            }
+        }
+        if l.groups.iter().all(|&g| g == 1) {
+            l.groups.clear();
+        }
+        // Barrières : une ou deux cases vides au hasard.
+        l.barriers.clear();
+        let nb = if rng.chance(0.6) { rng.range(1, 2) as usize } else { 0 };
+        for _ in 0..nb {
+            let mut taken: Vec<(i32, i32)> = l.vehicles.iter().flat_map(|v| v.cells()).collect();
+            for g in &l.garages {
+                taken.push((g.x, g.y));
+                taken.push(g.front());
+            }
+            taken.extend(l.barriers.iter().map(|b| (b.x, b.y)));
+            let free: Vec<(i32, i32)> = (0..l.w).flat_map(|x| (0..l.h).map(move |y| (x, y))).filter(|c| !taken.contains(c)).collect();
+            let all: Vec<u8> = l.vehicles.iter().map(|v| v.color).chain(l.garages.iter().flat_map(|g| g.cars.iter().copied())).collect();
+            if free.is_empty() || all.is_empty() {
+                break;
+            }
+            let (x, y) = *rng.pick(&free);
+            let color = *rng.pick(&all);
+            let count = all.iter().filter(|&&c| c == color).count() as i32;
+            l.barriers.push(BarrierDef { x, y, color, k: rng.range(1, count.min(2)) as u8 });
+        }
+    }
+
+    /// Le modèle compact suit exactement le moteur, coup par coup, avec et sans groupes ni barrières.
     #[test]
     fn compact_model_matches_engine() {
         let mut rng = Rng::new(7);
-        for _ in 0..600 {
-            let l = random_level(&mut rng, 7);
+        let (mut lost, mut opened, mut no_move) = (0, 0, 0);
+        for i in 0..1200 {
+            let l = if i % 2 == 0 { random_level(&mut rng, 7) } else { random_mech_level(&mut rng, 7) };
             let mut st = GameState::new(&l);
             st.board_all();
             let (m, mut s) = Model::from_state(&st).unwrap();
             for _ in 0..40 {
+                // Le moteur fige l'embarquement sur un siège perdu (le modèle, non) : on s'arrête là.
+                let model_lost = m.lost(&s);
+                assert_eq!(st.lost_seat().is_some(), model_lost, "{}", l.to_json());
+                if model_lost {
+                    assert!(st.is_stuck());
+                    lost += 1;
+                    break;
+                }
                 let ex = st.exitable();
                 let fm: Vec<usize> = bits(m.free_mask(&s)).collect();
                 assert_eq!(ex, fm, "{}", l.to_json());
@@ -990,8 +1215,20 @@ mod tests {
                 let engine: Vec<(u8, u32)> = parked.iter().map(|v| (v.color, v.filled)).collect();
                 let model: Vec<(u8, u32)> = (0..s.ns as usize).map(|i| (m.color[s.slot_v[i] as usize], s.slot_f[i] as u32)).collect();
                 assert_eq!(engine, model, "{}", l.to_json());
-                assert_eq!(st.queue_len(), m.queue.len() - s.head as usize);
+                let left: usize = m.qsize[s.head as usize..].iter().map(|&g| g as usize).sum();
+                assert_eq!(st.queue_len(), left);
+                let groups: Vec<(u8, u8)> = m.queue[s.head as usize..].iter().copied().zip(m.qsize[s.head as usize..].iter().copied()).collect();
+                assert_eq!(st.queue_groups(), groups);
                 assert_eq!(st.is_won(), m.won(&s));
+                for b in 0..st.barriers.len() {
+                    assert_eq!(st.barrier_open(b), s.bar & m.bar_cell[b] == 0, "{}", l.to_json());
+                    opened += (st.barrier_open(b) && st.barriers[b].k > 0) as usize;
+                }
+                let model_stuck = !m.won(&s) && (s.ns as usize >= m.open || m.free_mask(&s) == 0);
+                assert_eq!(st.is_stuck(), model_stuck, "{}", l.to_json());
+                if st.defeat() == Some(crate::logic::Defeat::NoMove) {
+                    no_move += 1;
+                }
                 if ex.is_empty() {
                     break;
                 }
@@ -1009,31 +1246,45 @@ mod tests {
                 m.board_all(&mut s);
             }
         }
+        assert!(lost > 50 && opened > 50 && no_move > 10, "{lost} {opened} {no_move}");
     }
 
     /// Le solveur rapide est d'accord avec le solveur naïf, et ses solutions gagnent dans le moteur.
+    /// Une partie des niveaux a des groupes et des barrières : l'oracle, lui, ne connaît ni le siège
+    /// perdu ni les barrières, ce qui vérifie que les élagages correspondants sont exacts.
     #[test]
     fn solver_matches_oracle() {
         let mut rng = Rng::new(11);
         let (mut solved, mut unsolvable, mut with_garage) = (0, 0, 0);
-        for i in 0..1500 {
-            let l = random_level(&mut rng, if i % 3 == 0 { 9 } else { 6 });
+        let mut mech = [[0usize; 2]; 2]; // [groupes, barrières] × [résolus, insolubles]
+        for i in 0..3000 {
+            let max = if i % 3 == 0 { 9 } else { 6 };
+            let l = if i % 2 == 0 { random_level(&mut rng, max) } else { random_mech_level(&mut rng, max) };
             with_garage += l.garages.iter().any(|g| !g.cars.is_empty()) as usize;
             let expect = oracle(&l).expect("budget de l'oracle");
-            match solve(&l, 1_000_000) {
+            let outcome = match solve(&l, 1_000_000) {
                 Solve::Solved(p) => {
                     assert!(expect, "faux positif : {}", l.to_json());
                     assert!(replay(&l, &p), "solution invalide : {}", l.to_json());
                     solved += 1;
+                    0
                 }
                 Solve::Unsolvable => {
                     assert!(!expect, "faux négatif : {}", l.to_json());
                     unsolvable += 1;
+                    1
                 }
                 Solve::Unknown => panic!("budget"),
+            };
+            if l.has_groups() {
+                mech[0][outcome] += 1;
+            }
+            if !l.barriers.is_empty() {
+                mech[1][outcome] += 1;
             }
         }
-        assert!(solved > 200 && unsolvable > 200 && with_garage > 100, "{solved} {unsolvable} {with_garage}");
+        assert!(solved > 400 && unsolvable > 400 && with_garage > 200, "{solved} {unsolvable} {with_garage}");
+        assert!(mech.iter().flatten().all(|&n| n > 100), "{mech:?}");
     }
 
     #[test]
@@ -1050,6 +1301,7 @@ mod tests {
             queue: vec![0, 0, 0, 0, 1, 1, 1, 1],
             tier: 0,
             par: 0,
+            ..Default::default()
         };
         match solve(&l, 1000) {
             Solve::Solved(p) => {
@@ -1081,6 +1333,7 @@ mod tests {
             queue: vec![0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2],
             tier: 0,
             par: 0,
+            ..Default::default()
         };
         l.validate().unwrap();
         assert_eq!(solve(&l, 10_000), Solve::Unsolvable);
@@ -1103,6 +1356,7 @@ mod tests {
             queue: [vec![0; 8], vec![1; 4]].concat(),
             tier: 0,
             par: 0,
+            ..Default::default()
         };
         l.validate().unwrap();
         match solve(&l, 1000) {
@@ -1122,6 +1376,7 @@ mod tests {
             queue: vec![0; 4],
             tier: 0,
             par: 0,
+            ..Default::default()
         };
         assert_eq!(solve(&l2, 1000), Solve::Unsolvable);
         assert_eq!(oracle(&l2), Some(false));
@@ -1139,6 +1394,7 @@ mod tests {
             queue: [vec![0; 4], vec![1; 8]].concat(),
             tier: 0,
             par: 0,
+            ..Default::default()
         };
         let mut st = GameState::new(&l);
         st.tap(2);
