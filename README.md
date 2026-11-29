@@ -3,8 +3,49 @@
 Un puzzle de parking et de foule colorée, écrit en Rust avec [macroquad](https://github.com/not-fl3/macroquad).
 Jouable dans le navigateur (WebAssembly) et sur Android (APK).
 
-> Touche les voitures pour les sortir du parking. Chacune file tout droit, dans le sens de sa flèche.
-> Garées sur les places d'attente, elles embarquent les passagers de leur couleur. Pleines, elles s'en vont.
-> Si toutes les places sont prises et que personne ne peut monter : c'est le bouchon.
+- **Jouer dans le navigateur** : https://guiwald.github.io/bouchon/
+- **Android** : l'APK est sur la page [Releases](https://github.com/Guiwald/bouchon/releases) (voir `docs/android.md`).
 
-État : en cours de développement.
+## Règles
+
+- Touche un véhicule : il file tout droit, dans le sens de sa flèche. Si sa voie est libre jusqu'au bord, il sort,
+  fait le tour par le périphérique et se gare sur une place d'attente. Sinon, il cogne et revient (sans pénalité).
+- Les passagers attendent en file. Celui de devant monte dans le véhicule garé de sa couleur, le plus ancien
+  d'abord. Plein, le véhicule s'en va et libère sa place.
+- Toutes les places prises et personne ne peut monter : c'est le **bouchon**, la partie est perdue.
+- Voiture : 4 passagers. Camionnette (2 cases) : 6. Bus (3 cases) : 10.
+- **Garages** : ils font sortir leurs voitures une à une, quand la case devant eux est libre. On voit la couleur
+  de la prochaine voiture et le nombre restant.
+- **Bonus** (réserve de 5 au plus, +1 par niveau gagné) : *Annuler* le dernier coup, *+ Place* ouvre une place
+  cadenassée, *Aimant* fait passer devant les passagers qui rempliront les véhicules déjà garés.
+- Après 3 échecs sur un niveau, un coup de pouce montre les premiers coups d'une solution.
+- Une forme par couleur (rond, triangle, carré…) aide à distinguer les couleurs ; désactivable dans le menu.
+
+Chaque niveau est **prouvé résoluble** sans bonus, avec les seules places ouvertes, par un solveur.
+
+## Développement
+
+```bash
+cargo run --release            # version bureau
+cargo test --lib --release     # tests des règles, du solveur et du générateur
+./scripts/build_web.sh         # version web dans dist/
+python3 -m http.server -d dist 8795
+```
+
+- `src/logic.rs` : les règles, sans rendu (testées).
+- `src/solver.rs`, `src/gen.rs`, `src/campaign.rs` : solveur, générateur procédural, campagne
+  (`assets/levels.json`, regénérée par `cargo run --release --example genlevels`, voir `docs/levels.md`).
+- `src/main.rs`, `src/play.rs`, `src/gfx.rs`, `src/sfx.rs`, `src/save.rs` : application macroquad (menus, jeu,
+  dessin vectoriel, sons synthétisés, sauvegarde).
+- `.github/workflows/` : la version web part sur GitHub Pages à chaque push sur `main` ; l'APK Android est
+  construit par la CI (voir `docs/android.md`).
+- `docs/design_recherche.md` : la recherche de game design sur le genre, qui a guidé les choix.
+
+Jeu original : il reprend les mécaniques d'un genre de puzzle mobile, avec son propre nom, ses propres graphismes
+(tout est dessiné par le code), ses sons (synthétisés) et ses niveaux (générés).
+
+## Crédits
+
+- Police [Lilita One](https://fonts.google.com/specimen/Lilita+One) (Juan Montoreano), licence SIL OFL 1.1
+  (`assets/fonts/OFL.txt`).
+- Code sous licence MIT.

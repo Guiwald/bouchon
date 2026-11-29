@@ -371,7 +371,7 @@ impl Play {
         if fails >= 3 {
             p.compute_hint();
             if !p.hint_seq.is_empty() {
-                p.banner = Some(("Coup de pouce : suis la voiture qui brille.".into(), 6.0));
+                p.banner = Some(("Coup de pouce : les voitures qui brillent montrent les 3 premiers coups.".into(), 6.0));
             }
         }
         p
@@ -405,7 +405,8 @@ impl Play {
     }
 
     fn compute_hint(&mut self) {
-        if let Solve::Solved(seq) = solve(&self.level, 300_000) {
+        if let Solve::Solved(mut seq) = solve(&self.level, 300_000) {
+            seq.truncate(3);
             self.hint_seq = seq;
             self.hint_i = 0;
         }
@@ -479,10 +480,12 @@ impl Play {
                     if self.st.is_won() {
                         self.outcome = Some(Outcome::Won);
                         ctx.audio.play(Sfx::Win);
-                        self.reward = Some(self.reward_kind());
-                        if let Some(b) = self.reward {
+                        let b = self.reward_kind();
+                        if ctx.save.boosters[b] < MAX_BOOSTER {
                             ctx.save.boosters[b] += 1;
+                            self.reward = Some(b);
                         }
+                        ctx.save.store();
                         for _ in 0..120 {
                             let c = palette(rand::gen_range(0, 8) as u8);
                             self.confetti(vec2(rand::gen_range(60.0, 660.0), -20.0), c, vec2(rand::gen_range(-60.0, 60.0), rand::gen_range(100.0, 380.0)));
@@ -775,9 +778,10 @@ impl Play {
                     }
                 }
                 Mode::Driving { path, s, v, slot, from_dims } => {
-                    *v = (*v + 5200.0 * dt).min(1700.0);
-                    *s += *v * dt;
                     let total = path.len();
+                    let vmax = (total / 0.5).max(1500.0);
+                    *v = (*v + 9000.0 * dt).min(vmax);
+                    *s += *v * dt;
                     let (p, tan) = path.at(*s);
                     car.pos = p;
                     let target = tan.x.atan2(-tan.y);
@@ -940,7 +944,7 @@ impl Play {
         self.draw_hud(ctx, mouse_pos);
         if let Some((text, t)) = &self.banner {
             let a = (t * 3.0).min(1.0);
-            draw_banner(font, text, CROWD_TOP + 8.0, a);
+            draw_banner(font, text, CROWD_TOP + 48.0, a);
         }
         if let Some(o) = self.outcome {
             self.draw_outcome(ctx, o);
@@ -955,8 +959,54 @@ impl Play {
         let col = palette(v.color);
         let in_lot = matches!(car.mode, Mode::Lot | Mode::Bump { .. } | Mode::Wiggle { .. } | Mode::Spawning { .. });
         let arrow = if in_lot || matches!(car.mode, Mode::Driving { .. }) { Some(WHITE) } else { None };
+        if in_lot {
+            // Phares : allumés si la voie est libre.
+            let lit = self.st.can_exit(id);
+            let (l, w) = car.dims;
+            if lit {
+                // Faisceaux des phares, en éventail devant la voiture.
+                let reach = self.lay.cell * 0.42;
+                for sx in [-1.0f32, 1.0] {
+                    let a = xf.p(sx * w * 0.28, -l * 0.5 + 2.0);
+                    let b = xf.p(sx * w * 0.28 - w * 0.22, -l * 0.5 - reach);
+                    let c = xf.p(sx * w * 0.28 + w * 0.22, -l * 0.5 - reach);
+                    draw_triangle(a, b, c, Color::new(1.0, 0.88, 0.32, 0.3));
+                }
+            }
+        }
         draw_vehicle(&xf, v.kind.len(), car.dims.0, car.dims.1, col, arrow, car.alpha);
-        if ctx.save.symbols && car.alpha > 0.5 {
+        if in_lot {
+            let lit = self.st.can_exit(id);
+            let (l, w) = car.dims;
+            for sx in [-1.0f32, 1.0] {
+                let p = xf.p(sx * w * 0.28, -l * 0.5 + 4.0);
+                let c = if lit { rgb(255, 246, 170) } else { Color::new(0.85, 0.85, 0.85, 0.6) };
+                draw_circle(p.x, p.y, (w * 0.075).max(2.5) * s, c);
+            }
+        }
+        if matches!(car.mode, Mode::Parked { .. } | Mode::Leaving { .. }) {
+            // Sièges sur le toit : ils se remplissent à chaque passager.
+            let cap = v.kind.capacity() as usize;
+            let rows = cap / 2;
+            let (l, _) = car.dims;
+            let pitch = 13.0;
+            let span = pitch * rows as f32;
+            let cy = l * 0.05;
+            rrect_xf(&xf, 0.0, cy, 34.0, span + 8.0, 9.0, Color::new(1.0, 1.0, 1.0, 0.88 * car.alpha));
+            for k in 0..cap {
+                let (cx, ry) = (if k % 2 == 0 { -8.0 } else { 8.0 }, k / 2);
+                let y = cy - span * 0.5 + pitch * (ry as f32 + 0.5);
+                let p = xf.p(cx, y);
+                if (k as u32) < car.landed {
+                    draw_circle(p.x, p.y, 5.6 * s, alpha(shade(col, 0.55), car.alpha));
+                    draw_circle(p.x, p.y - 0.5, 4.6 * s, alpha(col, car.alpha));
+                    draw_circle(p.x - 1.5, p.y - 2.0, 1.6 * s, Color::new(1.0, 1.0, 1.0, 0.6 * car.alpha));
+                } else {
+                    draw_circle(p.x, p.y, 4.6 * s, Color::new(0.75, 0.77, 0.82, car.alpha));
+                }
+            }
+        }
+        if ctx.save.symbols && car.alpha > 0.5 && !matches!(car.mode, Mode::Parked { .. } | Mode::Leaving { .. }) {
             let cells = v.kind.len();
             let y = if cells == 1 { -car.dims.0 * 0.5 + car.dims.0 * 0.11 } else { car.dims.0 * 0.5 - car.dims.0 * 0.12 / cells as f32 };
             let r = (car.dims.1 * 0.13).max(3.5);
@@ -979,6 +1029,8 @@ impl Play {
         let walking = self.queue_shift > 0.02;
         let colors: Vec<(usize, u8)> = self.st.queue_order[self.st.head..].iter().map(|&p| (p, self.st.queue[p])).collect();
         let max_k = ((total / PERSON_STEP) as usize).min(colors.len());
+        let waiting = self.st.boarding_target().is_none() && self.outcome.is_none();
+        let head_block = if waiting && !colors.is_empty() { colors.iter().take_while(|(_, c)| *c == colors[0].1).count().min(24) } else { 0 };
         for k in (0..max_k).rev() {
             let (person, c) = colors[k];
             let s = (k as f32 + self.queue_shift) * PERSON_STEP;
@@ -987,7 +1039,13 @@ impl Play {
             }
             let (p, tan) = path.at(s);
             let nrm = vec2(-tan.y, tan.x);
-            let bob = if walking { ((self.time * 16.0) + person as f32 * 1.7).sin() * 1.6 } else { 0.0 };
+            let bob = if walking {
+                ((self.time * 16.0) + person as f32 * 1.7).sin() * 1.6
+            } else if k < head_block {
+                -((self.time * 9.0) - k as f32 * 0.35).sin().abs() * 3.5
+            } else {
+                0.0
+            };
             let pos = p + nrm * lateral_of(person) + vec2(0.0, bob);
             draw_person(pos, palette(c), 1.0);
         }
@@ -1020,7 +1078,14 @@ impl Play {
         draw_rectangle(-400.0, BAY_Y - 18.0, V_W + 800.0, BAY_H + 36.0, ASPHALT_DARK);
         draw_rectangle(-400.0, BAY_Y - 18.0, V_W + 800.0, 4.0, shade(ASPHALT_DARK, 1.2));
         let flash = self.slot_flash > 0.0 && ((self.slot_flash * 14.0) as i32) % 2 == 0;
+        let free: Vec<usize> = (0..self.st.unlocked).filter(|&i| self.st.slots[i].is_none()).collect();
+        let last_one = free.len() == 1 && self.st.vehicles_left() > 0 && self.outcome.is_none();
         for (i, b) in self.lay.bays.iter().enumerate() {
+            if last_one && free[0] == i {
+                let pulse = 0.5 + 0.5 * (self.time * 7.0).sin();
+                rrect(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0, 18.0, Color::new(1.0, 0.6, 0.15, 0.25 + 0.25 * pulse));
+                text_c(font, "Dernière", b.x + b.w * 0.5, b.y + b.h * 0.5, 20.0, Color::new(1.0, 0.85, 0.6, 0.9));
+            }
             let locked = i >= self.st.unlocked;
             let col = if flash && !locked { rgb(255, 110, 100) } else { Color::new(1.0, 1.0, 1.0, 0.75) };
             if locked {
@@ -1086,7 +1151,8 @@ impl Play {
             let center = self.lay.cell_center((g.x, g.y));
             let sh = self.garage_shake[gi];
             let off = if sh > 0.0 { vec2((sh * 70.0).sin() * 4.0, 0.0) } else { Vec2::ZERO };
-            draw_garage(font, center + off, c, g.dir, g.remaining());
+            let next = g.cars.get(g.next).map(|&id| self.st.vehicles[id].color);
+            draw_garage(font, center + off, c, g.dir, g.remaining(), next);
         }
     }
 
@@ -1188,6 +1254,8 @@ impl Play {
 }
 
 const HOP_TIME: f32 = 0.24;
+/// Réserve maximale par bonus.
+const MAX_BOOSTER: u32 = 5;
 
 fn lateral_of(person: usize) -> f32 {
     let base = [0.0, -12.5, 12.5][person % 3];
@@ -1197,9 +1265,9 @@ fn lateral_of(person: usize) -> f32 {
 
 fn slot_dims(cells: i32) -> (f32, f32) {
     match cells {
-        1 => (64.0, 44.0),
-        2 => (92.0, 44.0),
-        _ => (112.0, 44.0),
+        1 => (74.0, 52.0),
+        2 => (98.0, 52.0),
+        _ => (116.0, 52.0),
     }
 }
 
@@ -1285,7 +1353,7 @@ fn draw_banner(font: &Font, text: &str, top: f32, a: f32) {
     }
 }
 
-fn draw_garage(font: &Font, center: Vec2, cell: f32, dir: Dir, remaining: usize) {
+fn draw_garage(font: &Font, center: Vec2, cell: f32, dir: Dir, remaining: usize, next: Option<u8>) {
     let s = cell * 0.86;
     let xf = Xf::new(center, dir.angle(), 1.0);
     soft_shadow_rrect(&xf, s, s, s * 0.2, 1.0);
@@ -1300,6 +1368,11 @@ fn draw_garage(font: &Font, center: Vec2, cell: f32, dir: Dir, remaining: usize)
     }
     // Porte (côté sortie, en haut du repère local)
     rrect_xf(&xf, 0.0, -s * 0.36, s * 0.62, s * 0.2, s * 0.06, rgb(40, 40, 52));
+    if let Some(c) = next {
+        // Le capot de la prochaine voiture dépasse de la porte.
+        rrect_xf(&xf, 0.0, -s * 0.4, s * 0.5, s * 0.14, s * 0.06, palette(c));
+        rrect_xf(&xf, 0.0, -s * 0.43, s * 0.32, s * 0.05, 1.0, Color::new(1.0, 1.0, 1.0, 0.45));
+    }
     // Compteur
     if remaining > 0 {
         let f = vec2(center.x, center.y);
