@@ -182,7 +182,7 @@ jobs:
           for a in $ALIGN; do
             if [ $((a)) -lt 16384 ]; then echo "::warning::libbouchon.so (arm64) alignée sur $a : incompatible avec les appareils à pages de 16 Ko."; fi
           done
-          BADGING=$("$BUILD_TOOLS/aapt2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label|native-code):")
+          BADGING=$("$BUILD_TOOLS/aapt2" dump badging "$APK" | grep -E "^(package|minSdkVersion|targetSdkVersion|application-label|native-code):")
           echo "$BADGING"
           CERT=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | grep -m1 'SHA-256 digest' | sed 's/.*: //')
           SIZE=$(stat -c %s "$APK")

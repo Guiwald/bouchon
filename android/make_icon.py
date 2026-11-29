@@ -148,7 +148,7 @@ def adaptive_layers(px):
     """Calques 108 dp : la voiture tient dans la zone sûre (cercle de 66 dp)."""
     size = px * SS
     unit = size / ADAPTIVE_DP  # pixels par dp, suréchantillonnés
-    scale = unit * 0.95  # 58 unités → ~55 dp de long : marge confortable dans 66 dp
+    scale = unit * 0.8  # 58 unités → ~46 dp de long : la voiture respire dans le masque du lanceur
     fg = car(size, scale).resize((px, px), Image.LANCZOS)
     bg = sky(size).resize((px, px), Image.LANCZOS)
     mono = car(size, scale, mono=True).resize((px, px), Image.LANCZOS)
