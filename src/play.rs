@@ -950,6 +950,10 @@ impl Play {
         if let Some(o) = self.outcome {
             self.draw_outcome(ctx, o);
         }
+        if self.time < 0.3 {
+            let a = 1.0 - ease_in_out(self.time / 0.3);
+            draw_rectangle(view.x, view.y, view.w, view.h, alpha(GRASS, a));
+        }
     }
 
     fn draw_car(&self, ctx: &Ctx, id: usize, car: &VCar) {
