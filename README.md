@@ -12,7 +12,12 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   fait le tour par le périphérique et se gare sur une place d'attente. Sinon, il cogne et revient (sans pénalité).
 - Les passagers attendent en file. Celui de devant monte dans le véhicule garé de sa couleur, le plus ancien
   d'abord. Plein, le véhicule s'en va et libère sa place.
-- Toutes les places prises et personne ne peut monter : c'est le **bouchon**, la partie est perdue.
+- Toutes les places prises et personne ne peut monter : c'est le **bouchon**, la partie est perdue. Elle l'est
+  aussi quand plus aucun coup n'est possible, ou quand un véhicule ne pourra plus jamais se remplir.
+- **Groupes de voyageurs** (chapitre 2) : une couleur voyage par 2 ou 3, et un groupe monte d'un bloc dans un
+  véhicule qui a assez de places libres pour tous. Un siège qui ne peut plus être rempli fait perdre.
+- **Barrières de couleur** (chapitre 2) : une barrière coupe une voie jusqu'à ce que assez de véhicules de sa
+  couleur soient partis pleins (le chiffre affiché).
 - Voiture : 4 passagers. Camionnette (2 cases) : 6. Bus (3 cases) : 10.
 - **Garages** : ils font sortir leurs voitures une à une, quand la case devant eux est libre. On voit la couleur
   de la prochaine voiture et le nombre restant.
@@ -20,17 +25,21 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   3 victoires), *+ Place* ouvre une place cadenassée (après 7), *Aimant* fait passer devant les passagers qui
   rempliront les véhicules déjà garés (après 12). Deux sont offerts au déblocage, puis chaque victoire rapporte
   celui dont la réserve est la plus basse (5 au plus).
-- **Étoiles** : ★ niveau gagné, ★★ sans bonus, ★★★ sans bonus et sans jamais occuper plus de places que le
-  « par » (le minimum calculé par le solveur, marqué par une barre dorée au-dessus des places). Seule
-  l'amélioration d'un niveau rapporte des étoiles.
+- **Étoiles** : ★ niveau gagné, ★★ sans + Place ni Aimant, ★★★ en plus sans annuler et sans jamais occuper
+  plus de places que le « par » (le minimum calculé par le solveur, marqué par une barre dorée au-dessus des
+  places). Seule l'amélioration d'un niveau rapporte des étoiles ; une réserve de bonus pleine en rapporte une.
 - **Boutique** : les étoiles s'y dépensent en cosmétiques (motifs de voitures, thèmes de parking, chapeaux de
-  la foule, effets de victoire), qui apparaissent au fil des victoires, et en bonus (6 étoiles l'un). Le mode
-  Expert s'ouvre à 45 étoiles gagnées.
-- Après quelques échecs sur un niveau (2 en Facile, 5 en Expert), un coup de pouce montre les premiers coups
-  d'une solution.
+  la foule, effets de victoire), qui apparaissent au fil des victoires (le dernier de chaque rayon, par une
+  prouesse), et en bonus (6 étoiles l'un). Le mode Expert s'ouvre à 45 étoiles gagnées.
+- **Défaite expliquée** : la cause s'éclaire sur le plateau, une frise montre jusqu'où la partie restait
+  gagnable, et « Reprendre là » y ramène.
+- **Confort** : maintenir un véhicule montre son trajet avant de jouer (le coup part au relâchement) ; appui
+  long sur la file pour repérer une couleur ; coup de pouce gradué après quelques échecs (2 en Facile, 5 en
+  Expert) ; réglages Rapide (animations accélérées) et Vibrations (Android, et Chrome sur Android).
 - Une forme par couleur (rond, triangle, carré…) aide à distinguer les couleurs ; désactivable dans le menu.
-- **Quatre difficultés** (Facile, Normal, Difficile, Expert), chacune avec sa campagne de 40 niveaux et sa
-  progression ; plus un mode infini procédural par difficulté. En Expert, 4 places ouvertes au lieu de 5.
+- **Quatre difficultés** (Facile, Normal, Difficile, Expert), chacune avec sa campagne de 60 niveaux en deux
+  chapitres et sa progression ; plus un mode infini procédural par difficulté. En Expert, 4 places ouvertes au
+  lieu de 5. Le chapitre 2 (niveaux 41 à 60) s'ouvre au niveau 40, ou avec 60 étoiles dans le chapitre 1.
 - **Six langues** : français, anglais, italien, castillan, valencien et irlandais (gaeilge). La langue du
   navigateur est choisie au premier lancement ; on la change depuis le menu.
 

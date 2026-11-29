@@ -2,7 +2,7 @@
 
 use macroquad::prelude::*;
 
-use bouchon::logic::{Blocker, Cell, Dir, GameState, LevelDef, TapResult, VState};
+use bouchon::logic::{Blocker, Cell, Defeat, Dir, GameState, LevelDef, TapResult, VState};
 use bouchon::skill::Skill;
 use bouchon::solver::{solve_state, Solve};
 
@@ -94,6 +94,8 @@ pub const BAY_H: f32 = 122.0;
 const PERSON_STEP: f32 = 9.0;
 /// Écart supplémentaire entre deux séries de couleurs dans la file.
 const RUN_GAP: f32 = 5.0;
+/// Écart supplémentaire entre deux groupes de même couleur.
+const GROUP_GAP: f32 = 3.5;
 
 /// Nombre de séries de couleurs (changements de couleur + 1) d'une file.
 fn color_runs(queue: &[u8]) -> usize {
@@ -118,7 +120,7 @@ pub struct Layout {
 impl Layout {
     pub fn new(level: &LevelDef) -> Layout {
         // La foule ne prend que les rangées dont elle a besoin ; le parking récupère le reste.
-        let extra = (color_runs(&level.queue) as f32 * RUN_GAP / PERSON_STEP).ceil() as usize;
+        let extra = ((color_runs(&level.queue) as f32 * RUN_GAP + level.groups.len() as f32 * GROUP_GAP) / PERSON_STEP).ceil() as usize;
         let rows = crowd_rows(level.queue.len() + extra);
         let crowd_bottom = crowd_bottom(rows);
         let bay_y = crowd_bottom + 24.0;
@@ -423,6 +425,11 @@ pub struct Play {
     /// Après une défaite : indice, dans l'historique d'Annuler, du dernier état encore gagnable.
     no_return: Option<usize>,
     hold: Option<Hold>,
+    /// Barrières : secousse quand un véhicule la cogne, état ouvert au dernier coup d'œil, et temps
+    /// depuis l'ouverture (animation de la barre qui se lève).
+    barrier_shake: Vec<f32>,
+    barrier_was_open: Vec<bool>,
+    barrier_open_t: Vec<f32>,
     /// Appui long sur une personne ou un véhicule garé : sa couleur, et depuis quand.
     focus: Option<(u8, f32)>,
 }
@@ -470,10 +477,18 @@ impl Play {
             skill,
             no_return: None,
             hold: None,
+            barrier_shake: Vec::new(),
+            barrier_was_open: Vec::new(),
+            barrier_open_t: Vec::new(),
             focus: None,
         };
+        let bs = p.st.barrier_states();
+        p.barrier_shake = vec![0.0; bs.len()];
+        p.barrier_was_open = bs.iter().map(|b| b.open).collect();
+        p.barrier_open_t = bs.iter().map(|b| if b.open { 9.0 } else { 0.0 }).collect();
         p.sync_visuals();
         p.intro_hints(ctx);
+        p.mechanic_hints(ctx);
         p.booster_intro(ctx);
         // Coup de pouce gradué : d'abord le véhicule à atteindre, puis le premier coup, puis trois
         // coups (Expert : les deux premiers temps seulement).
@@ -523,6 +538,34 @@ impl Play {
                 ctx.save.mark_seen(key);
                 ctx.save.store();
                 self.banner = Some((text.into(), 8.0));
+                return;
+            }
+        }
+    }
+
+    /// Présente les groupes et les barrières : toujours aux niveaux 41 et 46 de la campagne, sinon au
+    /// premier niveau qui les montre. Au niveau 41, le véhicule à prendre en premier brille.
+    fn mechanic_hints(&mut self, ctx: &mut Ctx) {
+        let intro = match self.kind {
+            PlayKind::Campaign(i) if i + 1 == bouchon::campaign::GROUPS_INTRO as usize => Some("groups"),
+            PlayKind::Campaign(i) if i + 1 == bouchon::campaign::BARRIERS_INTRO as usize => Some("barriers"),
+            _ => None,
+        };
+        let checks = [("groups", self.st.is_grouped(), T::GroupsIntro), ("barriers", !self.level.barriers.is_empty(), T::BarriersIntro)];
+        for (key, present, text) in checks {
+            if present && (intro == Some(key) || !ctx.save.seen(key)) {
+                ctx.save.mark_seen(key);
+                ctx.save.store();
+                self.banner = Some((tr(ctx.lang, text).into(), 10.0));
+                if key == "groups" && intro == Some(key) {
+                    // Le plus grand véhicule libre de la couleur de tête.
+                    let head = self.st.head_color();
+                    let pick = self.st.exitable().into_iter().filter(|&v| Some(self.st.vehicles[v].color) == head).max_by_key(|&v| self.st.vehicles[v].kind.capacity());
+                    if let Some(v) = pick {
+                        self.hint_seq = vec![v];
+                        self.hint_i = 0;
+                    }
+                }
                 return;
             }
         }
@@ -606,6 +649,26 @@ impl Play {
         for p in &mut self.booster_pulse {
             *p = (*p - dt).max(0.0);
         }
+        for s in &mut self.barrier_shake {
+            *s = (*s - dt).max(0.0);
+        }
+        for (i, b) in self.st.barrier_states().iter().enumerate() {
+            if b.open && !self.barrier_was_open[i] {
+                // La barrière se lève : « clac » et petit nuage.
+                self.barrier_open_t[i] = 0.0;
+                ctx.audio.play(Sfx::Unlock);
+                let c = self.lay.cell_center((b.x, b.y));
+                for _ in 0..14 {
+                    self.puff(c, rgb(255, 255, 255));
+                }
+            } else if !b.open {
+                self.barrier_open_t[i] = 0.0;
+            }
+            self.barrier_was_open[i] = b.open;
+            if b.open {
+                self.barrier_open_t[i] += dt;
+            }
+        }
         self.slot_flash = (self.slot_flash - dt).max(0.0);
         for f in &mut self.unlock_flash {
             *f = (*f - dt).max(0.0);
@@ -676,10 +739,12 @@ impl Play {
                         }
                         ctx.save.store();
                         self.win_effect();
+                        ctx.save.buzz(70);
                     } else {
                         self.outcome = Some(Outcome::Lost);
                         self.no_return = self.find_no_return();
                         ctx.audio.play(Sfx::Lose);
+                        ctx.save.buzz(40);
                     }
                     self.outcome_t = 0.0;
                 }
@@ -784,6 +849,26 @@ impl Play {
         None
     }
 
+    /// Décalage le long de l'allée de chaque personne restante : un écart entre deux séries de
+    /// couleurs, et un plus petit entre deux groupes.
+    fn queue_offsets(&self) -> Vec<f32> {
+        let rest = &self.st.queue_order[self.st.head..];
+        let mut out = Vec::with_capacity(rest.len());
+        let mut g = 0.0;
+        for k in 0..rest.len() {
+            if k > 0 {
+                let (a, b) = (rest[k - 1], rest[k]);
+                if self.st.queue[a] != self.st.queue[b] {
+                    g += RUN_GAP;
+                } else if self.st.group_id[a] != self.st.group_id[b] && self.st.is_grouped() {
+                    g += GROUP_GAP;
+                }
+            }
+            out.push(g);
+        }
+        out
+    }
+
     /// Couleur d'une personne de la file ou d'un véhicule garé sous le doigt.
     fn color_at(&self, m: Vec2) -> Option<u8> {
         for (i, b) in self.lay.bays.iter().enumerate() {
@@ -795,14 +880,12 @@ impl Play {
             return None;
         }
         let order = &self.st.queue_order[self.st.head..];
-        let (mut g, mut best) = (0.0, None);
+        let gaps = self.queue_offsets();
+        let mut best = None;
         let mut bd = 20.0f32;
         for k in 0..order.len() {
             let c = self.st.queue[order[k]];
-            if k > 0 && c != self.st.queue[order[k - 1]] {
-                g += RUN_GAP;
-            }
-            let s = (k as f32 + self.queue_shift) * PERSON_STEP + g;
+            let s = (k as f32 + self.queue_shift) * PERSON_STEP + gaps[k];
             if s > self.lay.crowd.len() {
                 break;
             }
@@ -858,8 +941,12 @@ impl Play {
                 let p = self.lay.cell_center((self.st.garages[g].x, self.st.garages[g].y));
                 draw_circle_lines(p.x, p.y, cell * 0.5, 4.0, Color::new(1.0, 0.3, 0.25, 0.9 * k));
             }
-            #[allow(unreachable_patterns)]
-            Some(_) => {}
+            Some((Blocker::Barrier(b), _)) => {
+                if let Some(bs) = self.st.barrier_states().get(b) {
+                    let p = self.lay.cell_center((bs.x, bs.y));
+                    draw_circle_lines(p.x, p.y, cell * 0.5, 4.0, Color::new(1.0, 0.3, 0.25, 0.9 * k));
+                }
+            }
             None => {
                 // Place visée et passagers qui monteraient tout de suite.
                 let mut sim = self.st.clone();
@@ -928,6 +1015,7 @@ impl Play {
                         slot = alt;
                     }
                 }
+                ctx.save.buzz(10);
                 self.undo.push(before);
                 if self.undo.len() > 60 {
                     self.undo.remove(0);
@@ -975,6 +1063,11 @@ impl Play {
                         self.cars[o].shake_dir = vec2(dx as f32, dy as f32);
                     }
                     Blocker::Garage(g) => self.garage_shake[g] = 0.3,
+                    Blocker::Barrier(b) => {
+                        if let Some(s) = self.barrier_shake.get_mut(b) {
+                            *s = 0.45;
+                        }
+                    }
                 }
             }
             TapResult::NoFreeSlot { id } => {
@@ -1002,6 +1095,18 @@ impl Play {
     /// Bonus à proposer quand on est coincé.
     fn rescue_booster(&self, ctx: &Ctx) -> Option<usize> {
         let has = |b: usize| ctx.save.booster_unlocked(b) && ctx.save.boosters[b] > 0;
+        // Seulement ce qui peut sauver la partie : + Place ne répare ni un siège perdu ni une voie barrée.
+        match self.st.defeat() {
+            Some(Defeat::LostSeat(_)) => return (has(B_UNDO) && !self.undo.is_empty()).then_some(B_UNDO),
+            Some(Defeat::NoMove) => {
+                return if has(B_MAGNET) && self.magnet_useful() {
+                    Some(B_MAGNET)
+                } else {
+                    (has(B_UNDO) && !self.undo.is_empty()).then_some(B_UNDO)
+                };
+            }
+            _ => {}
+        }
         if self.st.locked_slots() > 0 && has(B_SLOT) {
             Some(B_SLOT)
         } else if has(B_MAGNET) && self.magnet_useful() {
@@ -1228,6 +1333,7 @@ impl Play {
                                 _ => Sfx::Honk3,
                             };
                             ctx.audio.play_vol(honk, 0.8);
+                            ctx.save.buzz(22);
                             if self.combo.0 >= 2 {
                                 self.combo_pop = Some((self.combo.0, 0.0, from + vec2(0.0, -70.0)));
                             }
@@ -1359,7 +1465,7 @@ impl Play {
         draw_backdrop_to(view, self.lay.crowd_bottom);
         self.draw_crowd(ctx);
         self.draw_bays(ctx);
-        self.draw_lot(font);
+        self.draw_lot(ctx);
         // Voitures : parking, puis garées, puis en mouvement par-dessus.
         let hint_target = self.hint_seq.get(self.hint_i).copied();
         let tut_target = if self.tutorial { self.st.exitable().first().copied() } else { None };
@@ -1540,24 +1646,20 @@ impl Play {
         }
         // Passagers, de l'arrière vers l'avant (l'avant est dessiné par-dessus).
         let walking = self.queue_shift > 0.02;
-        let colors: Vec<(usize, u8)> = self.st.queue_order[self.st.head..].iter().map(|&p| (p, self.st.queue[p])).collect();
-        // Décalage de chaque personne : un petit écart entre deux séries de couleurs.
-        let mut gaps = Vec::with_capacity(colors.len());
-        let mut g = 0.0;
-        for k in 0..colors.len() {
-            if k > 0 && colors[k].1 != colors[k - 1].1 {
-                g += RUN_GAP;
-            }
-            gaps.push(g);
-        }
-        let max_k = colors.len();
+        let rest = &self.st.queue_order[self.st.head..];
+        let colors: Vec<(usize, u8)> = rest.iter().map(|&p| (p, self.st.queue[p])).collect();
+        let gaps = self.queue_offsets();
+        let grouped = self.st.is_grouped();
+        let group_of = |k: usize| self.st.group_id[colors[k].0];
         let waiting = self.st.boarding_target().is_none() && self.outcome.is_none();
         let head_block = if waiting && !colors.is_empty() { colors.iter().take_while(|(_, c)| *c == colors[0].1).count().min(24) } else { 0 };
-        for k in (0..max_k).rev() {
-            let (person, c) = colors[k];
+        // Positions d'abord : les membres d'un groupe se tiennent la main.
+        let mut pos: Vec<Option<Vec2>> = vec![None; colors.len()];
+        for k in 0..colors.len() {
+            let (person, _) = colors[k];
             let s = (k as f32 + self.queue_shift) * PERSON_STEP + gaps[k];
             if s > total {
-                continue;
+                break;
             }
             let (p, tan) = path.at(s);
             let nrm = vec2(-tan.y, tan.x);
@@ -1568,28 +1670,63 @@ impl Play {
             } else {
                 0.0
             };
-            let pos = p + nrm * lateral_of(person) + vec2(0.0, bob);
-            draw_person(pos, palette(c), 1.0);
+            pos[k] = Some(p + nrm * lateral_of(person) + vec2(0.0, bob));
         }
-        // Séries de 3 et plus : « ×n » au-dessus de leur milieu.
+        if grouped {
+            for k in 1..colors.len() {
+                if let (Some(a), Some(b)) = (pos[k - 1], pos[k]) {
+                    if group_of(k) == group_of(k - 1) {
+                        draw_line(a.x, a.y, b.x, b.y, 5.0, shade(palette(colors[k].1), 0.55));
+                    }
+                }
+            }
+        }
+        for k in (0..colors.len()).rev() {
+            if let Some(p) = pos[k] {
+                draw_person(p, palette(colors[k].1), 1.0);
+            }
+        }
+        // Bulles « ×n » : la taille des groupes (niveau à groupes), sinon les séries de 3 et plus.
         let mut k0 = 0;
         let mut shown = 0;
         while k0 < colors.len() && shown < 10 {
             let c = colors[k0].1;
-            let len = colors[k0..].iter().take_while(|(_, d)| *d == c).count();
-            if len >= 3 && k0 > 0 {
-                let mid = k0 + len / 2;
-                let s = (mid as f32 + self.queue_shift) * PERSON_STEP + gaps[mid];
-                if s < total {
-                    let (p, _) = path.at(s);
+            let len = if grouped {
+                let g = group_of(k0);
+                colors[k0..].iter().take_while(|(p, _)| self.st.group_id[*p] == g).count()
+            } else {
+                colors[k0..].iter().take_while(|(_, d)| *d == c).count()
+            };
+            let show = if grouped { len >= 2 } else { len >= 3 && k0 > 0 };
+            if show {
+                let mid = k0 + (len - 1) / 2;
+                if let Some(p) = pos[mid] {
                     let t = format!("×{len}");
                     let w = text_size(font, &t, 17.0).x + 14.0;
-                    rrect(p.x - w * 0.5, p.y - 30.0, w, 20.0, 10.0, alpha(shade(palette(c), 0.55), 0.9));
-                    text_c(font, &t, p.x, p.y - 20.0, 17.0, WHITE);
+                    // En quinconce quand les groupes se touchent.
+                    let y = if grouped { p.y - 26.0 - (shown % 2) as f32 * 19.0 } else { p.y - 30.0 };
+                    rrect(p.x - w * 0.5, y, w, 20.0, 10.0, alpha(shade(palette(c), 0.55), 0.92));
+                    text_c(font, &t, p.x, y + 10.0, 17.0, WHITE);
                     shown += 1;
                 }
             }
-            k0 += len;
+            k0 += len.max(1);
+        }
+        // Groupes : un trait relie la tête au véhicule qu'elle vise ; « ? » quand elle attend.
+        if grouped && self.outcome.is_none() {
+            if let Some(Some(h)) = pos.first() {
+                match self.st.boarding_target() {
+                    Some(v) if matches!(self.cars[v].mode, Mode::Parked { .. }) => {
+                        let to = self.cars[v].pos;
+                        let n = ((to - *h).length() / 14.0) as i32;
+                        for i in 1..n {
+                            let q = *h + (to - *h) * (i as f32 / n as f32);
+                            draw_circle(q.x, q.y, 2.5, Color::new(1.0, 1.0, 1.0, 0.75));
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
         // Tête de file : bulle avec sa couleur
         if let Some(c) = self.st.head_color() {
@@ -1602,6 +1739,13 @@ impl Play {
             draw_circle(b.x, b.y, 12.0, palette(c));
             if ctx.save.symbols {
                 symbol(b, 6.0, c, WHITE, 0.0);
+            }
+            // Groupes : la tête attend un véhicule qui ait assez de places pour tout le groupe.
+            if self.st.is_grouped() && self.st.boarding_target().is_none() && self.outcome.is_none() {
+                let q = b + vec2(24.0, -18.0);
+                draw_circle(q.x, q.y + 1.5, 11.0, Color::new(0.0, 0.0, 0.1, 0.2));
+                draw_circle(q.x, q.y, 11.0, rgb(255, 214, 64));
+                text_c(font, "?", q.x, q.y, 19.0, INK);
             }
         }
         // Compteur
@@ -1672,7 +1816,8 @@ impl Play {
         }
     }
 
-    fn draw_lot(&self, font: &Font) {
+    fn draw_lot(&self, ctx: &Ctx) {
+        let font = &ctx.fonts.main;
         let r = self.lay.ring;
         let lot = self.lay.lot;
         // Périphérique
@@ -1710,6 +1855,16 @@ impl Play {
             let off = if sh > 0.0 { vec2((sh * 70.0).sin() * 4.0, 0.0) } else { Vec2::ZERO };
             let next = g.cars.get(g.next).map(|&id| self.st.vehicles[id].color);
             draw_garage(font, center + off, c, g.dir, g.remaining(), next);
+        }
+        // Barrières
+        for (i, b) in self.st.barrier_states().iter().enumerate() {
+            let t_open = self.barrier_open_t.get(i).copied().unwrap_or(9.0);
+            if b.open && t_open > 0.6 {
+                continue;
+            }
+            let sh = self.barrier_shake.get(i).copied().unwrap_or(0.0);
+            let center = self.lay.cell_center((b.x, b.y)) + vec2((sh * 60.0).sin() * 5.0 * (sh / 0.45), 0.0);
+            draw_barrier(font, center, c, b.color, b.left, if b.open { (t_open / 0.6).min(1.0) } else { 0.0 }, ctx.save.symbols);
         }
     }
 
@@ -1805,12 +1960,30 @@ impl Play {
         let lang = ctx.lang;
         let k = ease_out_back((self.outcome_t / 0.35).min(1.0));
         let pulse = 0.5 + 0.5 * (self.time * 6.0).sin();
-        // La cause, en place : places pleines et tête de file sans véhicule.
-        for b in self.lay.bays.iter().take(self.st.unlocked) {
-            dashed_rrect(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0, 18.0, 4.0, 10.0, Color::new(1.0, 0.35, 0.3, 0.6 + 0.4 * pulse));
-        }
-        let (hp, _) = self.lay.crowd.at(self.queue_shift * PERSON_STEP);
-        draw_circle_lines(hp.x, hp.y, 18.0 + 4.0 * pulse, 4.0, Color::new(1.0, 0.3, 0.25, 0.9));
+        // La cause, en place.
+        let red = Color::new(1.0, 0.3, 0.25, 0.6 + 0.4 * pulse);
+        let reason = match self.st.defeat() {
+            Some(Defeat::LostSeat(id)) => {
+                let p = self.cars[id].pos;
+                draw_circle_lines(p.x, p.y, 54.0 + 6.0 * pulse, 5.0, red);
+                T::LoseLostSeat
+            }
+            Some(Defeat::NoMove) => {
+                for b in self.st.barrier_states().iter().filter(|b| !b.open) {
+                    let p = self.lay.cell_center((b.x, b.y));
+                    draw_circle_lines(p.x, p.y, self.lay.cell * 0.55 + 4.0 * pulse, 5.0, red);
+                }
+                T::LoseNoMove
+            }
+            _ => {
+                for b in self.lay.bays.iter().take(self.st.unlocked) {
+                    dashed_rrect(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0, 18.0, 4.0, 10.0, red);
+                }
+                let (hp, _) = self.lay.crowd.at(self.queue_shift * PERSON_STEP);
+                draw_circle_lines(hp.x, hp.y, 18.0 + 4.0 * pulse, 4.0, Color::new(1.0, 0.3, 0.25, 0.9));
+                T::LoseReason
+            }
+        };
         // Panneau
         let s = lose_sheet();
         let off = (1.0 - k) * 420.0;
@@ -1819,7 +1992,7 @@ impl Play {
         rrect(s.x, sy, s.w, s.h, 34.0, rgb(255, 250, 240));
         let t = tr(lang, T::Jam);
         text_c_outline(font, t, V_W * 0.5, sy + 46.0, fit_size(font, t, 54.0, s.w - 60.0), rgb(255, 120, 100), rgb(140, 30, 30));
-        text_wrap_c(font, tr(lang, T::LoseReason), V_W * 0.5, sy + 82.0, 23.0, s.w - 70.0, INK);
+        text_wrap_c(font, tr(lang, reason), V_W * 0.5, sy + 82.0, 23.0, s.w - 70.0, INK);
         // Frise des coups : verts tant que la partie restait gagnable, puis le coup fatal.
         let n = self.undo.len();
         if let Some(nr) = self.no_return {
@@ -2003,6 +2176,41 @@ fn confetti_part(p: Vec2, c: Color, v: Vec2) -> Particle {
     }
 }
 
+/// Barrière jouet sur une case : poteaux, barre rayée de sa couleur, et un disque avec le nombre de
+/// départs pleins qui manquent. `lift` va de 0 (fermée) à 1 (levée, effacée).
+fn draw_barrier(font: &Font, c: Vec2, cell: f32, color: u8, left: u32, lift: f32, symbols: bool) {
+    let col = palette(color);
+    let a = 1.0 - lift;
+    let hw = cell * 0.4;
+    let post = Color::new(0.18, 0.2, 0.28, a);
+    // Ombre de la barre fermée
+    if lift == 0.0 {
+        rrect(c.x - hw, c.y - cell * 0.06, 2.0 * hw, cell * 0.2, cell * 0.08, Color::new(0.0, 0.0, 0.1, 0.25));
+    }
+    // La barre pivote autour du poteau gauche.
+    let xf = Xf::new(vec2(c.x - hw, c.y - cell * 0.04), -lift * 1.35, 1.0);
+    let len = 2.0 * hw;
+    let th = cell * 0.22;
+    rrect_xf(&xf, len * 0.5, 0.0, len, th, th * 0.45, alpha(shade(col, 0.7), a));
+    rrect_xf(&xf, len * 0.5, -1.0, len - 3.0, th - 4.0, th * 0.4, alpha(col, a));
+    for k in [1.0f32, 3.0] {
+        rrect_xf(&xf, len * (k + 0.5) / 4.0, -1.0, len / 4.0 - 3.0, th - 5.0, 2.0, Color::new(1.0, 1.0, 1.0, 0.9 * a));
+    }
+    draw_circle(c.x - hw, c.y - cell * 0.04, cell * 0.09, post);
+    draw_circle(c.x + hw, c.y - cell * 0.04, cell * 0.06, alpha(post, a * (1.0 - lift)));
+    // Disque : départs qui manquent
+    if lift < 0.05 {
+        let p = vec2(c.x, c.y - cell * 0.04);
+        draw_circle(p.x, p.y + 2.0, cell * 0.21, Color::new(0.0, 0.0, 0.1, 0.25));
+        draw_circle(p.x, p.y, cell * 0.21, WHITE);
+        draw_circle(p.x, p.y, cell * 0.175, col);
+        text_c_outline(font, &left.to_string(), p.x, p.y, cell * 0.27, WHITE, shade(col, 0.45));
+        if symbols {
+            symbol(p + vec2(cell * 0.3, -cell * 0.24), cell * 0.07, color, WHITE, 0.0);
+        }
+    }
+}
+
 pub fn home_rect() -> Rect {
     Rect::new(16.0, 14.0, 64.0, 60.0)
 }
@@ -2148,7 +2356,7 @@ mod tests {
     use bouchon::logic::{LevelDef, VehicleDef};
 
     fn level(w: i32, h: i32) -> LevelDef {
-        LevelDef { w, h, vehicles: vec![VehicleDef { x: 0, y: 0, dir: 0, kind: 0, color: 0 }], garages: vec![], slots: 5, locked: 2, queue: vec![0; 4], tier: 0, par: 0 }
+        LevelDef { w, h, vehicles: vec![VehicleDef { x: 0, y: 0, dir: 0, kind: 0, color: 0 }], garages: vec![], slots: 5, locked: 2, queue: vec![0; 4], tier: 0, ..Default::default() }
     }
 
     #[test]

@@ -22,6 +22,9 @@
             pending = new TextEncoder().encode(String(langs[0] || ""));
             return pending.length;
         };
+        importObject.env.bouchon_vibrate = function (ms) {
+            try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { }
+        };
         importObject.env.bouchon_storage_set = function (kp, kl, vp, vl) {
             try { window.localStorage.setItem(str(kp, kl), str(vp, vl)); } catch (e) { }
         };

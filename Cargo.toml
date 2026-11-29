@@ -1,6 +1,6 @@
 [package]
 name = "bouchon"
-version = "0.2.3"
+version = "0.3.0"
 edition = "2021"
 description = "Bouchon ! — un puzzle de parking et de foule colorée, en Rust (web + Android)."
 license = "MIT"
@@ -49,6 +49,10 @@ build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
 min_sdk_version = 26
 android_version = 36
 target_sdk_version = 36
+
+# Vibrations (permission ordinaire, accordée à l'installation).
+[[package.metadata.android.permission]]
+name = "android.permission.VIBRATE"
 
 [package.metadata.android.application_attributes]
 "android:roundIcon" = "@mipmap/ic_launcher_round"

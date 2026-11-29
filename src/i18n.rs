@@ -70,6 +70,7 @@ pub enum T {
     Sound,
     Shapes,
     Fast,
+    Vibrations,
     Language,
     Difficulty,
     Easy,
@@ -93,6 +94,10 @@ pub enum T {
     BonusWon,
     Jam,
     LoseReason,
+    LoseNoMove,
+    LoseLostSeat,
+    BarriersIntro,
+    GroupsIntro,
     Retry,
     RescueUndo,
     RescueSlot,
@@ -144,7 +149,7 @@ pub enum T {
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 78] = [
+    pub const ALL: [T; 83] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -153,6 +158,7 @@ impl T {
         T::Sound,
         T::Shapes,
         T::Fast,
+        T::Vibrations,
         T::Language,
         T::Difficulty,
         T::Easy,
@@ -176,6 +182,10 @@ impl T {
         T::BonusWon,
         T::Jam,
         T::LoseReason,
+        T::LoseNoMove,
+        T::LoseLostSeat,
+        T::BarriersIntro,
+        T::GroupsIntro,
         T::Retry,
         T::RescueUndo,
         T::RescueSlot,
@@ -300,6 +310,13 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (Fast, Es) => "Rápido",
         (Fast, Va) => "Ràpid",
         (Fast, Ga) => "Tapa",
+
+        (Vibrations, Fr) => "Vibrations",
+        (Vibrations, En) => "Vibration",
+        (Vibrations, It) => "Vibrazione",
+        (Vibrations, Es) => "Vibración",
+        (Vibrations, Va) => "Vibració",
+        (Vibrations, Ga) => "Crith",
 
         (Language, Fr) => "Langue",
         (Language, En) => "Language",
@@ -461,6 +478,34 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (LoseReason, Es) => "No queda sitio y nadie puede subir.",
         (LoseReason, Va) => "No queda lloc i ningú pot pujar.",
         (LoseReason, Ga) => "Níl aon spás fágtha agus ní féidir le héinne dul isteach.",
+
+        (GroupsIntro, Fr) => "Les groupes montent ensemble : il leur faut un véhicule avec assez de places libres pour tout le groupe.",
+        (GroupsIntro, En) => "Groups board together: they need a vehicle with enough free seats for the whole group.",
+        (GroupsIntro, It) => "I gruppi salgono insieme: serve un veicolo con abbastanza posti liberi per tutto il gruppo.",
+        (GroupsIntro, Es) => "Los grupos suben juntos: necesitan un vehículo con sitio libre para todo el grupo.",
+        (GroupsIntro, Va) => "Els grups pugen junts: necessiten un vehicle amb prou seients lliures per a tot el grup.",
+        (GroupsIntro, Ga) => "Téann grúpaí isteach le chéile: teastaíonn feithicil uathu a bhfuil dóthain suíochán saor inti don ghrúpa ar fad.",
+
+        (BarriersIntro, Fr) => "Une barrière se lève quand assez de véhicules de sa couleur sont partis pleins (le chiffre).",
+        (BarriersIntro, En) => "A barrier lifts once enough vehicles of its colour have left full (the number).",
+        (BarriersIntro, It) => "Una sbarra si alza quando abbastanza veicoli del suo colore sono partiti pieni (il numero).",
+        (BarriersIntro, Es) => "Una barrera se levanta cuando han salido llenos bastantes vehículos de su color (el número).",
+        (BarriersIntro, Va) => "Una barrera s'alça quan han eixit plens prou vehicles del seu color (el número).",
+        (BarriersIntro, Ga) => "Ardaítear bacainn nuair a bhíonn dóthain feithiclí dá dath imithe agus iad lán (an uimhir).",
+
+        (LoseLostSeat, Fr) => "Siège perdu : ce véhicule ne pourra plus jamais se remplir.",
+        (LoseLostSeat, En) => "Lost seat: this vehicle can never be filled now.",
+        (LoseLostSeat, It) => "Posto perso: questo veicolo non potrà più riempirsi.",
+        (LoseLostSeat, Es) => "Asiento perdido: este vehículo ya no podrá llenarse.",
+        (LoseLostSeat, Va) => "Seient perdut: este vehicle ja no es podrà omplir.",
+        (LoseLostSeat, Ga) => "Suíochán caillte: ní féidir an fheithicil seo a líonadh anois.",
+
+        (LoseNoMove, Fr) => "Plus aucun coup : les voies restantes sont barrées et personne ne peut monter.",
+        (LoseNoMove, En) => "No move left: the remaining lanes are barred and nobody can board.",
+        (LoseNoMove, It) => "Nessuna mossa: le corsie rimaste sono sbarrate e nessuno può salire.",
+        (LoseNoMove, Es) => "No quedan movimientos: los carriles restantes están cortados y nadie puede subir.",
+        (LoseNoMove, Va) => "No queden moviments: els carrils que queden estan tallats i ningú no pot pujar.",
+        (LoseNoMove, Ga) => "Níl beart ar bith fágtha: tá na lánaí eile faoi bhac agus ní féidir le duine ar bith dul isteach.",
 
         (Retry, Fr) => "Recommencer",
         (Retry, En) => "Try again",

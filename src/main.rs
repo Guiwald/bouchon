@@ -2,6 +2,7 @@
 
 mod cosmetics;
 mod gfx;
+mod haptics;
 mod i18n;
 mod play;
 mod save;
@@ -119,7 +120,7 @@ fn demo_level() -> LevelDef {
     for (c, &n) in seats.iter().enumerate() {
         queue.extend(std::iter::repeat(c as u8).take(n as usize));
     }
-    LevelDef { w: 6, h: 7, vehicles, garages, slots: 5, locked: 2, queue, tier: 1, par: 0 }
+    LevelDef { w: 6, h: 7, vehicles, garages, slots: 5, locked: 2, queue, tier: 1, ..Default::default() }
 }
 
 /// Langue au démarrage : celle choisie par le joueur, sinon celle du système, sinon le français.
@@ -340,18 +341,20 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
         ctx.toast = None;
     }
 
-    // Réglages : son, formes, vitesse, langue
-    let bw = 152.0;
-    let x0 = V_W * 0.5 - (4.0 * bw + 30.0) * 0.5;
-    let snd_r = Rect::new(x0, 1062.0, bw, 80.0);
-    let sym_r = Rect::new(x0 + bw + 10.0, 1062.0, bw, 80.0);
-    let fast_r = Rect::new(x0 + 2.0 * (bw + 10.0), 1062.0, bw, 80.0);
-    let lang_r = Rect::new(x0 + 3.0 * (bw + 10.0), 1062.0, bw, 80.0);
-    for (k, r) in [snd_r, sym_r, fast_r, lang_r].into_iter().enumerate() {
+    // Réglages, sur deux rangées : son, vibrations, formes ; vitesse, langue.
+    let bw = 196.0;
+    let x0 = V_W * 0.5 - (3.0 * bw + 20.0) * 0.5;
+    let snd_r = Rect::new(x0, 1052.0, bw, 74.0);
+    let vib_r = Rect::new(x0 + bw + 10.0, 1052.0, bw, 74.0);
+    let sym_r = Rect::new(x0 + 2.0 * (bw + 10.0), 1052.0, bw, 74.0);
+    let fast_r = Rect::new(V_W * 0.5 - bw - 5.0, 1136.0, bw, 74.0);
+    let lang_r = Rect::new(V_W * 0.5 + 5.0, 1136.0, bw, 74.0);
+    for (k, r) in [snd_r, sym_r, fast_r, lang_r, vib_r].into_iter().enumerate() {
         let on = match k {
             0 => ctx.save.sound,
             1 => ctx.save.symbols,
             2 => ctx.save.fast,
+            4 => !ctx.save.no_vibrate,
             _ => true,
         };
         let pressed = pressed_on(r, mouse);
@@ -374,6 +377,18 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
                 }
                 tr(lang, T::Fast)
             }
+            4 => {
+                // Téléphone qui vibre
+                rrect(ic.x - 8.0, ic.y - 14.0, 16.0, 28.0, 4.0, INK);
+                rrect(ic.x - 5.0, ic.y - 10.0, 10.0, 18.0, 2.0, WHITE);
+                if on {
+                    for sx in [-1.0f32, 1.0] {
+                        draw_line(ic.x + sx * 13.0, ic.y - 7.0, ic.x + sx * 13.0, ic.y + 7.0, 2.5, INK);
+                        draw_line(ic.x + sx * 18.0, ic.y - 4.0, ic.x + sx * 18.0, ic.y + 4.0, 2.5, INK);
+                    }
+                }
+                tr(lang, T::Vibrations)
+            }
             _ => {
                 draw_circle_lines(ic.x, ic.y, 15.0, 3.0, INK);
                 draw_line(ic.x - 15.0, ic.y, ic.x + 15.0, ic.y, 2.5, INK);
@@ -381,9 +396,9 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
                 lang.name()
             }
         };
-        text_c(font, label, r.x + 34.0 + (r.w - 34.0) * 0.5 + 6.0, r.y + r.h * 0.5 + dy, fit_size(font, label, 24.0, r.w - 74.0), INK);
+        text_c(font, label, r.x + 34.0 + (r.w - 34.0) * 0.5 + 8.0, r.y + r.h * 0.5 + dy, fit_size(font, label, 25.0, r.w - 84.0), INK);
     }
-    text_c(font, concat!("v", env!("CARGO_PKG_VERSION")), V_W * 0.5, 1236.0, 20.0, Color::new(0.1, 0.2, 0.1, 0.5));
+    text_c(font, concat!("v", env!("CARGO_PKG_VERSION")), V_W * 0.5, 1240.0, 18.0, Color::new(0.1, 0.2, 0.1, 0.5));
 
     if is_key_pressed(KeyCode::D) {
         let level = demo_level();
@@ -435,6 +450,12 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     if sym_r.contains(m) {
         ctx.save.symbols = !ctx.save.symbols;
         ctx.audio.play(Sfx::Click);
+        ctx.save.store();
+    }
+    if vib_r.contains(m) {
+        ctx.save.no_vibrate = !ctx.save.no_vibrate;
+        ctx.audio.play(Sfx::Click);
+        ctx.save.buzz(25);
         ctx.save.store();
     }
     if fast_r.contains(m) {

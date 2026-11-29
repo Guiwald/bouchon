@@ -59,6 +59,9 @@ pub struct SaveData {
     /// Animations accélérées.
     #[nserde(default)]
     pub fast: bool,
+    /// Vibrations coupées (elles sont actives par défaut).
+    #[nserde(default)]
+    pub no_vibrate: bool,
 }
 
 /// Niveaux du chapitre 1 ; le chapitre 2 suit.
@@ -114,6 +117,7 @@ impl Default for SaveData {
             equipped: Vec::new(),
             unlocked2: vec![CHAPTER_LEN as u32; SKILLS],
             fast: false,
+            no_vibrate: false,
         }
     }
 }
@@ -307,6 +311,13 @@ impl SaveData {
                 WinGift::Star
             }
             None => WinGift::None,
+        }
+    }
+
+    /// Vibre `ms` millisecondes si le joueur n'a pas coupé les vibrations.
+    pub fn buzz(&self, ms: u32) {
+        if !self.no_vibrate {
+            crate::haptics::vibrate(ms);
         }
     }
 
