@@ -34,7 +34,29 @@ pub struct SaveData {
     /// Victoires au total (campagnes et mode infini, toutes difficultés) : elles débloquent les bonus.
     #[nserde(default)]
     pub wins: u32,
+    /// Par difficulté : meilleur nombre d'étoiles de chaque niveau de campagne (0 : jamais gagné, ou
+    /// gagné avant que les étoiles existent).
+    #[nserde(default)]
+    pub stars: Vec<Vec<u8>>,
+    /// Étoiles à dépenser dans la boutique.
+    #[nserde(default)]
+    pub star_wallet: u32,
+    /// Étoiles gagnées depuis le début (les dépenses ne les retirent pas) : elles ouvrent des contenus.
+    #[nserde(default)]
+    pub stars_earned: u32,
+    /// Faux dans les sauvegardes d'avant les étoiles (voir `upgrade`).
+    #[nserde(default)]
+    pub stars_init: bool,
+    /// Cosmétiques achetés (identifiants de `cosmetics::ITEMS`).
+    #[nserde(default)]
+    pub owned: Vec<String>,
+    /// Cosmétiques choisis (un par catégorie au plus).
+    #[nserde(default)]
+    pub equipped: Vec<String>,
 }
+
+/// Étoiles gagnées (au total) qui ouvrent le mode Expert.
+pub const EXPERT_STARS: u32 = 45;
 
 /// Bonus : annuler, place en plus, aimant (même ordre que `SaveData::boosters`).
 pub const BOOSTERS: usize = 3;
@@ -71,6 +93,12 @@ impl Default for SaveData {
             hints: Vec::new(),
             campaign_ver: CAMPAIGN_VERSION.to_vec(),
             wins: 0,
+            stars: vec![Vec::new(); SKILLS],
+            star_wallet: 0,
+            stars_earned: 0,
+            stars_init: true,
+            owned: Vec::new(),
+            equipped: Vec::new(),
         }
     }
 }
@@ -86,9 +114,9 @@ impl SaveData {
         s
     }
 
-    /// Remet d'aplomb une sauvegarde lue : tailles des tableaux, bornes, et progression effacée pour
-    /// chaque campagne dont les niveaux ont changé depuis. Renvoie `true` si une campagne a été remise
-    /// à zéro.
+    /// Remet d'aplomb une sauvegarde lue : tailles des tableaux, bornes, étoiles des anciennes
+    /// sauvegardes, et progression effacée pour chaque campagne dont les niveaux ont changé depuis.
+    /// Renvoie `true` si quelque chose a changé (à enregistrer).
     fn upgrade(&mut self) -> bool {
         let s = self;
         // Sauvegarde de la v0.1 : on y jouait avec les trois bonus. On compte ses victoires connues, et
@@ -99,6 +127,15 @@ impl SaveData {
             s.wins = s.wins.max(done as u32 + endless).max(BOOSTER_UNLOCK[BOOSTERS - 1]);
         }
         s.boosters.resize(BOOSTERS, 0);
+        s.stars.resize(SKILLS, Vec::new());
+        // Sauvegarde d'avant les étoiles : ses victoires passées valent des étoiles.
+        let mut changed = false;
+        if !s.stars_init {
+            s.stars_earned = s.stars_earned.max(2 * s.wins);
+            s.star_wallet += s.wins;
+            s.stars_init = true;
+            changed = true;
+        }
         s.unlocked.resize(SKILLS, 0);
         s.done.resize(SKILLS, Vec::new());
         s.endless.resize(SKILLS, 1);
@@ -108,16 +145,16 @@ impl SaveData {
         }
         s.skill = s.skill.min(SKILLS as u8 - 1);
         s.campaign_ver.resize(SKILLS, 1);
-        let mut reset = false;
         for sk in 0..SKILLS {
             if s.campaign_ver[sk] != CAMPAIGN_VERSION[sk] {
                 s.unlocked[sk] = 0;
                 s.done[sk].clear();
+                s.stars[sk].clear();
                 s.campaign_ver[sk] = CAMPAIGN_VERSION[sk];
-                reset = true;
+                changed = true;
             }
         }
-        reset
+        changed
     }
 
     pub fn store(&self) {
@@ -150,10 +187,46 @@ impl SaveData {
         self.endless[self.sk()]
     }
 
-    pub fn endless_won(&mut self, n: u32) {
+    pub fn endless_won(&mut self, n: u32, stars: u8) -> u32 {
         let sk = self.sk();
         self.endless[sk] = n + 1;
         self.endless_best[sk] = self.endless_best[sk].max(n);
+        self.add_stars(stars as u32)
+    }
+
+    /// Niveau de campagne gagné avec `stars` étoiles : enregistre la victoire et le meilleur score.
+    /// Renvoie les étoiles nouvellement gagnées (seule l'amélioration compte).
+    pub fn campaign_won(&mut self, i: usize, stars: u8) -> u32 {
+        let before = self.level_stars(i);
+        self.set_done(i);
+        let sk = self.sk();
+        let st = &mut self.stars[sk];
+        if st.len() <= i {
+            st.resize(i + 1, 0);
+        }
+        st[i] = before.max(stars);
+        self.add_stars(stars.saturating_sub(before) as u32)
+    }
+
+    /// Meilleur nombre d'étoiles d'un niveau de campagne ; un niveau gagné avant les étoiles en vaut 1.
+    pub fn level_stars(&self, i: usize) -> u8 {
+        let s = self.stars[self.sk()].get(i).copied().unwrap_or(0);
+        if s == 0 && self.is_done(i) {
+            1
+        } else {
+            s
+        }
+    }
+
+    fn add_stars(&mut self, n: u32) -> u32 {
+        self.star_wallet += n;
+        self.stars_earned += n;
+        n
+    }
+
+    /// Une difficulté est-elle ouverte ? Expert demande `EXPERT_STARS` étoiles gagnées.
+    pub fn skill_open(&self, sk: usize) -> bool {
+        sk != Skill::Expert.index() || self.stars_earned >= EXPERT_STARS
     }
 
     pub fn booster_unlocked(&self, b: usize) -> bool {
@@ -301,6 +374,32 @@ mod tests {
         assert!(!s.upgrade());
         let again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
         assert_eq!(again.campaign_ver, CAMPAIGN_VERSION.to_vec());
+    }
+
+    /// Seule l'amélioration rapporte des étoiles ; la réserve et le total suivent.
+    #[test]
+    fn stars_count_once_per_level() {
+        let mut s = SaveData::default();
+        assert_eq!(s.campaign_won(4, 1), 1);
+        assert_eq!(s.campaign_won(4, 3), 2);
+        assert_eq!(s.campaign_won(4, 2), 0);
+        assert_eq!(s.level_stars(4), 3);
+        assert_eq!(s.endless_won(1, 2), 2);
+        assert_eq!((s.star_wallet, s.stars_earned), (5, 5));
+        assert!(!s.skill_open(Skill::Expert.index()) && s.skill_open(Skill::Hard.index()));
+        s.stars_earned = EXPERT_STARS;
+        assert!(s.skill_open(Skill::Expert.index()));
+    }
+
+    /// Une sauvegarde d'avant les étoiles reçoit des étoiles pour ses victoires passées.
+    #[test]
+    fn old_save_gets_stars_for_past_wins() {
+        let v022 = r#"{"skill":1,"lang":"fr","unlocked":[0,0,0,0],"done":[[],[],[],[]],"endless":[1,1,1,1],"endless_best":[0,0,0,0],"boosters":[5,5,5],"sound":true,"symbols":true,"hints":[],"campaign_ver":[1,2,2,1],"wins":85}"#;
+        let mut s = SaveData::deserialize_json(v022).unwrap();
+        assert!(s.upgrade());
+        assert_eq!((s.star_wallet, s.stars_earned), (85, 170));
+        assert!(s.skill_open(Skill::Expert.index()));
+        assert!(!s.upgrade());
     }
 
     #[test]

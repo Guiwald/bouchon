@@ -20,6 +20,12 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   3 victoires), *+ Place* ouvre une place cadenassée (après 7), *Aimant* fait passer devant les passagers qui
   rempliront les véhicules déjà garés (après 12). Deux sont offerts au déblocage, puis chaque victoire rapporte
   celui dont la réserve est la plus basse (5 au plus).
+- **Étoiles** : ★ niveau gagné, ★★ sans bonus, ★★★ sans bonus et sans jamais occuper plus de places que le
+  « par » (le minimum calculé par le solveur, marqué par une barre dorée au-dessus des places). Seule
+  l'amélioration d'un niveau rapporte des étoiles.
+- **Boutique** : les étoiles s'y dépensent en cosmétiques (motifs de voitures, thèmes de parking, chapeaux de
+  la foule, effets de victoire), qui apparaissent au fil des victoires, et en bonus (6 étoiles l'un). Le mode
+  Expert s'ouvre à 45 étoiles gagnées.
 - Après quelques échecs sur un niveau (2 en Facile, 5 en Expert), un coup de pouce montre les premiers coups
   d'une solution.
 - Une forme par couleur (rond, triangle, carré…) aide à distinguer les couleurs ; désactivable dans le menu.

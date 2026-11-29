@@ -51,12 +51,73 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
 
 pub const INK: Color = rgb(38, 42, 64);
 pub const GLASS: Color = rgb(44, 58, 92);
-pub const ASPHALT: Color = rgb(84, 92, 114);
-pub const ASPHALT_DARK: Color = rgb(66, 72, 92);
-pub const GRASS: Color = rgb(128, 196, 104);
-pub const GRASS_DARK: Color = rgb(104, 172, 86);
-pub const PLAZA: Color = rgb(244, 230, 200);
-pub const PLAZA_DARK: Color = rgb(228, 210, 172);
+// ---------------------------------------------------------------------------------------------------
+// Cosmétiques : l'apparence choisie dans la boutique (motif des voitures, thème du parking, chapeaux
+// de la foule, effet de victoire). Les couleurs de jeu ne changent jamais.
+// ---------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    pub car: u8,
+    pub lot: u8,
+    pub crowd: u8,
+    pub win: u8,
+}
+
+thread_local! {
+    static LOOK: std::cell::Cell<Look> = const { std::cell::Cell::new(Look { car: 0, lot: 0, crowd: 0, win: 0 }) };
+}
+
+pub fn set_look(l: Look) {
+    LOOK.with(|c| c.set(l));
+}
+
+pub fn look() -> Look {
+    LOOK.with(|c| c.get())
+}
+
+/// Couleurs d'un thème de parking.
+#[derive(Clone, Copy)]
+pub struct Theme {
+    pub asphalt: Color,
+    pub asphalt_dark: Color,
+    pub grass: Color,
+    pub grass_dark: Color,
+    pub plaza: Color,
+    pub plaza_dark: Color,
+}
+
+/// Classique, nuit, plage, neige, bonbon.
+pub const THEMES: [Theme; 5] = [
+    Theme { asphalt: rgb(84, 92, 114), asphalt_dark: rgb(66, 72, 92), grass: rgb(128, 196, 104), grass_dark: rgb(104, 172, 86), plaza: rgb(244, 230, 200), plaza_dark: rgb(228, 210, 172) },
+    Theme { asphalt: rgb(52, 58, 86), asphalt_dark: rgb(36, 40, 64), grass: rgb(48, 82, 92), grass_dark: rgb(40, 70, 80), plaza: rgb(226, 222, 236), plaza_dark: rgb(200, 196, 218) },
+    Theme { asphalt: rgb(176, 150, 112), asphalt_dark: rgb(150, 124, 90), grass: rgb(96, 190, 214), grass_dark: rgb(80, 172, 200), plaza: rgb(250, 236, 200), plaza_dark: rgb(236, 214, 168) },
+    Theme { asphalt: rgb(110, 124, 150), asphalt_dark: rgb(88, 100, 126), grass: rgb(232, 240, 250), grass_dark: rgb(214, 226, 242), plaza: rgb(246, 248, 255), plaza_dark: rgb(222, 230, 246) },
+    Theme { asphalt: rgb(150, 112, 156), asphalt_dark: rgb(124, 90, 132), grass: rgb(170, 226, 196), grass_dark: rgb(150, 212, 180), plaza: rgb(255, 236, 244), plaza_dark: rgb(244, 210, 226) },
+];
+
+pub fn theme() -> Theme {
+    THEMES[(look().lot as usize).min(THEMES.len() - 1)]
+}
+
+pub fn asphalt() -> Color {
+    theme().asphalt
+}
+pub fn asphalt_dark() -> Color {
+    theme().asphalt_dark
+}
+pub fn grass() -> Color {
+    theme().grass
+}
+pub fn grass_dark() -> Color {
+    theme().grass_dark
+}
+pub fn plaza() -> Color {
+    theme().plaza
+}
+pub fn plaza_dark() -> Color {
+    theme().plaza_dark
+}
 
 // ---------------------------------------------------------------------------------------------------
 // Transformations et formes
@@ -262,6 +323,8 @@ pub fn draw_vehicle(xf: &Xf, cells: i32, len: f32, wid: f32, color: Color, arrow
             }
         }
     }
+    // Motif par-dessus le toit (comme un autocollant), sous la flèche.
+    draw_pattern(xf, look().car, cells, len, wid, color, a);
     if let Some(ac) = arrow {
         let size = (wid * 0.62).min(len * 0.6);
         let cy = if cells == 1 { len * 0.07 } else { 0.0 };
@@ -274,10 +337,127 @@ pub fn draw_vehicle(xf: &Xf, cells: i32, len: f32, wid: f32, color: Color, arrow
 // ---------------------------------------------------------------------------------------------------
 
 pub fn draw_person(p: Vec2, color: Color, s: f32) {
+    draw_person_as(p, color, s, look().crowd);
+}
+
+/// Une personne vue de dessus, avec le couvre-chef `hat` (0 : tête nue).
+pub fn draw_person_as(p: Vec2, color: Color, s: f32, hat: u8) {
     draw_circle(p.x + 1.5 * s, p.y + 3.0 * s, 8.5 * s, Color::new(0.0, 0.0, 0.1, 0.2));
     draw_circle(p.x, p.y, 8.8 * s, shade(color, 0.66));
     draw_circle(p.x, p.y - 0.6 * s, 7.4 * s, color);
     draw_circle(p.x - 2.4 * s, p.y - 3.4 * s, 2.6 * s, Color::new(1.0, 1.0, 1.0, 0.5));
+    match hat {
+        // Casquette : calotte foncée et visière.
+        1 => {
+            rrect(p.x - 7.0 * s, p.y - 1.0 * s, 14.0 * s, 4.5 * s, 2.0 * s, shade(color, 0.45));
+            draw_circle(p.x, p.y - 2.5 * s, 5.6 * s, shade(color, 0.55));
+            draw_circle(p.x - 1.6 * s, p.y - 4.2 * s, 1.6 * s, Color::new(1.0, 1.0, 1.0, 0.35));
+        }
+        // Chapeau de fête : cône rayé et pompon.
+        2 => {
+            let top = vec2(p.x, p.y - 17.0 * s);
+            let (l, r) = (vec2(p.x - 6.5 * s, p.y - 3.5 * s), vec2(p.x + 6.5 * s, p.y - 3.5 * s));
+            draw_triangle(top, l, r, rgb(255, 214, 64));
+            draw_triangle(top + (l - top) * 0.55, l, top + (r - top) * 0.55, rgb(240, 110, 90));
+            draw_triangle(top + (l - top) * 0.55, top + (r - top) * 0.55, r, rgb(240, 110, 90));
+            draw_circle(top.x, top.y, 2.6 * s, WHITE);
+        }
+        // Nœud blanc.
+        3 => {
+            let c = vec2(p.x + 3.5 * s, p.y - 6.0 * s);
+            draw_triangle(c, c + vec2(-6.0 * s, -4.0 * s), c + vec2(-6.0 * s, 4.0 * s), WHITE);
+            draw_triangle(c, c + vec2(6.0 * s, -4.0 * s), c + vec2(6.0 * s, 4.0 * s), WHITE);
+            draw_circle(c.x, c.y, 1.9 * s, shade(color, 0.5));
+        }
+        // Couronne dorée.
+        4 => {
+            let gold = rgb(255, 205, 50);
+            let (y0, w) = (p.y - 5.0 * s, 6.5 * s);
+            rrect(p.x - w, y0 - 3.0 * s, 2.0 * w, 5.0 * s, 1.0 * s, gold);
+            for k in 0..3 {
+                let x = p.x - w + 1.2 * s + k as f32 * (w - 1.2 * s);
+                draw_triangle(vec2(x - 2.6 * s, y0 - 2.5 * s), vec2(x + 2.6 * s, y0 - 2.5 * s), vec2(x, y0 - 8.5 * s), gold);
+            }
+            draw_circle(p.x, y0 - 0.5 * s, 1.3 * s, rgb(236, 90, 120));
+        }
+        _ => {}
+    }
+}
+
+/// Étoile pleine (repère local d'un `Xf`).
+pub fn star_xf(xf: &Xf, x: f32, y: f32, r: f32, col: Color) {
+    let c = xf.p(x, y);
+    for i in 0..10 {
+        let a0 = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0 + xf.rot;
+        let a1 = a0 + std::f32::consts::PI / 5.0;
+        let r0 = if i % 2 == 0 { r } else { r * 0.45 } * xf.s;
+        let r1 = if i % 2 == 0 { r * 0.45 } else { r } * xf.s;
+        draw_triangle(c, c + vec2(a0.cos(), a0.sin()) * r0, c + vec2(a1.cos(), a1.sin()) * r1, col);
+    }
+}
+
+/// Cœur plein centré sur `c`.
+pub fn heart(c: Vec2, r: f32, col: Color) {
+    draw_circle(c.x - r * 0.48, c.y - r * 0.2, r * 0.55, col);
+    draw_circle(c.x + r * 0.48, c.y - r * 0.2, r * 0.55, col);
+    draw_triangle(vec2(c.x - r * 1.0, c.y - r * 0.02), vec2(c.x + r * 1.0, c.y - r * 0.02), vec2(c.x, c.y + r * 1.05), col);
+}
+
+/// Motif de carrosserie : 1 bandes, 2 pois, 3 damier, 4 flammes, 5 étoiles. Repère : x en travers,
+/// y en long, l'avant vers y négatif. Le motif garde la teinte du véhicule (couleur de jeu).
+fn draw_pattern(xf: &Xf, pattern: u8, cells: i32, len: f32, wid: f32, color: Color, a: f32) {
+    if pattern == 0 {
+        return;
+    }
+    let lum = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b;
+    let pc = if lum > 0.62 { alpha(shade(color, 0.6), 0.9 * a) } else { Color::new(1.0, 1.0, 1.0, 0.5 * a) };
+    let (hl, hw) = (len * 0.5 - 4.0, wid * 0.5 - 4.0);
+    match pattern {
+        1 => {
+            for sx in [-1.0f32, 1.0] {
+                rrect_xf(xf, sx * wid * 0.13, -1.0, wid * 0.1, len - 12.0, 2.0, pc);
+            }
+        }
+        2 => {
+            let step = wid * 0.34;
+            let n = ((len - 10.0) / step) as i32;
+            for i in 0..n {
+                let y = -hl + step * 0.6 + i as f32 * step;
+                let xs: &[f32] = if i % 2 == 0 { &[-0.25, 0.25] } else { &[0.0] };
+                for &x in xs {
+                    circle_xf(xf, x * wid, y, wid * 0.075, pc);
+                }
+            }
+        }
+        3 => {
+            let sq = wid * 0.15;
+            let cols = ((2.0 * hw) / sq) as i32;
+            for (band, y0) in [(0, -hl + 2.0), (1, hl - 2.0 * sq - 2.0)] {
+                for row in 0..2 {
+                    for c in 0..cols {
+                        if (row + c + band) % 2 == 0 {
+                            let x = -hw + sq * 0.5 + c as f32 * sq;
+                            rrect_xf(xf, x, y0 + sq * (row as f32 + 0.5), sq, sq, 0.5, pc);
+                        }
+                    }
+                }
+            }
+        }
+        4 => {
+            let depth = len * if cells == 1 { 0.42 } else { 0.28 };
+            for (x, d) in [(-0.3f32, 0.75f32), (0.0, 1.0), (0.3, 0.75)] {
+                tri_xf(xf, (x * wid - wid * 0.14, -hl), (x * wid + wid * 0.14, -hl), (x * wid, -hl + depth * d), pc);
+            }
+        }
+        _ => {
+            let n = cells.max(1) * 2;
+            for i in 0..n {
+                let y = -hl + (i as f32 + 0.5) * (2.0 * hl) / n as f32;
+                let x = if i % 2 == 0 { -wid * 0.2 } else { wid * 0.2 };
+                star_xf(xf, x, y, wid * 0.11, pc);
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------

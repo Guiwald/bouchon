@@ -234,6 +234,18 @@ Temps de génération en natif (`timing_sweep` : niveaux 1 à 60, 25 graines cha
 Apple Silicon) : moyenne 0,2 / 8,6 / 11,1 ms, pire cas 3 / 38 / 48 ms (Facile / Normal /
 Difficile). Le module WASM est environ 1,5 fois plus lent : largement sous le budget de 300 ms.
 
+## Le par et les étoiles
+
+Chaque niveau porte un **par** (`LevelDef::par`) : le plus petit nombre de places occupées en même
+temps qui suffit pour gagner, d'après le solveur (`gen::compute_par`). En campagne, il est calculé
+hors ligne avec un budget de 300 000 nœuds (`cargo run --release --example genlevels -- --par`
+le recalcule sans toucher aux niveaux) ; en mode infini, à la génération, avec 6 000 nœuds (c'est
+alors une borne haute, toujours atteignable).
+
+En jeu, l'occupation se mesure comme dans le solveur : avant chaque coup, les embarquements possibles
+sont faits, puis on compte les places prises après le coup. Un joueur rapide n'est donc pas pénalisé
+par les animations. ★★★ demande de ne jamais dépasser le par, sans bonus.
+
 ## Tests
 
 ```sh

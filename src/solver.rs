@@ -926,7 +926,7 @@ mod tests {
         loop {
             let (w, h) = (rng.range(2, 4), rng.range(2, if max_vehicles > 6 { 5 } else { 4 }));
             let colors = rng.range(1, 3) as usize;
-            let mut l = LevelDef { w, h, vehicles: vec![], garages: vec![], slots: rng.range(1, 3) as u8, locked: 0, queue: vec![], tier: 0 };
+            let mut l = LevelDef { w, h, vehicles: vec![], garages: vec![], slots: rng.range(1, 3) as u8, locked: 0, queue: vec![], tier: 0, par: 0 };
             let nv = rng.range(1, max_vehicles as i32) as usize;
             for _ in 0..nv * 4 {
                 if l.vehicles.len() >= nv {
@@ -1049,6 +1049,7 @@ mod tests {
             locked: 0,
             queue: vec![0, 0, 0, 0, 1, 1, 1, 1],
             tier: 0,
+            par: 0,
         };
         match solve(&l, 1000) {
             Solve::Solved(p) => {
@@ -1079,6 +1080,7 @@ mod tests {
             locked: 1,
             queue: vec![0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2],
             tier: 0,
+            par: 0,
         };
         l.validate().unwrap();
         assert_eq!(solve(&l, 10_000), Solve::Unsolvable);
@@ -1100,6 +1102,7 @@ mod tests {
             locked: 0,
             queue: [vec![0; 8], vec![1; 4]].concat(),
             tier: 0,
+            par: 0,
         };
         l.validate().unwrap();
         match solve(&l, 1000) {
@@ -1118,6 +1121,7 @@ mod tests {
             locked: 0,
             queue: vec![0; 4],
             tier: 0,
+            par: 0,
         };
         assert_eq!(solve(&l2, 1000), Solve::Unsolvable);
         assert_eq!(oracle(&l2), Some(false));
@@ -1134,6 +1138,7 @@ mod tests {
             locked: 0,
             queue: [vec![0; 4], vec![1; 8]].concat(),
             tier: 0,
+            par: 0,
         };
         let mut st = GameState::new(&l);
         st.tap(2);

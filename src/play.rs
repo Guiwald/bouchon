@@ -313,6 +313,8 @@ struct Particle {
     rot: f32,
     spin: f32,
     confetti: bool,
+    /// Forme d'un confetti : 0 rectangle, 1 étoile, 2 cœur, 3 étincelle (feu d'artifice).
+    shape: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -371,6 +373,14 @@ pub struct Play {
     card_t: f32,
     /// Halo sur un bouton de bonus qu'on vient de présenter.
     booster_pulse: [f32; BOOSTERS],
+    /// Plus grand nombre de places occupées en même temps, mesuré comme le solveur (embarquements
+    /// en attente faits d'abord) : sert à la 3e étoile.
+    peak: usize,
+    /// Un bonus a servi : plus que 1 étoile possible.
+    boosted: bool,
+    /// Étoiles obtenues, et nouvelles étoiles gagnées (à la victoire).
+    stars: u8,
+    star_gain: u32,
 }
 
 impl Play {
@@ -405,6 +415,10 @@ impl Play {
             intro_card: None,
             card_t: 0.0,
             booster_pulse: [0.0; BOOSTERS],
+            peak: 0,
+            boosted: false,
+            stars: 0,
+            star_gain: 0,
         };
         p.sync_visuals();
         p.intro_hints(ctx);
@@ -427,6 +441,12 @@ impl Play {
         }
         if i == 1 {
             self.banner = Some((tr(ctx.lang, T::Tuto2).into(), 7.0));
+            return;
+        }
+        if i >= 3 && !ctx.save.seen("stars") {
+            ctx.save.mark_seen("stars");
+            ctx.save.store();
+            self.banner = Some((tr(ctx.lang, T::StarsHint).into(), 9.0));
             return;
         }
         let has_long = self.level.vehicles.iter().any(|v| v.kind > 0);
@@ -545,19 +565,17 @@ impl Play {
                         self.outcome = Some(Outcome::Won);
                         ctx.audio.play(Sfx::Win);
                         // La victoire est enregistrée tout de suite, quel que soit le bouton touché ensuite.
-                        match self.kind {
-                            PlayKind::Campaign(i) => ctx.save.set_done(i),
-                            PlayKind::Endless(n) if n > 0 => ctx.save.endless_won(n),
-                            PlayKind::Endless(_) => {}
-                        }
+                        self.stars = self.potential_stars();
+                        self.star_gain = match self.kind {
+                            PlayKind::Campaign(i) => ctx.save.campaign_won(i, self.stars),
+                            PlayKind::Endless(n) if n > 0 => ctx.save.endless_won(n, self.stars),
+                            PlayKind::Endless(_) => 0,
+                        };
                         if !matches!(self.kind, PlayKind::Endless(0)) {
                             self.gift = ctx.save.record_win();
                         }
                         ctx.save.store();
-                        for _ in 0..120 {
-                            let c = palette(rand::gen_range(0, 8) as u8);
-                            self.confetti(vec2(rand::gen_range(60.0, 660.0), -20.0), c, vec2(rand::gen_range(-60.0, 60.0), rand::gen_range(100.0, 380.0)));
-                        }
+                        self.win_effect();
                     } else {
                         self.outcome = Some(Outcome::Lost);
                         ctx.audio.play(Sfx::Lose);
@@ -571,6 +589,17 @@ impl Play {
             self.outcome_t += dt;
         }
         PlayAction::None
+    }
+
+    /// Étoiles encore possibles : 1 si un bonus a servi, 2 si le par a été dépassé, sinon 3.
+    fn potential_stars(&self) -> u8 {
+        if self.boosted {
+            1
+        } else if self.peak > self.level.par_or_open() as usize {
+            2
+        } else {
+            3
+        }
     }
 
     fn click(&mut self, ctx: &mut Ctx, m: Vec2) -> Option<PlayAction> {
@@ -670,6 +699,13 @@ impl Play {
         let before = self.st.clone();
         match self.st.tap(id) {
             TapResult::Exit { id, mut slot, spawned } => {
+                // Occupation des places comme la mesure le solveur : les embarquements possibles sont
+                // faits avant le coup (un joueur rapide n'est pas pénalisé par les animations).
+                let mut sim = before.clone();
+                sim.board_all();
+                if let TapResult::Exit { .. } = sim.tap(id) {
+                    self.peak = self.peak.max(sim.slots.iter().filter(|s| s.is_some()).count());
+                }
                 // La logique libère une place dès le dernier passager monté, alors que la voiture pleine
                 // est encore là quelques instants : on choisit si possible une place libre à l'écran.
                 if self.slot_busy_on_screen(slot, id) {
@@ -830,6 +866,7 @@ impl Play {
         }
         ctx.save.boosters[b] -= 1;
         ctx.save.store();
+        self.boosted = true;
         true
     }
 
@@ -980,17 +1017,50 @@ impl Play {
         self.parts.push(confetti_part(p, c, v));
     }
 
+    /// Effet de victoire choisi dans la boutique : confettis, étoiles, cœurs ou feu d'artifice.
+    fn win_effect(&mut self) {
+        let style = look().win;
+        if style == 3 {
+            for _ in 0..5 {
+                let c0 = vec2(rand::gen_range(110.0, 610.0), rand::gen_range(160.0, 560.0));
+                let col = palette(rand::gen_range(0, 8) as u8);
+                for k in 0..30 {
+                    let a = k as f32 / 30.0 * std::f32::consts::TAU + rand::gen_range(-0.1, 0.1);
+                    let mut p = confetti_part(c0, col, vec2(a.cos(), a.sin()) * rand::gen_range(180.0, 320.0));
+                    p.shape = 3;
+                    p.size = rand::gen_range(5.0, 8.0);
+                    p.max = rand::gen_range(0.9, 1.4);
+                    self.parts.push(p);
+                }
+            }
+            return;
+        }
+        for _ in 0..120 {
+            let c = match style {
+                1 => mix(palette(rand::gen_range(0, 8) as u8), rgb(255, 214, 64), 0.5),
+                2 => [rgb(240, 80, 110), rgb(255, 130, 170), rgb(255, 200, 220), rgb(220, 60, 90)][rand::gen_range(0, 4)],
+                _ => palette(rand::gen_range(0, 8) as u8),
+            };
+            let mut p = confetti_part(vec2(rand::gen_range(60.0, 660.0), -20.0), c, vec2(rand::gen_range(-60.0, 60.0), rand::gen_range(100.0, 380.0)));
+            p.shape = style.min(2);
+            self.parts.push(p);
+        }
+    }
+
     fn puff(&mut self, p: Vec2, c: Color) {
         let a = rand::gen_range(0.0, std::f32::consts::TAU);
         let sp = rand::gen_range(30.0, 120.0);
-        self.parts.push(Particle { pos: p, vel: vec2(a.cos(), a.sin()) * sp, life: 0.0, max: rand::gen_range(0.3, 0.6), color: c, size: rand::gen_range(5.0, 11.0), rot: 0.0, spin: 0.0, confetti: false });
+        self.parts.push(Particle { pos: p, vel: vec2(a.cos(), a.sin()) * sp, life: 0.0, max: rand::gen_range(0.3, 0.6), color: c, size: rand::gen_range(5.0, 11.0), rot: 0.0, spin: 0.0, confetti: false, shape: 0 });
     }
 
     fn update_particles(&mut self, dt: f32) {
         for p in &mut self.parts {
             p.life += dt;
             p.pos += p.vel * dt;
-            if p.confetti {
+            if p.confetti && p.shape == 3 {
+                p.vel.y += 140.0 * dt;
+                p.vel *= 1.0 - 2.2 * dt;
+            } else if p.confetti {
                 p.vel.y += 700.0 * dt;
                 p.vel *= 1.0 - 1.2 * dt;
                 p.rot += p.spin * dt;
@@ -1044,7 +1114,15 @@ impl Play {
             let a = 1.0 - (p.life / p.max).powi(2);
             if p.confetti {
                 let xf = Xf::new(p.pos, p.rot, 1.0);
-                rrect_xf(&xf, 0.0, 0.0, p.size, p.size * 0.55, 1.0, alpha(p.color, a));
+                match p.shape {
+                    1 => star_xf(&xf, 0.0, 0.0, p.size * 0.75, alpha(p.color, a)),
+                    2 => heart(p.pos, p.size * 0.6, alpha(p.color, a)),
+                    3 => {
+                        draw_circle(p.pos.x, p.pos.y, p.size * 1.6, alpha(p.color, a * 0.25));
+                        draw_circle(p.pos.x, p.pos.y, p.size * 0.6, alpha(mix(p.color, WHITE, 0.5), a));
+                    }
+                    _ => rrect_xf(&xf, 0.0, 0.0, p.size, p.size * 0.55, 1.0, alpha(p.color, a)),
+                }
             } else {
                 draw_circle(p.pos.x, p.pos.y, p.size * (0.6 + p.life / p.max), alpha(p.color, a * 0.7));
             }
@@ -1062,7 +1140,7 @@ impl Play {
         }
         if self.time < 0.3 {
             let a = 1.0 - ease_in_out(self.time / 0.3);
-            draw_rectangle(view.x, view.y, view.w, view.h, alpha(GRASS, a));
+            draw_rectangle(view.x, view.y, view.w, view.h, alpha(grass(), a));
         }
     }
 
@@ -1137,7 +1215,7 @@ impl Play {
         let mut s = 0.0;
         while s < total {
             let (p, _) = path.at(s);
-            draw_circle(p.x, p.y, 21.0, PLAZA_DARK);
+            draw_circle(p.x, p.y, 21.0, plaza_dark());
             s += 10.0;
         }
         // Passagers, de l'arrière vers l'avant (l'avant est dessiné par-dessus).
@@ -1191,8 +1269,17 @@ impl Play {
         let font = &ctx.fonts.main;
         // Bande d'asphalte
         let by = self.lay.bay_y;
-        draw_rectangle(-400.0, by - 18.0, V_W + 800.0, BAY_H + 36.0, ASPHALT_DARK);
-        draw_rectangle(-400.0, by - 18.0, V_W + 800.0, 4.0, shade(ASPHALT_DARK, 1.2));
+        draw_rectangle(-400.0, by - 18.0, V_W + 800.0, BAY_H + 36.0, asphalt_dark());
+        draw_rectangle(-400.0, by - 18.0, V_W + 800.0, 4.0, shade(asphalt_dark(), 1.2));
+        // Le par : une barre dorée au-dessus des places qu'on peut occuper sans perdre la 3e étoile.
+        let par = (self.level.par_or_open() as usize).clamp(1, self.lay.bays.len());
+        if self.outcome.is_none() {
+            let (b0, b1) = (self.lay.bays[0], self.lay.bays[par - 1]);
+            let gold = self.potential_stars() == 3;
+            let col = if gold { rgb(255, 205, 50) } else { Color::new(1.0, 1.0, 1.0, 0.25) };
+            rrect(b0.x + 6.0, by - 13.0, b1.x + b1.w - b0.x - 12.0, 6.0, 3.0, col);
+            icon_star(vec2(b1.x + b1.w - 4.0, by - 10.0), 11.0, col);
+        }
         let flash = self.slot_flash > 0.0 && ((self.slot_flash * 14.0) as i32) % 2 == 0;
         let free: Vec<usize> = (0..self.st.unlocked).filter(|&i| self.st.slots[i].is_none() && !self.slot_busy_on_screen(i, usize::MAX)).collect();
         let last_one = free.len() == 1 && self.st.vehicles_left() > 0 && self.outcome.is_none();
@@ -1240,8 +1327,8 @@ impl Play {
         let r = self.lay.ring;
         let lot = self.lay.lot;
         // Périphérique
-        rrect(r.x - ROAD, r.y - ROAD, r.w + 2.0 * ROAD, r.h + 2.0 * ROAD, ROAD * 1.6, shade(ASPHALT, 0.85));
-        rrect(r.x - ROAD + 3.0, r.y - ROAD + 3.0, r.w + 2.0 * ROAD - 6.0, r.h + 2.0 * ROAD - 6.0, ROAD * 1.5, ASPHALT);
+        rrect(r.x - ROAD, r.y - ROAD, r.w + 2.0 * ROAD, r.h + 2.0 * ROAD, ROAD * 1.6, shade(asphalt(), 0.85));
+        rrect(r.x - ROAD + 3.0, r.y - ROAD + 3.0, r.w + 2.0 * ROAD - 6.0, r.h + 2.0 * ROAD - 6.0, ROAD * 1.5, asphalt());
         // Pointillés du périphérique
         let dash = Color::new(1.0, 1.0, 1.0, 0.35);
         let mut x = r.x + 10.0;
@@ -1257,8 +1344,8 @@ impl Play {
             y += 28.0;
         }
         // Parking
-        rrect(lot.x - 6.0, lot.y - 6.0, lot.w + 12.0, lot.h + 12.0, 14.0, shade(ASPHALT_DARK, 0.9));
-        rrect(lot.x - 3.0, lot.y - 3.0, lot.w + 6.0, lot.h + 6.0, 12.0, ASPHALT_DARK);
+        rrect(lot.x - 6.0, lot.y - 6.0, lot.w + 12.0, lot.h + 12.0, 14.0, shade(asphalt_dark(), 0.9));
+        rrect(lot.x - 3.0, lot.y - 3.0, lot.w + 6.0, lot.h + 6.0, 12.0, asphalt_dark());
         let c = self.lay.cell;
         for gx in 0..self.st.w {
             for gy in 0..self.st.h {
@@ -1290,6 +1377,15 @@ impl Play {
             let w = text_size(font, txt, 20.0).x + 28.0;
             rrect(V_W * 0.5 - w * 0.5, 66.0, w, 28.0, 14.0, col);
             text_c(font, txt, V_W * 0.5, 80.0, 20.0, WHITE);
+        }
+        // Étoiles encore possibles
+        if self.outcome.is_none() {
+            let n = self.potential_stars();
+            for i in 0..3u8 {
+                let c = vec2(home_rect().x + home_rect().w + 26.0 + i as f32 * 27.0, 44.0);
+                icon_star(c + vec2(1.0, 2.0), 13.0, Color::new(0.0, 0.0, 0.1, 0.2));
+                icon_star(c, 13.0, if i < n { rgb(255, 205, 50) } else { Color::new(1.0, 1.0, 1.0, 0.45) });
+            }
         }
         round_button(home_rect(), rgb(255, 255, 255), home_rect().contains(mouse) && is_mouse_button_down(MouseButton::Left));
         let hr = home_rect();
@@ -1357,7 +1453,7 @@ impl Play {
         let font = &ctx.fonts.main;
         let k = ease_out_back((self.outcome_t / 0.35).min(1.0));
         draw_rectangle(-1000.0, -1000.0, 3000.0, 4000.0, Color::new(0.06, 0.07, 0.15, 0.45 * (self.outcome_t / 0.25).min(1.0)));
-        let card = Rect::new(80.0, 380.0, 560.0, 530.0);
+        let card = Rect::new(80.0, 380.0, 560.0, 590.0);
         let cy = card.y + (1.0 - k) * 300.0;
         rrect(card.x + 4.0, cy + 10.0, card.w, card.h, 34.0, Color::new(0.0, 0.0, 0.1, 0.25));
         rrect(card.x, cy, card.w, card.h, 34.0, rgb(255, 250, 240));
@@ -1369,12 +1465,38 @@ impl Play {
             Outcome::Won => {
                 let t = tr(ctx.lang, T::Bravo);
                 text_c_outline(font, t, V_W * 0.5, cy + 80.0, fit_size(font, t, 76.0, 480.0), rgb(255, 210, 60), rgb(200, 90, 20));
-                for i in 0..3 {
+                for i in 0..3u8 {
                     let t = ((self.outcome_t - 0.25 - i as f32 * 0.15) / 0.3).clamp(0.0, 1.0);
                     let s = ease_out_back(t);
-                    let c = vec2(V_W * 0.5 + (i as f32 - 1.0) * 90.0, cy + 175.0 - if i == 1 { 14.0 } else { 0.0 });
+                    let c = vec2(V_W * 0.5 + (i as f32 - 1.0) * 90.0, cy + 165.0 - if i == 1 { 14.0 } else { 0.0 });
                     icon_star(c + vec2(2.0, 4.0), 40.0 * s, Color::new(0.0, 0.0, 0.0, 0.15));
-                    icon_star(c, 40.0 * s, rgb(255, 200, 40));
+                    let got = i < self.stars;
+                    icon_star(c, 40.0 * s, if got { rgb(255, 200, 40) } else { rgb(222, 218, 208) });
+                }
+                if self.star_gain > 0 {
+                    let a = ((self.outcome_t - 0.8) / 0.3).clamp(0.0, 1.0);
+                    let c = vec2(V_W * 0.5 + 168.0, cy + 150.0);
+                    icon_star(c, 16.0, alpha(rgb(255, 200, 40), a));
+                    text_c(font, &format!("+{}", self.star_gain), c.x + 32.0, c.y, 30.0, alpha(rgb(214, 128, 20), a));
+                }
+                // Règles des 2e et 3e étoiles, cochées ou non.
+                let rules = [
+                    (tr(ctx.lang, T::Star2Rule).to_string(), !self.boosted),
+                    (
+                        match self.level.par_or_open() {
+                            1 => tr(ctx.lang, T::Star3RuleOne).to_string(),
+                            par => fill(tr(ctx.lang, T::Star3Rule), &[&par.to_string()]),
+                        },
+                        self.stars >= 3,
+                    ),
+                ];
+                for (k, (txt, ok)) in rules.iter().enumerate() {
+                    let y = cy + 228.0 + k as f32 * 34.0;
+                    let size = fit_size(font, txt, 24.0, 400.0);
+                    let w = text_size(font, txt, size).x;
+                    let x = V_W * 0.5 - (w + 40.0) * 0.5;
+                    icon_star(vec2(x + 12.0, y), 12.0, if *ok { rgb(255, 200, 40) } else { rgb(205, 200, 190) });
+                    text_c(font, txt, x + 40.0 + w * 0.5, y, size, if *ok { INK } else { shade(INK, 1.8) });
                 }
                 let names = [tr(ctx.lang, T::Undo), tr(ctx.lang, T::PlusSlot), tr(ctx.lang, T::Magnet)];
                 let gift = match self.gift {
@@ -1383,7 +1505,7 @@ impl Play {
                     WinGift::None => None,
                 };
                 if let Some((t, col)) = gift {
-                    text_c(font, &t, V_W * 0.5, cy + 250.0, fit_size(font, &t, 28.0, 480.0), col);
+                    text_c(font, &t, V_W * 0.5, cy + 316.0, fit_size(font, &t, 26.0, 480.0), col);
                 }
                 button_face(r1, rgb(76, 190, 100), false, 26.0);
                 let t = tr(ctx.lang, T::Next);
@@ -1414,7 +1536,7 @@ impl Play {
 
 const HOP_TIME: f32 = 0.24;
 /// Couleurs des boutons de bonus.
-const BOOSTER_COLORS: [Color; BOOSTERS] = [
+pub const BOOSTER_COLORS: [Color; BOOSTERS] = [
     Color::new(90.0 / 255.0, 160.0 / 255.0, 240.0 / 255.0, 1.0),
     Color::new(250.0 / 255.0, 180.0 / 255.0, 50.0 / 255.0, 1.0),
     Color::new(236.0 / 255.0, 90.0 / 255.0, 120.0 / 255.0, 1.0),
@@ -1423,7 +1545,7 @@ const BOOSTER_COLORS: [Color; BOOSTERS] = [
 const BOOSTER_KEYS: [&str; BOOSTERS] = ["bonus_undo", "bonus_slot", "bonus_magnet"];
 
 /// Face d'un bouton de bonus : icône et nom.
-fn draw_booster_face(ctx: &Ctx, r: Rect, b: usize, col: Color, pressed: bool) {
+pub fn draw_booster_face(ctx: &Ctx, r: Rect, b: usize, col: Color, pressed: bool) {
     let font = &ctx.fonts.main;
     let names = [tr(ctx.lang, T::Undo), tr(ctx.lang, T::PlusSlot), tr(ctx.lang, T::Magnet)];
     button_face(r, col, pressed, 22.0);
@@ -1472,6 +1594,7 @@ fn confetti_part(p: Vec2, c: Color, v: Vec2) -> Particle {
         rot: rand::gen_range(0.0, 6.0),
         spin: rand::gen_range(-12.0, 12.0),
         confetti: true,
+        shape: 0,
     }
 }
 
@@ -1491,7 +1614,7 @@ fn booster_rect(b: usize) -> Rect {
 }
 
 fn end_buttons() -> (Rect, Rect, Rect) {
-    (Rect::new(150.0, 380.0 + 300.0, 420.0, 76.0), Rect::new(150.0, 380.0 + 300.0 + 96.0, 420.0, 64.0), Rect::new(0.0, 0.0, 0.0, 0.0))
+    (Rect::new(150.0, 380.0 + 360.0, 420.0, 76.0), Rect::new(150.0, 380.0 + 360.0 + 96.0, 420.0, 64.0), Rect::new(0.0, 0.0, 0.0, 0.0))
 }
 
 pub fn round_button(r: Rect, col: Color, pressed: bool) {
@@ -1505,21 +1628,21 @@ pub fn draw_backdrop(view: Rect) {
 /// Fond : herbe, et place piétonne jusqu'à `crowd_bottom`.
 pub fn draw_backdrop_to(view: Rect, crowd_bottom: f32) {
     // Herbe partout, place piétonne en haut.
-    draw_rectangle(view.x, view.y, view.w, view.h, GRASS);
+    draw_rectangle(view.x, view.y, view.w, view.h, grass());
     let step = 48.0;
     let mut y = (view.y / step).floor() * step;
     while y < view.y + view.h {
         let mut x = (view.x / step).floor() * step;
         while x < view.x + view.w {
             if (((x / step) as i32 + (y / step) as i32) & 1) == 0 {
-                draw_rectangle(x, y, step, step, GRASS_DARK);
+                draw_rectangle(x, y, step, step, grass_dark());
             }
             x += step;
         }
         y += step;
     }
-    rrect(14.0, CROWD_TOP - 6.0, V_W - 28.0, crowd_bottom - CROWD_TOP + 6.0, 30.0, shade(PLAZA, 0.92));
-    rrect(18.0, CROWD_TOP - 2.0, V_W - 36.0, crowd_bottom - CROWD_TOP - 4.0, 28.0, PLAZA);
+    rrect(14.0, CROWD_TOP - 6.0, V_W - 28.0, crowd_bottom - CROWD_TOP + 6.0, 30.0, shade(plaza(), 0.92));
+    rrect(18.0, CROWD_TOP - 2.0, V_W - 36.0, crowd_bottom - CROWD_TOP - 4.0, 28.0, plaza());
 }
 
 fn draw_banner(font: &Font, text: &str, top: f32, a: f32) {
@@ -1609,7 +1732,7 @@ mod tests {
     use bouchon::logic::{LevelDef, VehicleDef};
 
     fn level(w: i32, h: i32) -> LevelDef {
-        LevelDef { w, h, vehicles: vec![VehicleDef { x: 0, y: 0, dir: 0, kind: 0, color: 0 }], garages: vec![], slots: 5, locked: 2, queue: vec![0; 4], tier: 0 }
+        LevelDef { w, h, vehicles: vec![VehicleDef { x: 0, y: 0, dir: 0, kind: 0, color: 0 }], garages: vec![], slots: 5, locked: 2, queue: vec![0; 4], tier: 0, par: 0 }
     }
 
     #[test]

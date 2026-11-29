@@ -43,7 +43,7 @@ fn car(x: i32, y: i32, dir: Dir, color: u8) -> VehicleDef {
 /// 2. Une voiture bloquée doit attendre que la voiture devant elle soit partie.
 /// 3. La couleur de tête est enterrée : il faut garer un bloqueur en attendant son tour.
 pub fn tutorial_levels() -> Vec<LevelDef> {
-    let level = |w, h, vehicles, queue| LevelDef { w, h, vehicles, garages: vec![], slots: 4, locked: 0, queue, tier: 0 };
+    let level = |w, h, vehicles, queue| LevelDef { w, h, vehicles, garages: vec![], slots: 4, locked: 0, queue, tier: 0, par: 0 };
     let run = |c: u8, n: usize| std::iter::repeat(c).take(n);
     vec![
         level(3, 3, vec![car(0, 1, Dir::Left, 0), car(2, 1, Dir::Right, 1)], run(0, 4).chain(run(1, 4)).collect()),
@@ -90,7 +90,10 @@ mod tests {
         for skill in Skill::ALL {
             let levels = campaign(skill);
             assert_eq!(levels.len(), CAMPAIGN_LEN, "{skill:?}");
-            assert_eq!(&levels[..3], &tutos[..], "{skill:?}");
+            // Les tutoriels, au par près (calculé par l'outil de campagne).
+            let head: Vec<LevelDef> = levels[..3].iter().map(|l| LevelDef { par: 0, ..l.clone() }).collect();
+            assert_eq!(&head[..], &tutos[..], "{skill:?}");
+            assert!(levels.iter().all(|l| l.par >= 1 && l.par <= l.slots), "{skill:?} : par manquant");
             let mut greedy = 0.0;
             for (i, l) in levels.iter().enumerate() {
                 let n = i as u32 + 1;

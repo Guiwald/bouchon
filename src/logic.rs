@@ -166,6 +166,10 @@ pub struct LevelDef {
     pub queue: Vec<u8>,
     /// 0 normal, 1 difficile, 2 très difficile (affichage).
     pub tier: u8,
+    /// « Par » : nombre de places occupées en même temps qui suffit pour gagner (le minimum connu,
+    /// donné par le solveur). Sert à la 3e étoile. 0 : inconnu (alors les places ouvertes).
+    #[nserde(default)]
+    pub par: u8,
 }
 
 impl VehicleDef {
@@ -283,6 +287,15 @@ impl LevelDef {
             }
         }
         Ok(())
+    }
+
+    /// « Par » utilisable : le par connu, sinon les places ouvertes.
+    pub fn par_or_open(&self) -> u8 {
+        if self.par == 0 {
+            self.slots
+        } else {
+            self.par.min(self.slots)
+        }
     }
 
     pub fn to_json(&self) -> String {
@@ -719,6 +732,7 @@ mod tests {
             locked: 1,
             queue: vec![1, 1, 1, 1, 0, 0, 0, 0],
             tier: 0,
+            par: 0,
         }
     }
 
@@ -758,6 +772,7 @@ mod tests {
             locked: 0,
             queue: vec![0; 10],
             tier: 0,
+            par: 0,
         };
         l.validate().unwrap();
         let mut s = GameState::new(&l);
@@ -778,6 +793,7 @@ mod tests {
             locked: 0,
             queue: vec![0, 0, 0, 0, 1, 1, 1, 1],
             tier: 0,
+            par: 0,
         };
         l.validate().unwrap();
         let mut s = GameState::new(&l);
@@ -803,6 +819,7 @@ mod tests {
             locked: 1,
             queue: [vec![2; 4], vec![0; 4], vec![1; 4]].concat(),
             tier: 0,
+            par: 0,
         };
         l.validate().unwrap();
         let mut s = GameState::new(&l);
@@ -828,6 +845,7 @@ mod tests {
             locked: 0,
             queue: vec![1, 0, 1, 0, 1, 0, 1, 0],
             tier: 0,
+            par: 0,
         };
         let mut s = GameState::new(&l);
         s.tap(0);

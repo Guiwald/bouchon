@@ -1,10 +1,12 @@
 //! Bouchon ! — application (menus, écrans, boucle principale).
 
+mod cosmetics;
 mod gfx;
 mod i18n;
 mod play;
 mod save;
 mod sfx;
+mod shop;
 
 use macroquad::experimental::coroutines::start_coroutine;
 use macroquad::prelude::*;
@@ -27,6 +29,8 @@ pub struct Ctx {
     pub lang: Lang,
     /// Campagnes, une par difficulté (index de `Skill`).
     pub campaigns: Vec<Vec<LevelDef>>,
+    /// Message court affiché dans le menu, et sa durée restante.
+    pub toast: Option<(String, f32)>,
 }
 
 impl Ctx {
@@ -43,6 +47,7 @@ enum Screen {
     Menu { t: f32 },
     Levels { page: usize },
     Langs,
+    Shop(shop::ShopState),
     Play(Box<Play>),
 }
 
@@ -114,7 +119,7 @@ fn demo_level() -> LevelDef {
     for (c, &n) in seats.iter().enumerate() {
         queue.extend(std::iter::repeat(c as u8).take(n as usize));
     }
-    LevelDef { w: 6, h: 7, vehicles, garages, slots: 5, locked: 2, queue, tier: 1 }
+    LevelDef { w: 6, h: 7, vehicles, garages, slots: 5, locked: 2, queue, tier: 1, par: 0 }
 }
 
 /// Langue au démarrage : celle choisie par le joueur, sinon celle du système, sinon le français.
@@ -126,12 +131,17 @@ fn initial_lang(save: &SaveData) -> Lang {
 async fn main() {
     let mut font = load_ttf_font_from_bytes(include_bytes!("../assets/fonts/LilitaOne-Regular.ttf")).expect("police");
     font.set_filter(FilterMode::Linear);
-    let save = SaveData::load();
+    let mut save = SaveData::load();
+    // Expert encore fermé (pas assez d'étoiles) : on repart en Difficile.
+    if !save.skill_open(save.sk()) {
+        save.skill = Skill::Hard.index() as u8;
+    }
+    cosmetics::apply(&save);
     // Les sons se chargent en tâche de fond : dans un navigateur, l'audio attend le premier geste.
     let loader = start_coroutine(Audio::load());
     let lang = initial_lang(&save);
     let campaigns = Skill::ALL.iter().map(|&s| campaign(s)).collect();
-    let mut ctx = Ctx { fonts: Fonts { main: font }, audio: Audio::silent(), save, lang, campaigns };
+    let mut ctx = Ctx { fonts: Fonts { main: font }, audio: Audio::silent(), save, lang, campaigns, toast: None };
     let mut audio_ready = false;
     rand::srand((get_time() * 1000.0) as u64);
 
@@ -148,7 +158,7 @@ async fn main() {
         set_camera(&cam);
         let mouse = cam.screen_to_world(Vec2::from(mouse_position()));
         let click = if is_mouse_button_pressed(MouseButton::Left) { Some(mouse) } else { None };
-        clear_background(GRASS);
+        clear_background(grass());
 
         let mut next: Option<Screen> = None;
         match &mut screen {
@@ -161,6 +171,11 @@ async fn main() {
             }
             Screen::Langs => {
                 next = langs(&mut ctx, view, mouse, click);
+            }
+            Screen::Shop(s) => {
+                if shop::shop(&mut ctx, s, view, mouse, click) {
+                    next = Some(Screen::Menu { t: 0.0 });
+                }
             }
             Screen::Play(p) => {
                 let action = p.update(&mut ctx, click);
@@ -237,7 +252,7 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     play::draw_backdrop(view);
     // Défilé de voitures sur une route
     let road_y = 470.0;
-    draw_rectangle(view.x, road_y - 52.0, view.w, 104.0, ASPHALT);
+    draw_rectangle(view.x, road_y - 52.0, view.w, 104.0, asphalt());
     let mut x = view.x;
     while x < view.x + view.w {
         draw_rectangle(x, road_y - 2.0, 22.0, 4.0, Color::new(1.0, 1.0, 1.0, 0.5));
@@ -276,6 +291,14 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     for i in 0..ns {
         let r = seg[i];
         let sel = i == cur;
+        if !ctx.save.skill_open(i) {
+            // Fermé : cadenas et étoiles gagnées / seuil.
+            button_face(r, rgb(210, 212, 220), false, 22.0);
+            icon_lock(vec2(r.x + 30.0, r.y + r.h * 0.5 - 4.0), 30.0, WHITE, 4.0);
+            let t = format!("{}/{}", ctx.save.stars_earned.min(save::EXPERT_STARS), save::EXPERT_STARS);
+            text_c_outline(font, &t, r.x + r.w * 0.5 + 18.0, r.y + r.h * 0.5 - 4.0, fit_size(font, &t, 24.0, r.w - 64.0), WHITE, rgb(140, 144, 160));
+            continue;
+        }
         let col = if sel { SKILL_COLORS[i] } else { rgb(244, 244, 248) };
         let pressed = pressed_on(r, mouse);
         button_face(r, col, pressed || sel, 22.0);
@@ -294,12 +317,26 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     let all_done = ctx.save.unlocked() as usize >= n_levels;
     let play_r = Rect::new(150.0, 676.0, 420.0, 110.0);
     let endless_r = Rect::new(150.0, 808.0, 420.0, 110.0);
-    let levels_r = Rect::new(150.0, 940.0, 420.0, 86.0);
+    let levels_r = Rect::new(150.0, 940.0, 205.0, 86.0);
+    let shop_r = Rect::new(365.0, 940.0, 205.0, 86.0);
     let sub = if all_done { tr(lang, T::CampaignDone).to_string() } else { fill(tr(lang, T::LevelN), &[&(next_level + 1).to_string()]) };
     big_button(font, play_r, rgb(76, 190, 100), tr(lang, T::Play), &sub, mouse);
     let esub = fill(tr(lang, T::LevelN), &[&ctx.save.endless().to_string()]);
     big_button(font, endless_r, rgb(90, 150, 240), tr(lang, T::Endless), &esub, mouse);
     big_button(font, levels_r, rgb(250, 170, 50), tr(lang, T::Levels), "", mouse);
+    big_button(font, shop_r, rgb(236, 90, 120), tr(lang, T::Shop), "", mouse);
+    shop::wallet_chip(ctx, V_W - 18.0, 44.0);
+    // Message court (par ex. : Expert fermé)
+    if let Some((t, life)) = &mut ctx.toast {
+        *life -= get_frame_time();
+        let a = (*life * 3.0).clamp(0.0, 1.0);
+        let w = text_size(font, t, 22.0).x.min(640.0) + 36.0;
+        rrect(V_W * 0.5 - w * 0.5, 640.0, w, 34.0, 17.0, Color::new(0.1, 0.12, 0.22, 0.86 * a));
+        text_c(font, t, V_W * 0.5, 657.0, fit_size(font, t, 22.0, 640.0), alpha(WHITE, a));
+    }
+    if ctx.toast.as_ref().is_some_and(|(_, l)| *l <= 0.0) {
+        ctx.toast = None;
+    }
 
     // Réglages : son, formes, langue
     let bw = 196.0;
@@ -348,6 +385,11 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     let m = click?;
     for (i, r) in seg.iter().enumerate() {
         if r.contains(m) && i != ctx.save.sk() {
+            if !ctx.save.skill_open(i) {
+                ctx.audio.play(Sfx::NoSlot);
+                ctx.toast = Some((fill(tr(lang, T::ExpertNeedStars), &[&save::EXPERT_STARS.to_string()]), 3.0));
+                continue;
+            }
             ctx.save.skill = i as u8;
             ctx.save.store();
             ctx.audio.play(Sfx::Click);
@@ -369,6 +411,10 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     if levels_r.contains(m) {
         ctx.audio.play(Sfx::Click);
         return Some(Screen::Levels { page: next_level / LEVELS_PER_PAGE });
+    }
+    if shop_r.contains(m) {
+        ctx.audio.play(Sfx::Click);
+        return Some(Screen::Shop(shop::ShopState::default()));
     }
     if snd_r.contains(m) {
         ctx.save.sound = !ctx.save.sound;
@@ -482,9 +528,14 @@ fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Optio
         button_face(r, col, pressed, 22.0);
         let dy = button_content_dy(pressed);
         if unlocked {
-            text_c_outline(font, &format!("{}", i + 1), r.x + r.w * 0.5, r.y + r.h * 0.5 + dy - 4.0, 42.0, WHITE, shade(col, 0.5));
+            let ny = if done { -12.0 } else { -4.0 };
+            text_c_outline(font, &format!("{}", i + 1), r.x + r.w * 0.5, r.y + r.h * 0.5 + dy + ny, 40.0, WHITE, shade(col, 0.5));
             if done {
-                icon_star(vec2(r.x + r.w - 18.0, r.y + 16.0 + dy), 13.0, rgb(255, 214, 64));
+                let n = ctx.save.level_stars(i);
+                for k in 0..3u8 {
+                    let c = vec2(r.x + r.w * 0.5 + (k as f32 - 1.0) * 24.0, r.y + r.h - 22.0 + dy);
+                    icon_star(c, 10.0, if k < n { rgb(255, 214, 64) } else { Color::new(1.0, 1.0, 1.0, 0.35) });
+                }
             }
         } else {
             icon_lock(vec2(r.x + r.w * 0.5, r.y + r.h * 0.5 + dy), 44.0, WHITE, 5.0);

@@ -1,6 +1,6 @@
 [package]
 name = "bouchon"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 description = "Bouchon ! — un puzzle de parking et de foule colorée, en Rust (web + Android)."
 license = "MIT"

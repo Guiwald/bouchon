@@ -380,12 +380,33 @@ pub fn generate_info(p: &GenParams, seed: u64) -> (LevelDef, GenInfo) {
     let base = sanitize(p);
     for stage in 0..3u64 {
         let ps = relax(&base, stage);
-        if let Some((level, attempts, penalty)) = generate_with(&ps, mix(seed, stage)) {
+        if let Some((mut level, attempts, penalty)) = generate_with(&ps, mix(seed, stage)) {
+            level.par = compute_par(&level, PAR_BUDGET);
             return (level, GenInfo { stage: stage as u8, attempts, penalty });
         }
     }
-    (fallback(&base), GenInfo { stage: 3, attempts: 0, penalty: f32::INFINITY })
+    let mut level = fallback(&base);
+    level.par = compute_par(&level, PAR_BUDGET);
+    (level, GenInfo { stage: 3, attempts: 0, penalty: f32::INFINITY })
 }
+
+/// « Par » d'un niveau : le plus petit nombre de places occupées en même temps qui suffit pour
+/// gagner, d'après le solveur (borne haute quand le budget ne permet pas de conclure).
+pub fn compute_par(level: &LevelDef, budget: usize) -> u8 {
+    let Some((m, s)) = Model::from_level(level) else { return level.slots };
+    let Solve::Solved(path) = m.solve(&s, m.open, budget).0 else { return level.slots };
+    let mut best = (m.occupancy(&s, &path).0 as usize).clamp(1, m.open);
+    while best > 1 {
+        match m.solve(&s, best - 1, budget).0 {
+            Solve::Solved(p) => best = (m.occupancy(&s, &p).0 as usize).clamp(1, best - 1),
+            _ => break,
+        }
+    }
+    best as u8
+}
+
+/// Budget du solveur pour le par d'un niveau du mode infini.
+const PAR_BUDGET: usize = 6_000;
 
 /// Bande de note visée pour une `tightness` donnée (voir [`solver::Difficulty::score`]).
 pub fn target_band(tightness: f32) -> (f32, f32) {
@@ -599,7 +620,7 @@ fn build(p: &GenParams, k: &Knobs, seed: u64) -> Option<LevelDef> {
     for (v, c) in vehicles.iter_mut().zip(rest) {
         v.color = c;
     }
-    let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: p.slots, locked: p.locked, queue: vec![], tier: p.tier };
+    let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: p.slots, locked: p.locked, queue: vec![], tier: p.tier, par: 0 };
     level.queue = plan(&level, k, &mut rng)?;
     Some(level)
 }
@@ -953,7 +974,7 @@ fn fallback(p: &GenParams) -> LevelDef {
     let colors = p.colors.clamp(1, n);
     let vehicles: Vec<VehicleDef> = (0..n).map(|i| VehicleDef { x: i as i32, y: 0, dir: Dir::Up.to_u8(), kind: Kind::Car.to_u8(), color: (i % colors) as u8 }).collect();
     let queue = vehicles.iter().flat_map(|v| std::iter::repeat(v.color).take(Kind::Car.capacity() as usize)).collect();
-    LevelDef { w: p.w, h: p.h, vehicles, garages: vec![], slots: p.slots, locked: p.locked, queue, tier: p.tier }
+    LevelDef { w: p.w, h: p.h, vehicles, garages: vec![], slots: p.slots, locked: p.locked, queue, tier: p.tier, par: 0 }
 }
 
 /// Mélange deux graines (arithmétique 64 bits, identique sur toutes les plateformes).
@@ -974,6 +995,12 @@ mod tests {
         match solver::solve(level, 200_000) {
             Solve::Solved(p) => assert!(solver::replay(level, &p)),
             r => panic!("{r:?} : {}", level.to_json()),
+        }
+        // Le par est atteignable : le niveau se gagne avec seulement `par` places.
+        if level.par > 0 {
+            assert!(level.par <= level.slots);
+            let tight = LevelDef { slots: level.par, ..level.clone() };
+            assert!(matches!(solver::solve(&tight, 200_000), Solve::Solved(_)), "par {} : {}", level.par, level.to_json());
         }
     }
 
@@ -998,7 +1025,7 @@ mod tests {
             let k = Knobs::new((seed % 7) as f32 / 6.0, (seed % 5) as f32 / 4.0, 1 + seed as usize % p.slots as usize);
             let mut rng = Rng::new(seed);
             let (vehicles, garages) = layout(&p, &k, &mut rng);
-            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, locked: 0, queue: vec![], tier: 0 };
+            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, locked: 0, queue: vec![], tier: 0, par: 0 };
             // Couleurs au hasard : la disposition à rebours suffit à garantir le plan.
             let colors = p.colors;
             level.vehicles.iter_mut().for_each(|v| v.color = rng.below(colors) as u8);

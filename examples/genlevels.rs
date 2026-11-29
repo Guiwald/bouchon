@@ -7,8 +7,8 @@
 //! on garde le plus proche des cibles. Après une régénération, monter la version de la campagne dans
 //! `campaign::CAMPAIGN_VERSION`.
 
-use bouchon::campaign::{tutorial_levels, CAMPAIGN_LEN};
-use bouchon::gen::{campaign_params, generate_info, slot_band, target_band, GenParams};
+use bouchon::campaign::{campaign, tutorial_levels, CAMPAIGN_LEN};
+use bouchon::gen::{campaign_params, compute_par, generate_info, slot_band, target_band, GenParams};
 use bouchon::logic::LevelDef;
 use bouchon::skill::Skill;
 use bouchon::solver::{difficulty, solve, Difficulty, Solve};
@@ -24,6 +24,26 @@ fn candidates(skill: Skill) -> u64 {
 }
 /// Parties simulées par joueur pour mesurer un candidat.
 const PLAYOUTS: usize = 120;
+/// Budget du solveur pour le par d'un niveau de campagne.
+const PAR_BUDGET: usize = 300_000;
+
+fn write(skill: Skill, levels: &[LevelDef]) {
+    let json = format!("[\n{}\n]\n", levels.iter().map(|l| l.to_json()).collect::<Vec<_>>().join(",\n"));
+    let path = format!("assets/levels_{}.json", name(skill));
+    std::fs::write(&path, json).expect("écriture");
+    println!("→ {path}");
+}
+
+/// `--par` : recalcule seulement le par des niveaux existants (les niveaux ne changent pas, la
+/// progression des joueurs reste valable).
+fn par_only(skill: Skill) {
+    let mut levels = campaign(skill);
+    for l in &mut levels {
+        l.par = compute_par(l, PAR_BUDGET);
+    }
+    println!("{} : par {:?}", name(skill), levels.iter().map(|l| l.par).collect::<Vec<_>>());
+    write(skill, &levels);
+}
 
 fn name(skill: Skill) -> &'static str {
     match skill {
@@ -76,8 +96,14 @@ fn main() {
     let tutos = tutorial_levels();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let only_par = args.iter().any(|a| a == "--par");
+    let args: Vec<String> = args.into_iter().filter(|a| a != "--par").collect();
     for skill in Skill::ALL {
         if !args.is_empty() && !args.iter().any(|a| a == name(skill)) {
+            continue;
+        }
+        if only_par {
+            par_only(skill);
             continue;
         }
         println!("\n=== {} ===", name(skill));
@@ -114,6 +140,8 @@ fn main() {
                 scored.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
                 (scored.swap_remove(0).2, p.tightness)
             };
+            let mut level = level;
+            level.par = compute_par(&level, PAR_BUDGET);
             assert!(matches!(solve(&level, 300_000), Solve::Solved(_)), "{} {n} : non prouvé", name(skill));
             let d = difficulty(&level, PLAYOUTS, n as u64);
             let look = if n > 3 { campaign_params(n, skill).look } else { (0.0, 1.0) };
@@ -167,9 +195,6 @@ fn main() {
                 );
             }
         }
-        let json = format!("[\n{}\n]\n", levels.iter().map(|l| l.to_json()).collect::<Vec<_>>().join(",\n"));
-        let path = format!("assets/levels_{}.json", name(skill));
-        std::fs::write(&path, json).expect("écriture");
-        println!("→ {path}");
+        write(skill, &levels);
     }
 }
