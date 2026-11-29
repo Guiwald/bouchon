@@ -20,6 +20,10 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   cadenassée, *Aimant* fait passer devant les passagers qui rempliront les véhicules déjà garés.
 - Après 3 échecs sur un niveau, un coup de pouce montre les premiers coups d'une solution.
 - Une forme par couleur (rond, triangle, carré…) aide à distinguer les couleurs ; désactivable dans le menu.
+- **Trois difficultés** (Facile, Normal, Difficile), chacune avec sa campagne et sa progression ; plus un mode
+  infini procédural par difficulté.
+- **Six langues** : français, anglais, italien, castillan, valencien et irlandais (gaeilge). La langue du
+  navigateur est choisie au premier lancement ; on la change depuis le menu.
 
 Chaque niveau est **prouvé résoluble** sans bonus, avec les seules places ouvertes, par un solveur.
 
@@ -35,8 +39,8 @@ python3 -m http.server -d dist 8795
 - `src/logic.rs` : les règles, sans rendu (testées).
 - `src/solver.rs`, `src/gen.rs`, `src/campaign.rs` : solveur, générateur procédural, campagne
   (`assets/levels.json`, regénérée par `cargo run --release --example genlevels`, voir `docs/levels.md`).
-- `src/main.rs`, `src/play.rs`, `src/gfx.rs`, `src/sfx.rs`, `src/save.rs` : application macroquad (menus, jeu,
-  dessin vectoriel, sons synthétisés, sauvegarde).
+- `src/main.rs`, `src/play.rs`, `src/gfx.rs`, `src/sfx.rs`, `src/save.rs`, `src/i18n.rs` : application macroquad
+  (menus, jeu, dessin vectoriel, sons synthétisés, sauvegarde, traductions).
 - `.github/workflows/` : la version web part sur GitHub Pages à chaque push sur `main` ; l'APK Android est
   construit par la CI (voir `docs/android.md`).
 - `docs/design_recherche.md` : la recherche de game design sur le genre, qui a guidé les choix.
