@@ -1,0 +1,116 @@
+# Modèle du tirage, 30/11/2026
+
+## Garages réservés à la Zone d'activités (la recommandation)
+Garages réservés à la Zone d'activités : les tickets des voitures de garage ne comptent qu'en Zone.
+Modèle : 2000 Tournées par catalogue et par politique, niveaux tirés parmi 400 runs mesurées.
+
+| Catalogue | Politique | réussite | reliques tenues | D (main) | D < 0,25 | build dominant (runs gagnées) | même ensemble de lignes | lignes effectives | relique la plus prise quand proposée |
+|---|---|---|---|---|---|---|---|---|---|
+| plan | glouton | 49.0% | 3.8 | 0.09 | 64% | convoi 68% | 100% | 1.8 | Gros porteurs 94% |
+| plan | prudent | 63.1% | 3.0 | 0.48 | 21% | convoi 83% | 56% | 1.4 | Deuxième souffle 96% |
+| plan | mixte | 64.1% | 5.0 | 0.13 | 61% | convoi 77% | 100% | 1.5 | Gros porteurs 87% |
+| plan | ligne | 64.1% | 5.0 | 0.13 | 61% | convoi 77% | 100% | 1.5 | Gros porteurs 87% |
+| plan | hasard | 57.3% | 4.9 | 0.24 | 34% | convoi 52% | 100% | 2.0 | Rotation 41% |
+| lignes, sac unique | glouton | 48.5% | 4.6 | 0.46 | 15% | sobre 40% | 13% | 4.4 | Covoiturage 89% |
+| lignes, sac unique | prudent | 60.4% | 2.7 | 0.81 | 1% | gare 34% | 10% | 5.3 | Deuxième souffle 87% |
+| lignes, sac unique | mixte | 60.9% | 5.8 | 0.57 | 4% | sobre 31% | 12% | 4.8 | Covoiturage 82% |
+| lignes, sac unique | ligne | 61.3% | 6.3 | 0.59 | 1% | sobre 37% | 13% | 4.5 | Covoiturage 78% |
+| lignes, sac unique | hasard | 54.2% | 6.7 | 0.72 | 0% | stade 17% | 6% | 6.3 | Covoiturage 38% |
+| lignes, le sac suit le décor | glouton | 48.4% | 4.3 | 0.51 | 9% | sobre 55% | 9% | 2.9 | Gros porteurs 91% |
+| lignes, le sac suit le décor | prudent | 60.6% | 2.9 | 0.80 | 1% | gare 25% | 7% | 6.4 | Deuxième souffle 85% |
+| lignes, le sac suit le décor | mixte | 62.2% | 6.0 | 0.58 | 3% | sobre 43% | 11% | 3.8 | Gros porteurs 84% |
+| lignes, le sac suit le décor | ligne | 62.2% | 7.0 | 0.55 | 4% | sobre 45% | 10% | 3.7 | Gros porteurs 82% |
+| lignes, le sac suit le décor | hasard | 54.6% | 6.7 | 0.68 | 1% | sobre 29% | 6% | 5.6 | Double aimant 39% |
+| lignes, décor, une marge | glouton | 48.4% | 4.3 | 0.51 | 9% | sobre 55% | 9% | 2.9 | Gros porteurs 91% |
+| lignes, décor, une marge | prudent | 57.6% | 2.8 | 0.81 | 1% | convoi 17% | 9% | 7.0 | Deuxième souffle 87% |
+| lignes, décor, une marge | mixte | 59.5% | 5.8 | 0.55 | 4% | sobre 56% | 10% | 2.9 | Gros porteurs 85% |
+| lignes, décor, une marge | ligne | 59.1% | 6.8 | 0.53 | 5% | sobre 52% | 9% | 3.1 | Gros porteurs 83% |
+| lignes, décor, une marge | hasard | 54.2% | 6.6 | 0.67 | 1% | sobre 33% | 5% | 5.0 | Sobriété 40% |
+
+D (décor), 3 quartiers parmi 6 : 0.64 ; même décor deux fois de suite : 4.7% (calcul exact : 1/20 = 5,0 %).
+
+## Garages de la rampe partout (les quartiers du plan)
+Modèle : 2000 Tournées par catalogue et par politique, niveaux tirés parmi 400 runs mesurées.
+
+| Catalogue | Politique | réussite | reliques tenues | D (main) | D < 0,25 | build dominant (runs gagnées) | même ensemble de lignes | lignes effectives | relique la plus prise quand proposée |
+|---|---|---|---|---|---|---|---|---|---|
+| plan | glouton | 49.0% | 3.8 | 0.09 | 64% | convoi 68% | 100% | 1.8 | Gros porteurs 93% |
+| plan | prudent | 63.2% | 3.0 | 0.48 | 21% | convoi 83% | 55% | 1.4 | Deuxième souffle 97% |
+| plan | mixte | 64.2% | 5.0 | 0.14 | 59% | convoi 76% | 100% | 1.6 | Gros porteurs 85% |
+| plan | ligne | 64.5% | 5.0 | 0.13 | 62% | convoi 75% | 100% | 1.6 | Covoiturage 84% |
+| plan | hasard | 57.3% | 4.9 | 0.24 | 34% | convoi 52% | 100% | 2.0 | Rotation 41% |
+| lignes, sac unique | glouton | 48.1% | 5.1 | 0.40 | 18% | sobre 35% | 15% | 4.9 | Navette du personnel 98% |
+| lignes, sac unique | prudent | 60.5% | 2.8 | 0.81 | 1% | gare 31% | 8% | 5.7 | Deuxième souffle 88% |
+| lignes, sac unique | mixte | 60.7% | 6.3 | 0.52 | 5% | sobre 28% | 13% | 5.3 | Navette du personnel 95% |
+| lignes, sac unique | ligne | 61.2% | 6.8 | 0.54 | 3% | sobre 33% | 15% | 5.0 | Navette du personnel 96% |
+| lignes, sac unique | hasard | 54.2% | 6.7 | 0.72 | 0% | stade 17% | 6% | 6.3 | Covoiturage 38% |
+| lignes, le sac suit le décor | glouton | 48.8% | 4.5 | 0.50 | 9% | sobre 58% | 9% | 2.7 | Navette du personnel 100% |
+| lignes, le sac suit le décor | prudent | 60.7% | 3.0 | 0.81 | 0% | gare 24% | 6% | 6.4 | Deuxième souffle 86% |
+| lignes, le sac suit le décor | mixte | 62.1% | 6.2 | 0.57 | 3% | sobre 43% | 10% | 3.8 | Navette du personnel 97% |
+| lignes, le sac suit le décor | ligne | 62.5% | 7.2 | 0.55 | 5% | sobre 42% | 8% | 4.0 | Navette du personnel 97% |
+| lignes, le sac suit le décor | hasard | 54.6% | 6.7 | 0.68 | 1% | sobre 29% | 6% | 5.6 | Double aimant 39% |
+| lignes, décor, une marge | glouton | 48.8% | 4.5 | 0.50 | 9% | sobre 58% | 9% | 2.7 | Navette du personnel 100% |
+| lignes, décor, une marge | prudent | 57.6% | 2.8 | 0.82 | 1% | zone 17% | 7% | 7.0 | Deuxième souffle 86% |
+| lignes, décor, une marge | mixte | 59.7% | 6.0 | 0.54 | 4% | sobre 55% | 8% | 2.9 | Navette du personnel 97% |
+| lignes, décor, une marge | ligne | 59.1% | 7.1 | 0.54 | 5% | sobre 48% | 9% | 3.4 | Navette du personnel 97% |
+| lignes, décor, une marge | hasard | 54.2% | 6.6 | 0.67 | 1% | sobre 33% | 5% | 5.0 | Sobriété 40% |
+
+D (décor), 3 quartiers parmi 6 : 0.64 ; même décor deux fois de suite : 4.7% (calcul exact : 1/20 = 5,0 %).
+
+## Sensibilité aux estimations (1 000 Tournées, garages réservés à la Zone)
+| Réglage | Catalogue | Politique | réussite | D (main) | D < 0,25 | même ensemble de lignes |
+|---|---|---|---|---|---|---|
+| cascades 0.10 | plan | glouton | 49.4% | 0.09 | 63% | 100% |
+| cascades 0.10 | plan | mixte | 64.1% | 0.13 | 60% | 100% |
+| cascades 0.10 | plan | prudent | 63.6% | 0.48 | 20% | 51% |
+| cascades 0.10 | lignes, décor, une marge | glouton | 48.7% | 0.52 | 8% | 9% |
+| cascades 0.10 | lignes, décor, une marge | mixte | 60.1% | 0.56 | 3% | 9% |
+| cascades 0.10 | lignes, décor, une marge | prudent | 57.7% | 0.81 | 1% | 7% |
+| cascades 0.30 | plan | glouton | 49.4% | 0.09 | 63% | 100% |
+| cascades 0.30 | plan | mixte | 63.6% | 0.14 | 57% | 100% |
+| cascades 0.30 | plan | prudent | 63.5% | 0.47 | 22% | 56% |
+| cascades 0.30 | lignes, décor, une marge | glouton | 48.7% | 0.51 | 9% | 9% |
+| cascades 0.30 | lignes, décor, une marge | mixte | 60.0% | 0.56 | 4% | 9% |
+| cascades 0.30 | lignes, décor, une marge | prudent | 58.0% | 0.81 | 1% | 8% |
+| outils ×2 | plan | glouton | 49.4% | 0.09 | 63% | 100% |
+| outils ×2 | plan | mixte | 61.5% | 0.18 | 46% | 100% |
+| outils ×2 | plan | prudent | 58.9% | 0.56 | 13% | 52% |
+| outils ×2 | lignes, décor, une marge | glouton | 48.7% | 0.51 | 9% | 9% |
+| outils ×2 | lignes, décor, une marge | mixte | 56.4% | 0.59 | 2% | 10% |
+| outils ×2 | lignes, décor, une marge | prudent | 54.8% | 0.83 | 1% | 6% |
+| outils à 0 | plan | glouton | 49.4% | 0.09 | 63% | 100% |
+| outils à 0 | plan | mixte | 63.7% | 0.13 | 62% | 100% |
+| outils à 0 | plan | prudent | 63.5% | 0.47 | 22% | 56% |
+| outils à 0 | lignes, décor, une marge | glouton | 48.7% | 0.51 | 9% | 9% |
+| outils à 0 | lignes, décor, une marge | mixte | 60.3% | 0.51 | 7% | 11% |
+| outils à 0 | lignes, décor, une marge | prudent | 58.6% | 0.77 | 2% | 14% |
+
+## Correspondance entre toutes les reliques (--corresp-toutes), garages réservés à la Zone
+Correspondance entre toutes les reliques qui paient au départ.
+Garages réservés à la Zone d'activités : les tickets des voitures de garage ne comptent qu'en Zone.
+Modèle : 2000 Tournées par catalogue et par politique, niveaux tirés parmi 400 runs mesurées.
+
+| Catalogue | Politique | réussite | reliques tenues | D (main) | D < 0,25 | build dominant (runs gagnées) | même ensemble de lignes | lignes effectives | relique la plus prise quand proposée |
+|---|---|---|---|---|---|---|---|---|---|
+| plan | glouton | 49.0% | 3.8 | 0.09 | 64% | convoi 68% | 100% | 1.8 | Gros porteurs 94% |
+| plan | prudent | 63.1% | 3.0 | 0.48 | 21% | convoi 83% | 56% | 1.4 | Deuxième souffle 96% |
+| plan | mixte | 64.1% | 5.0 | 0.13 | 61% | convoi 77% | 100% | 1.5 | Gros porteurs 87% |
+| plan | ligne | 64.1% | 5.0 | 0.13 | 61% | convoi 77% | 100% | 1.5 | Gros porteurs 87% |
+| plan | hasard | 57.3% | 4.9 | 0.24 | 34% | convoi 52% | 100% | 2.0 | Rotation 41% |
+| lignes, sac unique | glouton | 48.4% | 4.8 | 0.41 | 19% | sobre 43% | 16% | 4.1 | Rotation 93% |
+| lignes, sac unique | prudent | 60.4% | 2.7 | 0.80 | 1% | gare 34% | 10% | 5.3 | Deuxième souffle 87% |
+| lignes, sac unique | mixte | 60.9% | 6.1 | 0.50 | 5% | sobre 37% | 20% | 4.5 | Covoiturage 90% |
+| lignes, sac unique | ligne | 61.1% | 6.6 | 0.54 | 3% | sobre 38% | 18% | 4.3 | Rotation 89% |
+| lignes, sac unique | hasard | 54.2% | 6.7 | 0.72 | 0% | stade 17% | 6% | 6.3 | Covoiturage 38% |
+| lignes, le sac suit le décor | glouton | 48.7% | 4.4 | 0.47 | 11% | sobre 59% | 10% | 2.6 | Covoiturage 92% |
+| lignes, le sac suit le décor | prudent | 60.6% | 2.9 | 0.80 | 1% | gare 25% | 7% | 6.4 | Deuxième souffle 85% |
+| lignes, le sac suit le décor | mixte | 61.7% | 6.1 | 0.55 | 4% | sobre 47% | 10% | 3.5 | Covoiturage 87% |
+| lignes, le sac suit le décor | ligne | 61.8% | 7.1 | 0.54 | 4% | sobre 47% | 11% | 3.5 | Covoiturage 88% |
+| lignes, le sac suit le décor | hasard | 54.6% | 6.7 | 0.68 | 1% | sobre 29% | 6% | 5.6 | Double aimant 39% |
+| lignes, décor, une marge | glouton | 48.7% | 4.4 | 0.47 | 11% | sobre 59% | 10% | 2.6 | Covoiturage 92% |
+| lignes, décor, une marge | prudent | 57.6% | 2.8 | 0.81 | 1% | convoi 17% | 10% | 7.0 | Deuxième souffle 87% |
+| lignes, décor, une marge | mixte | 59.6% | 5.9 | 0.55 | 5% | sobre 58% | 10% | 2.7 | Covoiturage 87% |
+| lignes, décor, une marge | ligne | 59.1% | 7.0 | 0.53 | 4% | sobre 54% | 10% | 3.0 | Covoiturage 87% |
+| lignes, décor, une marge | hasard | 54.2% | 6.6 | 0.67 | 1% | sobre 33% | 5% | 5.0 | Sobriété 40% |
+
+D (décor), 3 quartiers parmi 6 : 0.64 ; même décor deux fois de suite : 4.7% (calcul exact : 1/20 = 5,0 %).
