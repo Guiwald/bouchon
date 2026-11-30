@@ -374,7 +374,7 @@ Et on **mesure** l'usage : nombre de bonus utilisés par run, part de la réserv
 | **Campagne** | Intacte. La Tournée a son propre `PlayKind::Run` et n'appelle jamais `campaign_won` ni `set_done`. | §6 |
 | **Mode infini** | Intact. Ses paramètres (`endless_params`) sont figés par ses tests. La run a sa propre fonction de paramètres et ses propres graines. | §6 |
 | **Défi du jour** (1.0) | Intact. La Tournée du jour réutilise sa graine de date et sa version figée du générateur. | §4 |
-| **Banc** (1.0) | Une mécanique de niveau. La Tournée l'utilise comme genre de rue, si la 1.0 le met aussi dans le mode infini (§5.17). | |
+| **Banc** (1.0) | Une mécanique de niveau. Le mode infini l'a depuis la v0.5.0 ; la Tournée l'utilise comme genre de rue (§5.17). | |
 | **Étoiles** | Aucune étoile par niveau : `endless_won` en crédite à chaque victoire, il ne faut pas l'appeler. En fin de run, deux options (§9, question 6) : 1 à 3 étoiles au porte-monnaie seulement, par une nouvelle fonction publique (`add_stars` est privée), ou aucune étoile, les kilomètres étant la monnaie de la Tournée. Jamais au total qui ouvre l'Expert et les chapitres. | §6 |
 | **Méta de la Tournée** | Une clé de sauvegarde à part, `bouchon_meta_v1` : kilomètres, pièces achetées, galons, records. Les kilomètres s'écrivent avec la clôture de la run, dans la même écriture. | §4 |
 | **Boutique** | Inchangée. Des prouesses de run (`Feat`) peuvent ouvrir des cosmétiques. Le kiosque est autre chose : il vend contre des tickets, qui ne sortent pas de la run. | §5, §6 |
@@ -610,7 +610,10 @@ Les chercheurs ont écrit avant `docs/v1.0.md`. Ils faisaient du banc une reliqu
 
 - **Règle proposée.** Le banc entre dans la Tournée comme **genre de rue** : un quartier « Arrêt de car », où les niveaux ont un banc. Plus tard, après mesure, une relique rare « banc partout » peut l'ajouter à des niveaux générés sans lui.
 - **Solveur et générateur.**
-  - En genre de rue : rien de plus que la 1.0, si celle-ci met le banc dans le mode infini. C'est une **question ouverte de la 1.0** (`docs/v1.0.md`, §2.2). Sinon, il faut ces paramètres de génération pour la run.
+  - En genre de rue : rien de plus que la v0.5.0, qui a mis le banc dans le mode infini (`docs/idees/banc.md`, §4, question 2). Le quartier pose `GenParams::bench` sur ses niveaux. Le générateur ne garde un banc que s'il fait gagner une place sur le par ; sinon, le niveau sort sans banc. Il faut donc relire le niveau livré et regénérer, comme pour un garage perdu (B2).
+  - **Le banc dans la rampe de la Tournée** (v0.5.0, `src/gen.rs`, `endless_mechanics`). En Difficile, le mode infini met le banc à partir du niveau 30, un niveau sur trois. Le premier niveau à banc est le 31, puisque le 30 est un gros pic ; suivent le 34, le 37, le 40… La Tournée prend les niveaux 7, 12, 17, 22, 27, 32, 37 et 42 de cette rampe (§5.1). Les trois derniers (32, 37, 42) sont dans la zone du banc, mais **seul le 37, le 7ᵉ niveau de la Tournée, est un niveau à banc**. Il y garde ses groupes et perd son garage.
+  - Sans quartier Arrêt de car, une Tournée a donc au plus un niveau à banc. Un quartier qui pose sa mécanique sur ce niveau doit compter le banc parmi les deux mécaniques permises (§5.12).
+  - Les mesures de l'étude de la variété (v0.3.2) n'ont pas de banc : le niveau 7 y avait un groupe et un garage. Elles sont à refaire à l'étape 0.
   - En relique : le banc est facultatif, donc la preuve « sans rien » tient. Après la 1.0, le modèle du solveur devrait le connaître, et l'indice et la frise rester justes. C'est une estimation sur du code qui n'existe pas encore, à vérifier à l'étape 0. Et son gain sur un niveau qui n'a pas été fait pour lui n'est pas mesuré. Il faut le mesurer comme +1 place.
 - **Étape** : 3 (genre de rue), plus tard (relique). Décision au §9, question 8.
 
@@ -710,7 +713,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - Refaire la table des runs (`faisabilite.md`, §3) et l'effet de +1 place.
   - Compter les lectures de la réserve globale dans `play.rs` (13 en v0.3.1).
   - Vérifier que l'état après la Grue et après Mélanger est représentable par `Model::from_state`.
-  - Savoir si la 1.0 a mis le banc dans le mode infini.
+  - Le banc est dans le mode infini depuis la v0.5.0 : en Difficile, il tombe au 7ᵉ niveau de la Tournée (§5.17). Remesurer avec lui.
   - Un écran de mesure en debug qui chronomètre la génération **sur le téléphone de Guillaume** (une partie de B11). Il remplace l'estimation de 0,05 à 1,4 s.
 - **Dépend de** : la 1.0 publiée.
 - **Ce qu'on mesure avec les bots, et la cible.**
@@ -788,7 +791,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - **La liaison** : un départ qui fait payer deux reliques de ligne rapporte 2 tickets de plus (question 23, décidée).
   - La Place de dépannage et Billets de groupe, une seule marge à la fois (§5.14, question 24).
   - La Mascotte (T5) donne le choix entre deux reliques de ligne tirées parmi les quartiers de la run (question 25, décidée le 30/11/2026) : un profil léger, avant les profils de l'étape 4b.
-  - Le banc en genre de rue, si la 1.0 le met dans le mode infini (§5.17).
+  - Le banc en genre de rue : le mode infini l'a depuis la v0.5.0 (§5.17).
   - Briques : B10, B11, B12.
 - **Dépend de** : l'étape 2 (les rues rapportent des tickets).
 - **Ce qu'on mesure avec les bots, et la cible.**
@@ -911,7 +914,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 | **On contourne la sanction** en tuant l'appli. | La patience devient gratuite. | La pénalité s'écrit au constat de la défaite. Écriture après chaque coup (B8). | Étapes 1 et 2 |
 | **Les traductions** : 30 à 60 clés, soit 180 à 360 lignes en six langues. | Du coût et du retard. | Peu de textes, des icônes, les annonces plus tard. | Toutes |
 | **Le générateur change pendant une run.** | Un autre niveau à la reprise. | Garder le `LevelDef` en cours et les choix proposés dans la sauvegarde. | Étape 1 |
-| **Le banc n'est pas dans le mode infini de la 1.0.** | Pas de quartier à banc. | La Tournée s'en passe d'abord. On ajoute ses paramètres si Guillaume le veut (§9). | Étape 3 |
+| **Le banc s'ajoute aux mécaniques d'un quartier.** La v0.5.0 l'a mis dans le mode infini, et il tombe au 7ᵉ niveau de la Tournée. | Trois mécaniques sur un niveau, ou un banc qui ne sert à rien. | Au plus deux mécaniques, banc compris ; relire le niveau livré et regénérer (§5.17). | Étapes 2 et 3 |
 | **Mélanger est tiré au hasard dans la 1.0.** | Du hasard de sortie au milieu d'un niveau. | Une permutation choisie, ou un aperçu avant de valider (§9). | 1.0 (v0.6) |
 | **Le ton devient scolaire.** | Le jeu se transforme en leçon. | Les règles du §6.3 : une notion par run, tout se ferme d'un toucher. | Étape 6 |
 | **La Tournée ressemble à un jeu précis.** | Le jeu perd son originalité. | Des principes ; pas de carte à nœuds ni d'échelle numérotée ; les mots du jeu. | Toutes |
@@ -972,7 +975,7 @@ Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2
    - (b) Seulement comme genre de rue.
    - (c) Pas de banc dans la Tournée.
 
-   *Pourquoi (a)* : c'est gratuit si la 1.0 met le banc dans le mode infini. Cela dépend de la question ouverte de `docs/v1.0.md`, §2.2.
+   *Pourquoi (a)* : c'est gratuit, puisque la v0.5.0 a mis le banc dans le mode infini (`docs/idees/banc.md`, §4). En Difficile, la rampe de la Tournée n'en donne qu'au 7ᵉ niveau (§5.17) : un quartier à banc est le seul moyen d'en faire un décor.
 9. **La difficulté au choix : comment ?**
    - (a) **Des panneaux à composer.**
    - (b) Une échelle de paliers numérotés.
