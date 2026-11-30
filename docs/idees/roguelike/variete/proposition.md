@@ -4,7 +4,7 @@ Le 30/11/2026, Guillaume a accepté une méta-progression resserrée, d'environ 
 
 **Révisé le 30/11/2026 après la critique de Gemini** (§10.2). La première version (commit `f668d69`) avait trois défauts que la critique a montrés : ses reliques de ligne comptaient le plateau livré sans demander aucun coup particulier ; deux de ses exemples de synergie étaient impossibles ; sa mesure principale récompensait surtout le tirage du décor. Les reliques paient maintenant sous une condition de jeu, la Zone d'activités garde les groupes et la barrière de la rampe, et deux mesures s'ajoutent. Une troisième mesure des bots porte sur la configuration recommandée.
 
-**Décidé par Guillaume le 30/11/2026 : les questions 21, 22 et 23, comme recommandé (a).** Les quartiers viennent à l'étape 2, avec la méta ; les reliques en lignes et la liaison, à l'étape 3. Les questions 24 (les marges) et 25 (la Mascotte) restent ouvertes.
+**Décidé par Guillaume le 30/11/2026 : les cinq questions 21 à 25, comme recommandé (a).** Les quartiers viennent à l'étape 2, avec la méta ; les reliques en lignes et la liaison, à l'étape 3 ; une seule marge à la fois, et un Deuxième souffle limité à un quartier ; la Mascotte donne le choix entre deux reliques de ligne tirées.
 
 **Ce qui est fixé, et ne se rouvre pas ici** : deux runs sur trois au front d'affluence (Q13) ; le Dépôt de 8 pièces et les places du car (`../meta/proposition.md`) ; la Tournée du jour nue ; pas de 4ᵉ klaxon ; les profils de départ à l'étape 4b (Q18, décidée ; voir la question 25).
 
@@ -475,7 +475,7 @@ Aucune relique commune : la distance de main vaut 1. Avec le catalogue du plan, 
 
 ### 7.3 Ce qui avance
 
-Les trois premières lignes sont décidées (questions 21 à 23, le 30/11/2026) ; la Mascotte attend la question 25.
+Tout est décidé (questions 21 à 23 et 25, le 30/11/2026).
 
 | Élément | Aujourd'hui | Proposé | Pourquoi | Coût |
 |---|---|---|---|---|
@@ -504,7 +504,7 @@ Le plan est révisé le 30/11/2026 :
 - **§9.3** : les questions 21 à 25.
 - **§10** : les verdicts de C8 et C15.
 
-`../meta/proposition.md` renvoie ici (§1 et question 2 du §9). Le Dépôt, le car, l'affluence et le reste de la méta ne changent pas, sauf la règle de la Mascotte si Guillaume répond (a) à la question 25.
+`../meta/proposition.md` renvoie ici (§1 et question 2 du §9). Le Dépôt, le car, l'affluence et le reste de la méta ne changent pas, sauf la règle de la Mascotte (question 25, décidée).
 
 ---
 
@@ -580,7 +580,7 @@ Gemini a relu la version commitée dans `f668d69` (`gemini/v2_critique.md`, poin
 
 ## 11. Les questions fermées pour Guillaume
 
-Elles prennent la suite des questions du plan : 21 à 25. Ma recommandation est en gras. **Les questions 21, 22 et 23 ont été décidées par Guillaume le 30/11/2026 : (a) pour les trois.** Les questions 24 et 25 restent ouvertes.
+Elles prennent la suite des questions du plan : 21 à 25. Ma recommandation est en gras. **Les cinq questions ont été décidées par Guillaume le 30/11/2026 : (a) pour toutes.**
 
 21. **Les quartiers, à quelle étape ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **À l'étape 2, avec la méta : les six quartiers, les garages réservés à la Zone d'activités, un décalage de bande par quartier.**
@@ -600,13 +600,13 @@ Elles prennent la suite des questions du plan : 21 à 25. Ma recommandation est 
     - (c) La liaison à l'étape 3, et en plus un effet : la 3ᵉ liaison d'une run rend une charge de bonus (J9).
 
     *Pourquoi (a)* : une ligne de texte au lieu de six à huit cartes ; 7 paires sur 10 peuvent se lier, et lesquelles dépend du décor. (c) rend la synergie plus visible, au prix d'une règle de plus.
-24. **Les marges, avec les lignes ?**
+24. **Les marges, avec les lignes ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **Une marge à la fois, Billets de groupe compris, chacune avec sa durée ; le Deuxième souffle ne vaut que pour le quartier où on le prend.**
     - (b) Une marge générale, plus Billets de groupe à côté.
     - (c) Le Deuxième souffle pour toute la run, comme dans la première version du plan.
 
     *Pourquoi (a)* : Billets de groupe et une place de plus se renforcent (+21,6 au lieu de +18,1, mesuré + calcul) ; (b) fait monter la réussite de 3 points sans plus de variété (modèle) ; (c) tire un 4ᵉ klaxon dans la run (+16,6, mesuré + calcul).
-25. **Les profils de départ et la Mascotte** (Q18, décidée : les profils à l'étape 4b) :
+25. **Les profils de départ et la Mascotte** (Q18, décidée : les profils à l'étape 4b) — **Décidée le 30/11/2026 : (a).**
     - (a) **Les profils restent à l'étape 4b. À l'étape 3, la Mascotte (T5) donne le choix entre deux reliques de ligne tirées parmi les quartiers de la run, et sert de profil léger.**
     - (b) La Mascotte reste comme dans la méta : une relique de gain de départ, parmi celles déjà rencontrées.
     - (c) Deux profils avancent à l'étape 3, avec les lignes.

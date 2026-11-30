@@ -43,8 +43,9 @@ Ce document dit vers où emmener *Bouchon !* après la 1.0, et dans quel ordre. 
 - **Ce que Guillaume a décidé le 30/11/2026 sur la variété** (§9.3) :
   1. les quartiers dès l'étape 2, avec la méta (question 21) ;
   2. des lignes de reliques à l'étape 3, avec un sac qui suit le décor (question 22) ;
-  3. la liaison des reliques dès l'étape 3, sous la forme d'une règle unique (question 23).
-- **Ce qui reste à décider** (§9.3) : la règle des marges (question 24) et la Mascotte (question 25).
+  3. la liaison des reliques dès l'étape 3, sous la forme d'une règle unique (question 23) ;
+  4. une seule marge à la fois, et le Deuxième souffle limité au quartier où on le prend (question 24) ;
+  5. la Mascotte donne le choix entre deux reliques de ligne tirées parmi les quartiers de la run (question 25).
 
 ---
 
@@ -560,7 +561,7 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
   - **Billets de groupe compte comme une marge** parce que les deux se renforcent : sur un quartier de Gare, avec une place de plus, ils valent +21,6 points au lieu de +18,1 pour la somme (mesuré + calcul).
   - **Le Deuxième souffle pour toute la run valait un klaxon** : +16,0 à +16,6 points (mesuré + calcul), le 4ᵉ klaxon que la question 16 écarte. Limité à un quartier, il vaut +9 à +12.
 - **Solveur et générateur.** Rien : la place s'ouvre après la génération, et le modèle connaît les places ouvertes en cours de partie. Billets de groupe : voir le §5.13.
-- **Étape** : 1 (Place de secours, comme carte), 2 (Annulation offerte, Deuxième souffle), 3 (Place de dépannage, Billets de groupe). La règle des marges est la question 24.
+- **Étape** : 1 (Place de secours, comme carte), 2 (Annulation offerte, Deuxième souffle), 3 (Place de dépannage, Billets de groupe). La règle des marges est la question 24, décidée le 30/11/2026.
 
 ### 5.15 Les panneaux d'affluence (C19, G15)
 
@@ -786,7 +787,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - **Les reliques, en lignes** (§5.13) : six lignes de deux reliques, une par quartier, à condition de jeu ; deux reliques de style (Sobriété, Covoiturage) ; la prime de convoi. Avec les trois marges (§5.14), 17 reliques, dont 11 au sac d'une run, qui suit son décor. Une relique de ligne n'est proposée que pendant son quartier ou celui d'avant.
   - **La liaison** : un départ qui fait payer deux reliques de ligne rapporte 2 tickets de plus (question 23, décidée).
   - La Place de dépannage et Billets de groupe, une seule marge à la fois (§5.14, question 24).
-  - La Mascotte (T5), une relique de départ. **Si Guillaume répond (a) à la question 25**, elle donne le choix entre deux reliques de ligne tirées parmi les quartiers de la run : un profil léger, avant les profils de l'étape 4b.
+  - La Mascotte (T5) donne le choix entre deux reliques de ligne tirées parmi les quartiers de la run (question 25, décidée le 30/11/2026) : un profil léger, avant les profils de l'étape 4b.
   - Le banc en genre de rue, si la 1.0 le met dans le mode infini (§5.17).
   - Briques : B10, B11, B12.
 - **Dépend de** : l'étape 2 (les rues rapportent des tickets).
@@ -922,7 +923,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 
 ## 9. Les décisions laissées à Guillaume
 
-Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2 et 3 ont été décidées par Guillaume le 29/11/2026 ; les questions 13, 14 et 18 le 30/11/2026, puis les questions 21, 22 et 23 le même jour.** La question 2 lui a été reposée sous la forme de la question 13.
+Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2 et 3 ont été décidées par Guillaume le 29/11/2026 ; les questions 13, 14 et 18 le 30/11/2026, puis les questions 21 à 25 le même jour.** La question 2 lui a été reposée sous la forme de la question 13.
 
 ### 9.1 Les questions de la première version
 
@@ -1049,7 +1050,7 @@ Le détail, les chiffres et les autres questions sont dans `meta/proposition.md`
 
 ### 9.3 Les questions de la variété des Tournées (30/11/2026)
 
-Le détail, les mesures et le modèle sont dans `variete/proposition.md` (§11 pour ces questions, reprises ici mot pour mot). **Les questions 21, 22 et 23 ont été décidées le 30/11/2026 : (a) pour les trois.** Les questions 24 et 25 restent ouvertes.
+Le détail, les mesures et le modèle sont dans `variete/proposition.md` (§11 pour ces questions, reprises ici mot pour mot). **Les cinq questions ont été décidées le 30/11/2026 : (a) pour toutes.**
 
 21. **Les quartiers, à quelle étape ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **À l'étape 2, avec la méta : les six quartiers, les garages réservés à la Zone d'activités, un décalage de bande par quartier.**
@@ -1069,13 +1070,13 @@ Le détail, les mesures et le modèle sont dans `variete/proposition.md` (§11 p
     - (c) La liaison à l'étape 3, et en plus un effet : la 3ᵉ liaison d'une run rend une charge de bonus (J9).
 
     *Pourquoi (a)* : une ligne de texte au lieu de six à huit cartes ; 7 paires sur 10 peuvent se lier, et lesquelles dépend du décor. (c) rend la synergie plus visible, au prix d'une règle de plus.
-24. **Les marges, avec les lignes ?**
+24. **Les marges, avec les lignes ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **Une marge à la fois, Billets de groupe compris, chacune avec sa durée ; le Deuxième souffle ne vaut que pour le quartier où on le prend.**
     - (b) Une marge générale, plus Billets de groupe à côté.
     - (c) Le Deuxième souffle pour toute la run, comme dans la première version du plan.
 
     *Pourquoi (a)* : Billets de groupe et une place de plus se renforcent (+21,6 au lieu de +18,1, mesuré + calcul) ; (b) fait monter la réussite de 3 points sans plus de variété (modèle) ; (c) tire un 4ᵉ klaxon dans la run (+16,6, mesuré + calcul).
-25. **Les profils de départ et la Mascotte** (Q18, décidée : les profils à l'étape 4b) :
+25. **Les profils de départ et la Mascotte** (Q18, décidée : les profils à l'étape 4b) — **Décidée le 30/11/2026 : (a).**
     - (a) **Les profils restent à l'étape 4b. À l'étape 3, la Mascotte (T5) donne le choix entre deux reliques de ligne tirées parmi les quartiers de la run, et sert de profil léger.**
     - (b) La Mascotte reste comme dans la méta : une relique de gain de départ, parmi celles déjà rencontrées.
     - (c) Deux profils avancent à l'étape 3, avec les lignes.
