@@ -5,9 +5,11 @@
 //! Même run, même graine de niveau dans tous les quartiers : les comparaisons sont appariées.
 //! Une run à trois quartiers se recompose ensuite à partir des niveaux mesurés (scripts Python).
 //!
-//! cargo run --release --example _etude_variete -- <sortie.csv> <runs> [premier run] [parties] [plan|pur] [tout|base]
+//! cargo run --release --example _etude_variete -- <sortie.csv> <runs> [premier run] [parties] [plan|pur|gz] [tout|base]
 //!
 //! « pur » : chaque quartier garde sa seule mécanique (les garages ne restent qu'en Zone d'activités).
+//! « gz » : les garages réservés à la Zone d'activités, qui garde les groupes et barrières de la rampe ;
+//!          ailleurs, la rampe sans garages. Variantes : groupes de 3 coupés en 2 + 1, pas de levée des barrières.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -65,13 +67,48 @@ fn purify(q: &str, p: &mut GenParams, before: &GenParams) {
     keep_density(p, before);
 }
 
-fn params(q: &str, i: usize, pur: bool) -> GenParams {
+/// Garages réservés à la Zone d'activités : ailleurs, plus de garage ; la Zone garde la rampe.
+fn garages_zone(q: &str, i: usize, p: &mut GenParams) {
+    if q == "zone" {
+        let mut z = endless_params(7 + 5 * i as u32, Skill::Hard);
+        z.look = p.look;
+        z.tier = 0;
+        let before = z.clone();
+        z.garages = 2;
+        z.garage_cars = z.garage_cars.max(3);
+        keep_density(&mut z, &before);
+        two_mechanics(&mut z, "groups");
+        *p = z;
+    } else if p.garages > 0 {
+        let before = p.clone();
+        p.garages = 0;
+        keep_density(p, &before);
+    }
+}
+
+fn params(q: &str, i: usize, mode: &str) -> GenParams {
     let mut p = params_plan(q, i);
-    if pur {
+    if mode == "pur" {
         let before = p.clone();
         purify(q, &mut p, &before);
+    } else if mode == "gz" {
+        garages_zone(q, i, &mut p);
     }
     p
+}
+
+/// Les groupes de 3 voyagent en 2 + 1 (même couleur, même ordre).
+fn split3(l: &LevelDef) -> LevelDef {
+    let mut g = Vec::new();
+    for &x in &l.groups {
+        if x == 3 {
+            g.push(2);
+            g.push(1);
+        } else {
+            g.push(x);
+        }
+    }
+    LevelDef { groups: g, ..l.clone() }
 }
 
 fn params_plan(q: &str, i: usize) -> GenParams {
@@ -166,12 +203,12 @@ fn line(out: &mut Vec<String>, q: &str, run: u64, i: usize, variant: &str, l: &L
     ));
 }
 
-fn one_run(run: u64, n: usize, pur: bool, only_base: bool) -> Vec<String> {
+fn one_run(run: u64, n: usize, mode: &str, only_base: bool) -> Vec<String> {
     let mut out = Vec::new();
     for q in QUARTIERS {
         for i in 0..LEVELS {
             let seed = level_seed(run, i);
-            let p = params(q, i, pur);
+            let p = params(q, i, mode);
             let t = Instant::now();
             let (l, info) = generate_info(&p, seed);
             let ms = t.elapsed().as_secs_f64() * 1e3;
@@ -181,6 +218,19 @@ fn one_run(run: u64, n: usize, pur: bool, only_base: bool) -> Vec<String> {
                 continue;
             }
             line(&mut out, q, run, i, "slot", &with_slot(&l), st, ms, n, seed ^ 0x3333);
+            if mode == "gz" {
+                if l.groups.iter().any(|&g| g >= 2) {
+                    let r = without_groups(&l);
+                    line(&mut out, q, run, i, "nogrp", &r, st, ms, n, seed ^ 0xaaaa);
+                    line(&mut out, q, run, i, "nogrp_slot", &with_slot(&r), st, ms, n, seed ^ 0xbbbb);
+                }
+                if l.groups.iter().any(|&g| g == 3) {
+                    let r = split3(&l);
+                    line(&mut out, q, run, i, "split3", &r, st, ms, n, seed ^ 0xcccc);
+                    line(&mut out, q, run, i, "split3_slot", &with_slot(&r), st, ms, n, seed ^ 0xdddd);
+                }
+                continue;
+            }
             if !l.barriers.is_empty() {
                 let r = without_barriers(&l);
                 line(&mut out, q, run, i, "nobar", &r, st, ms, n, seed ^ 0x8888);
@@ -202,12 +252,12 @@ fn main() {
     let runs: u64 = a[2].parse().unwrap();
     let first: u64 = a.get(3).map(|s| s.parse().unwrap()).unwrap_or(0);
     let n: usize = a.get(4).map(|s| s.parse().unwrap()).unwrap_or(200);
-    let pur = a.get(5).map(|s| s == "pur").unwrap_or(false);
+    let mode: String = a.get(5).cloned().unwrap_or_else(|| "plan".into());
     let only_base = a.get(6).map(|s| s == "base").unwrap_or(false);
     if runs == 0 {
         for q in QUARTIERS {
             for i in 0..LEVELS {
-                eprintln!("{q} {i} {:?}", params(q, i, pur));
+                eprintln!("{q} {i} {:?}", params(q, i, &mode));
             }
         }
         return;
@@ -225,7 +275,7 @@ fn main() {
                 if k >= items.len() {
                     break;
                 }
-                let lines = one_run(items[k], n, pur, only_base);
+                let lines = one_run(items[k], n, &mode, only_base);
                 res.lock().unwrap().push((k, lines));
                 let d = done.fetch_add(1, Ordering::Relaxed) + 1;
                 if d % 20 == 0 || d == items.len() {

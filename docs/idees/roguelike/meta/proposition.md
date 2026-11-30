@@ -66,7 +66,7 @@ La **V2** (étape 4b) ajoute des profils de départ, des missions, l'Album, la b
 
 Les trois plus importantes, décidées par Guillaume le 30/11/2026 :
 1. **Où valent les deux runs sur trois ?** Au front, là où l'on joue.
-2. **Une verticale resserrée ou longue ?** Resserrée, à une condition : chaque run doit avoir l'air différente, grâce aux objets combinés différemment. La variété des runs est maintenant une exigence. Son étude est faite : `../variete/proposition.md` (une ligne de reliques par quartier, un sac qui suit le décor, une règle de correspondance, et les questions 21 à 25 du plan).
+2. **Une verticale resserrée ou longue ?** Resserrée, à une condition : chaque run doit avoir l'air différente, grâce aux objets combinés différemment. La variété des runs est maintenant une exigence. Son étude est faite : `../variete/proposition.md` (une ligne de reliques par quartier, à condition de jeu, un sac qui suit le décor, une règle unique de liaison entre reliques, et les questions 21 à 25 du plan).
 3. **Des profils de départ dès la V2 ?** Oui : deux profils à l'étape 4b.
 
 ---
@@ -471,7 +471,7 @@ Ma recommandation est en gras.
    - une seule relique de marge active à la fois (§5.14 du plan) ;
    - les correspondances de reliques à l'étape 7 ; les profils, les missions et la boîte à gants à l'étape 4b.
 
-   Une étude dédiée, la variété des Tournées, dira ce qui doit avancer dans les étapes et comment mesurer que deux runs diffèrent. **Elle est faite** : `../variete/proposition.md`. Elle garde le Dépôt, le car et le reste de cette proposition tels quels. Elle change les reliques de la run (§5.13 et §5.14 du plan). Elle propose d'avancer à l'étape 3 la correspondance des reliques (ligne 29 du §10), sous la forme d'une règle unique, et les quartiers à l'étape 2 : ce sont les questions 21 à 25 du plan.
+   Une étude dédiée, la variété des Tournées, dira ce qui doit avancer dans les étapes et comment mesurer que deux runs diffèrent. **Elle est faite** : `../variete/proposition.md`. Elle garde le Dépôt (8 pièces), le car et le reste de cette proposition tels quels, sauf la règle de la Mascotte (T5), si Guillaume la change (question 25 du plan : le choix entre deux reliques de ligne tirées parmi les quartiers de la run). Elle change les reliques de la run (§5.12 à §5.14 du plan). Elle propose d'avancer à l'étape 3 la correspondance des reliques (ligne 29 du §10), sous la forme d'une règle unique, « la liaison », et les quartiers à l'étape 2. Le sens interdit (ligne 21) reste à l'étape 7 : le sac d'une run, qui suit son décor, ne dépasse pas 15 reliques. Les questions sont les 21 à 25 du plan.
 3. **Comment plafonner ce qu'on emporte ?**
    - (a) **Deux places, plus une par panneau posé, deux au plus ; le matériel lourd ne monte qu'à son affluence.**
    - (b) La charge 2 + A, avec des poids (première version, MD7).

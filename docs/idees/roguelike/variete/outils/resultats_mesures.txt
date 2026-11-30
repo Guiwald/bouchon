@@ -20,14 +20,14 @@ Distance visible au témoin (L1 normalisée, 0 à 1) :
 Distance visible moyenne entre deux quartiers (échelle fixe) : 0.30 (min 0.19, max 0.35)
 
 ## A2. Difficulté par quartier, bande 0,70–0,80
-| Quartier | anticipateur moyen | dans la bande ± 0,05 | réussite de run (8 niveaux du quartier, 3 points) |
-| Témoin (rampe) | 0.757 | 51% | 48.9% ± 0.7% |
-| Écoles | 0.768 | 49% | 51.6% ± 0.7% |
-| Vieille ville | 0.779 | 46% | 54.1% ± 0.7% |
-| Zone d'activités | 0.764 | 56% | 52.0% ± 0.7% |
-| Gare | 0.727 | 49% | 40.8% ± 0.8% |
-| Marché | 0.721 | 52% | 39.7% ± 0.7% |
-| Stade | 0.775 | 51% | 54.4% ± 0.7% |
+| Quartier | anticipateur moyen | p10 – p90 par niveau | dans la bande ± 0,05 | réussite de run (8 niveaux du quartier, 3 points) |
+| Témoin (rampe) | 0.757 | 0.57 – 0.94 | 51% | 48.9% ± 0.7% |
+| Écoles | 0.768 | 0.57 – 0.96 | 49% | 51.6% ± 0.7% |
+| Vieille ville | 0.779 | 0.57 – 0.99 | 46% | 54.1% ± 0.7% |
+| Zone d'activités | 0.764 | 0.59 – 0.92 | 56% | 52.0% ± 0.7% |
+| Gare | 0.727 | 0.53 – 0.91 | 49% | 40.8% ± 0.8% |
+| Marché | 0.721 | 0.53 – 0.90 | 52% | 39.7% ± 0.7% |
+| Stade | 0.775 | 0.59 – 0.95 | 51% | 54.4% ± 0.7% |
 
 ## A3. Réussite de run selon le décor (3 quartiers parmi 6 ; niveaux 1–3, 4–6, 7–8)
   120 décors : moyenne 48.5%, min 40.8%, max 54.5%, écart type entre décors 3.2%
@@ -76,11 +76,28 @@ Total : 8000 niveaux, 8000 prouvés gagnables, 0 perdus, 0 inconnus.
   3e quartier : +9.2 pts ± 0.1
 
 ## A6. Tickets par niveau des reliques de ligne, selon le quartier
-| Relique | Témoin (rampe) | Écoles | Vieille ville | Zone d'activités | Gare | Marché | Stade | meilleur / témoin |
-| Gros porteurs (2 par bus) | 5.0 | 14.3 | 3.5 | 4.9 | 5.0 | 2.7 | 4.7 | Écoles ×2.9 |
-| Ouvreur (2 par barrière levée) | 0.8 | 0.8 | 0.8 | 0.0 | 0.0 | 0.8 | 2.0 | Stade ×2.7 |
-| Voyage en famille (1 par groupe, 6 au plus) | 2.2 | 2.2 | 2.2 | 0.0 | 6.0 | 2.2 | 0.0 | Gare ×2.7 |
-| Navette du personnel (1 par voiture de garage) | 5.3 | 5.4 | 5.4 | 7.5 | 5.2 | 5.2 | 5.3 | Zone d'activités ×1.4 |
-| Jour de marché (1 par couleur, niveaux à 7 couleurs) | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 7.0 | 0.0 | Marché ×inf |
-| Gros porteurs (1 par bus) | 2.5 | 7.2 | 1.8 | 2.4 | 2.5 | 1.4 | 2.4 | Écoles ×2.9 |
-| Ouvreur (3 par barrière levée) | 1.1 | 1.1 | 1.1 | 0.0 | 0.0 | 1.1 | 3.0 | Stade ×2.7 |
+| Relique | Témoin (rampe) | Écoles | Vieille ville | Zone d'activités | Gare | Marché | Stade | meilleur / témoin | meilleur / moyenne des autres quartiers |
+| Gros porteurs (2 par bus) | 5.0 | 14.3 | 3.5 | 4.9 | 5.0 | 2.7 | 4.7 | Écoles ×2.9 | ×3.4 |
+| Ouvreur (2 par barrière levée) | 0.8 | 0.8 | 0.8 | 0.0 | 0.0 | 0.8 | 2.0 | Stade ×2.7 | ×4.4 |
+| Voyage en famille (1 par groupe, 6 au plus) | 2.2 | 2.2 | 2.2 | 0.0 | 6.0 | 2.2 | 0.0 | Gare ×2.7 | ×4.4 |
+| Navette du personnel (1 par voiture de garage) | 5.3 | 5.4 | 5.4 | 7.5 | 5.2 | 5.2 | 5.3 | Zone d'activités ×1.4 | ×1.4 |
+| Jour de marché (1 par couleur, niveaux à 7 couleurs) | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 7.0 | 0.0 | Marché ×inf | ×inf |
+| Gros porteurs (1 par bus) | 2.5 | 7.2 | 1.8 | 2.4 | 2.5 | 1.4 | 2.4 | Écoles ×2.9 | ×3.4 |
+| Ouvreur (3 par barrière levée) | 1.1 | 1.1 | 1.1 | 0.0 | 0.0 | 1.1 | 3.0 | Stade ×2.7 | ×4.4 |
+| Navette v2 (3 par garage vidé) | 4.0 | 4.0 | 4.0 | 5.8 | 3.9 | 3.9 | 4.0 | Zone d'activités ×1.5 | ×1.5 |
+| Voyage v2 (1 par groupe, avant la condition) | 4.6 | 4.4 | 3.6 | 0.0 | 12.3 | 4.2 | 0.0 | Gare ×2.6 | ×5.0 |
+| Ouvreur v2 (4 par barrière) | 1.5 | 1.5 | 1.5 | 0.0 | 0.0 | 1.5 | 4.0 | Stade ×2.7 | ×4.4 |
+| Gros porteurs v2 (2 par bus) | 5.0 | 14.3 | 3.5 | 4.9 | 5.0 | 2.7 | 4.7 | Écoles ×2.9 | ×3.4 |
+
+Plafonnées à 5 tickets par niveau (la règle proposée) :
+  Gros porteurs (2 par bus) : Écoles 5.0, autres quartiers 3.3 en moyenne, ×1.5
+  Ouvreur (2 par barrière levée) : Stade 2.0, autres quartiers 0.5 en moyenne, ×4.4
+  Voyage en famille (1 par groupe, 6 au plus) : Gare 5.0, autres quartiers 1.1 en moyenne, ×4.4
+  Navette du personnel (1 par voiture de garage) : Zone d'activités 4.9, autres quartiers 3.9 en moyenne, ×1.3
+  Jour de marché (1 par couleur, niveaux à 7 couleurs) : Marché 5.0, autres quartiers 0.0 en moyenne, ×inf
+  Gros porteurs (1 par bus) : Écoles 4.7, autres quartiers 2.1 en moyenne, ×2.3
+  Ouvreur (3 par barrière levée) : Stade 3.0, autres quartiers 0.7 en moyenne, ×4.4
+  Navette v2 (3 par garage vidé) : Zone d'activités 4.9, autres quartiers 3.5 en moyenne, ×1.4
+  Voyage v2 (1 par groupe, avant la condition) : Gare 5.0, autres quartiers 1.1 en moyenne, ×4.4
+  Ouvreur v2 (4 par barrière) : Stade 4.0, autres quartiers 0.9 en moyenne, ×4.4
+  Gros porteurs v2 (2 par bus) : Écoles 5.0, autres quartiers 3.3 en moyenne, ×1.5

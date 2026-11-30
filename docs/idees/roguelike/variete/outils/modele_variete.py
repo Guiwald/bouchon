@@ -128,6 +128,58 @@ relic("Jour de marché", "marche", "gain", tickets=lambda b: b["colors"] if b["c
       trig=lambda b: (b["colors"] / max(1, veh(b))) if b["colors"] >= 7 else 0, home="marche")
 relic("Double aimant", "marche", "outil", human=2.0, home="marche")
 
+LINE_FACTOR = 0.5  # v2 : part des événements qui remplissent la condition de jeu [estimation]
+
+
+def build_v2():
+    """La proposition révisée après la critique de Gemini (J5 à J17) : des reliques de ligne à condition
+    de jeu, une ligne pour la Vieille ville, des outils qui donnent leur bonus."""
+    R.clear()
+    relic("Covoiturage", "convoi", "gain", tickets=lambda b: CASCADE_SHARE * veh(b), trig=lambda b: CASCADE_SHARE)
+    relic("Sobriété", "sobre", "gain", tickets=lambda b: 2 * PAR_HELD)
+    relic("Place de dépannage", "marge", "marge")
+    relic("Deuxième souffle", "marge", "marge")
+    relic("Annulation offerte", "marge", "marge", human=2.0)
+    f = lambda: LINE_FACTOR  # noqa: E731
+    # Écoles : un bus qui part plein en cascade rapporte 1 ticket (à 2, le plafond de 5 l'écrase aux Écoles)
+    relic("Gros porteurs", "ecoles", "gain", tickets=lambda b: b["buses"] * f(),
+          trig=lambda b: f() * b["buses"] / max(1, veh(b)), home="ecoles")
+    relic("Grue à bus", "ecoles", "outil", human=2.0, home="ecoles")
+    # Gare : un véhicule qui part avec deux groupes ou plus à bord rapporte 2 tickets
+    relic("Voyage en famille", "gare", "gain", tickets=lambda b: b["groups"] * f(),
+          trig=lambda b: min(1.0, f() * b["groups"] / max(1, veh(b))), home="gare")
+    relic("Billets de groupe", "gare", "levee", home="gare")
+    # Stade : lever une barrière avant la mi-file rapporte 4 tickets
+    relic("Ouvreur", "stade", "gain", tickets=lambda b: 4 * b["barriers"] * f(),
+          trig=lambda b: f() * b["barriers"] / max(1, veh(b)), home="stade")
+    relic("Supporters", "stade", "outil", human=1.0, home="stade")
+    # Zone : un garage vidé avant la mi-file rapporte 3 tickets
+    relic("Navette du personnel", "zone", "gain", tickets=lambda b: 3 * b["garages"] * f(),
+          trig=lambda b: f() * b["garages"] / max(1, veh(b)), home="zone")
+    relic("Plan du gardien", "zone", "outil", human=1.0, home="zone")
+    # Marché : dans un niveau à 7 couleurs, le premier départ de chaque couleur, avant la mi-file, rapporte 1 ticket
+    relic("Jour de marché", "marche", "gain", tickets=lambda b: (b["colors"] * f()) if b["colors"] >= 7 else 0,
+          trig=lambda b: (f() * b["colors"] / max(1, veh(b))) if b["colors"] >= 7 else 0, home="marche")
+    relic("Double aimant", "marche", "outil", human=2.0, home="marche")
+    # Vieille ville : Rotation y passe, et ne paie que dans ses rues ; une sonde offerte à chaque niveau
+    vv = lambda b: b.get("q") == "vieille_ville"  # noqa: E731
+    relic("Rotation", "vieille_ville", "gain", tickets=lambda b: ROTATION_SHARE * veh(b) / 3 if vv(b) else 0,
+          trig=lambda b: ROTATION_SHARE if vv(b) else 0, home="vieille_ville")
+    relic("Plan de quartier", "vieille_ville", "outil", human=1.0, home="vieille_ville")
+
+
+CATALOGUES_V2 = {
+    "plan": dict(relics=["Covoiturage", "Gros porteurs", "Sobriété", "Rotation",
+                         "Place de dépannage", "Deuxième souffle", "Annulation offerte"],
+                 decor_bag=False, corresp=False, one_margin_all=True),
+    "révisée, sans l'horaire des offres": dict(relics=None, decor_bag=True, corresp=True, one_margin_all=False,
+                                               souffle_quartier=True, levee_is_margin=True),
+    "révisée": dict(relics=None, decor_bag=True, corresp=True, one_margin_all=False, souffle_quartier=True,
+                    levee_is_margin=True, timing=True),
+    "révisée, Billets de groupe hors marge": dict(relics=None, decor_bag=True, corresp=True, one_margin_all=False,
+                                                  souffle_quartier=True, levee_is_margin=False, timing=True),
+}
+
 CATALOGUES = {
     # Le plan aujourd'hui (§5.13, §5.14) : 4 reliques de gain, 3 de marge, une seule marge active.
     "plan": dict(relics=["Covoiturage", "Gros porteurs", "Sobriété", "Rotation",
@@ -141,7 +193,7 @@ CATALOGUES = {
     "lignes, décor, une marge": dict(relics=list(R), decor_bag=True, corresp=True, one_margin_all=False,
                                      souffle_quartier=True, levee_is_margin=True),
 }
-LINE_OF_PLAN = {"Gros porteurs": "convoi"}
+LINE_OF_PLAN = {"Gros porteurs": "convoi", "Rotation": "sobre"}
 PLAN_TICKETS = {"Gros porteurs": lambda b: 2 * b["buses"]}  # la règle du plan : 2 tickets par bus  # dans le plan, Gros porteurs est de l'école Convoi
 
 
@@ -166,6 +218,13 @@ class Tournee:
             self.quarter(held["Billets séparés"] + 1) == self.quarter(i)
         if slot and grp:
             return p(v["nogrp_slot"])
+        # v2 : Billets de groupe, les groupes de 3 voyagent en 2 + 1, sur le quartier en cours ou le suivant
+        g3 = "Billets de groupe" in held and held["Billets de groupe"] < i and "split3" in v and \
+            self.quarter(held["Billets de groupe"] + 1) == self.quarter(i)
+        if slot and g3:
+            return p(v["split3_slot"])
+        if g3:
+            return p(v["split3"])
         if slot:
             return p(v["slot"])
         if grp:
@@ -259,6 +318,8 @@ def line_of(cat_name, name):
 
 def simulate(rows, runs, cat_name, policy, T, seed=1):
     cat = CATALOGUES[cat_name]
+    if cat.get("relics") is None:
+        cat = dict(cat, relics=list(R))
     rng = random.Random(seed)
     out = []
     offered = Counter()
@@ -267,9 +328,11 @@ def simulate(rows, runs, cat_name, policy, T, seed=1):
         decor = rng.sample(QS, 3)
         run = runs[rng.randrange(len(runs))]
         t = Tournee(rows, run, decor, cat)
-        pool = [n for n in cat["relics"] if not cat["decor_bag"] or R[n]["home"] in (None, *decor)]
+        pool = [n for n in (cat["relics"] or list(R)) if not cat["decor_bag"] or R[n]["home"] in (None, *decor)]
         bag = []
         held = {}
+
+        timing_ok = lambda x: True  # noqa: E731
 
         def draw(n):
             nonlocal bag
@@ -283,12 +346,18 @@ def simulate(rows, runs, cat_name, policy, T, seed=1):
                     if not bag:
                         break
                 x = bag.pop()
-                if x not in res and allowed(cat, x, held):
+                if x not in res and allowed(cat, x, held) and timing_ok(x):
                     res.append(x)
             return res
 
         for i in range(7):
             base_succ = t.success(held)
+            nq = Tournee.quarter(i + 1)
+            homes = {decor[nq]} | ({decor[nq + 1]} if nq < 2 else set())
+
+            def timing_ok(x, homes=homes):
+                # une relique de ligne n'est proposée que pendant son quartier ou juste avant (J16)
+                return not cat.get("timing") or R[x]["home"] is None or R[x]["home"] in homes
             for kiosk in ([False, True] if i in (2, 5) else [False]):
                 offer = draw(2)
                 if not offer:
@@ -315,7 +384,8 @@ def simulate(rows, runs, cat_name, policy, T, seed=1):
         else:
             main = "aucune"
         build = frozenset(lines)
-        out.append(dict(held=set(held), decor=set(decor), succ=succ, main=main, build=build, n=len(held)))
+        out.append(dict(held=set(held), decor=frozenset(decor), succ=succ, main=main, build=build, n=len(held),
+                        jeu={h for h in held if R[h]["kind"] in ("outil", "marge", "levee")}))
     return out, offered, taken
 
 
@@ -361,7 +431,57 @@ def report(rows, T):
           f"{sum(v == 0 for v in dd) / len(dd):.1%} (calcul exact : 1/20 = 5,0 %).")
 
 
+def metrics(res, offered, taken):
+    d = [jaccard_d(res[k]["held"], res[k + 1]["held"]) for k in range(len(res) - 1)]
+    dj = [jaccard_d(res[k]["jeu"], res[k + 1]["jeu"]) for k in range(len(res) - 1)]
+    by = defaultdict(list)
+    for x in res:
+        by[x["decor"]].append(x)
+    de = [jaccard_d(g[k]["held"], g[k + 1]["held"]) for g in by.values() for k in range(len(g) - 1)]
+    w, wb = Counter(), Counter()
+    for x in res:
+        w[x["main"]] += x["succ"]
+        wb[x["build"]] += x["succ"]
+    tot = sum(w.values())
+    share = {k: v / tot for k, v in w.items()}
+    rate = {x: taken[x] / offered[x] for x in offered if offered[x] >= 30}
+    top = max(rate, key=rate.get)
+    return dict(succ=st.mean(x["succ"] for x in res), n=st.mean(x["n"] for x in res), d=st.mean(d),
+                d25=sum(v < 0.25 for v in d) / len(d), de=st.mean(de), dj=st.mean(dj),
+                same=max(wb.values()) / tot, neff=1 / sum(v * v for v in share.values()), top=top, rate=rate[top])
+
+
+def report_v2(rows, T, label=""):
+    runs = sorted({k[1] for k in rows})
+    print(f"Modèle, proposition révisée{label} : {T} Tournées par catalogue et par politique, "
+          f"niveaux tirés parmi {len(runs)} runs mesurées.\n")
+    print("| Catalogue | Politique | réussite | reliques tenues | V1 | V1 < 0,25 | V1 à décor égal | V1 jeu | "
+          "V2 | V3 | V6 : la plus prise |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    for cat_name in CATALOGUES:
+        for policy in ("glouton", "prudent", "mixte", "ligne", "hasard"):
+            m = metrics(*simulate(rows, runs, cat_name, policy, T))
+            print(f"| {cat_name} | {policy} | {m['succ']:.1%} | {m['n']:.1f} | {m['d']:.2f} | {m['d25']:.0%} | "
+                  f"{m['de']:.2f} | {m['dj']:.2f} | {m['same']:.0%} | {m['neff']:.1f} | {m['top']} {m['rate']:.0%} |")
+
+
 if __name__ == "__main__":
+    if "--v2" in sys.argv:
+        build_v2()
+        CATALOGUES.clear()
+        CATALOGUES.update(CATALOGUES_V2)
+        for a in sys.argv:
+            if a.startswith("--facteur="):
+                LINE_FACTOR = float(a.split("=")[1])
+            if a.startswith("--point="):
+                TICKET_PER_POINT = float(a.split("=")[1])
+            if a.startswith("--commun="):
+                COMMON_CAP = float(a.split("=")[1])
+        args = [a for a in sys.argv[1:] if not a.startswith("--")]
+        report_v2(load(args[0]), int(args[1]) if len(args) > 1 else 2000,
+                  f" (facteur des conditions {LINE_FACTOR}, un point = {TICKET_PER_POINT} tickets, "
+                  f"reliques communes plafonnées à {COMMON_CAP:g})")
+        sys.exit(0)
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if "--corresp-toutes" in sys.argv:
         CORRESP_LINES_ONLY = False

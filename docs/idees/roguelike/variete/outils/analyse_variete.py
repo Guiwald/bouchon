@@ -128,7 +128,7 @@ def main(path):
 
     # A2 : difficulté à bande égale
     print("\n## A2. Difficulté par quartier, bande 0,70–0,80")
-    print("| Quartier | anticipateur moyen | dans la bande ± 0,05 | réussite de run (8 niveaux du quartier, 3 points) |")
+    print("| Quartier | anticipateur moyen | p10 – p90 par niveau | dans la bande ± 0,05 | réussite de run (8 niveaux du quartier, 3 points) |")
     base_run = {}
     for q in qs_all:
         pv, inb, rs = [], 0, []
@@ -139,7 +139,9 @@ def main(path):
             rs.append(run_success(ps))
         m, se = mean_se(rs)
         base_run[q] = m
-        print(f"| {NOMS[q]} | {st.mean(pv):.3f} | {inb / len(pv):.0%} | {m:.1%} ± {se:.1%} |")
+        sv = sorted(pv)
+        p10, p90 = sv[len(sv) // 10], sv[(9 * len(sv)) // 10]
+        print(f"| {NOMS[q]} | {st.mean(pv):.3f} | {p10:.2f} – {p90:.2f} | {inb / len(pv):.0%} | {m:.1%} ± {se:.1%} |")
 
     # A3 : le décor tiré (3 quartiers parmi 6, ordonnés : 120 décors)
     print("\n## A3. Réussite de run selon le décor (3 quartiers parmi 6 ; niveaux 1–3, 4–6, 7–8)")
@@ -178,7 +180,9 @@ def main(path):
 
     # A5 : levées
     print("\n## A5. Lever une mécanique après la génération")
-    for lev, label in (("nobar", "sans barrières"), ("nogrp", "groupes séparés")):
+    for lev, label in (("nobar", "sans barrières"), ("nogrp", "groupes séparés"), ("split3", "groupes de 3 en 2 + 1")):
+        if not any(lev in v for v in rows.values()):
+            continue
         print(f"\n### {label}")
         print("| Quartier | niveaux concernés | prouvés gagnables | perdus | inconnus | gain par niveau | "
               "+1 place seule | les deux | interaction |")
@@ -213,7 +217,9 @@ def main(path):
 
     # A5 bis : la levée sur un quartier entier, à la run
     print("\n### La levée sur tout un quartier, à la run (quartier du milieu, niveaux 4–6)")
-    for q, lev in (("stade", "nobar"), ("gare", "nogrp"), ("temoin", "nobar"), ("temoin", "nogrp")):
+    pairs = [(q, lev) for q, lev in (("stade", "nobar"), ("gare", "nogrp"), ("gare", "split3"), ("temoin", "nobar"),
+                                     ("temoin", "nogrp")) if any(lev in v for v in rows.values())]
+    for q, lev in pairs:
         g_lev, g_slot, g_both = [], [], []
         for r in runs:
             b = [p(rows[(q, r, i)]["base"]) for i in range(8)]
@@ -265,13 +271,26 @@ def a6_a7(rows, runs, qs_all):
         "Jour de marché (1 par couleur, niveaux à 7 couleurs)": lambda b: b["colors"] if b["colors"] >= 7 else 0,
         "Gros porteurs (1 par bus)": lambda b: b["buses"],
         "Ouvreur (3 par barrière levée)": lambda b: 3 * b["barriers"],
+        "Navette v2 (3 par garage vidé)": lambda b: 3 * b["garages"],
+        "Voyage v2 (1 par groupe, avant la condition)": lambda b: b["groups"],
+        "Ouvreur v2 (4 par barrière)": lambda b: 4 * b["barriers"],
+        "Gros porteurs v2 (2 par bus)": lambda b: 2 * b["buses"],
     }
-    print("| Relique | " + " | ".join(NOMS[q] for q in qs_all) + " | meilleur / témoin |")
+    print("| Relique | " + " | ".join(NOMS[q] for q in qs_all) + " | meilleur / témoin | meilleur / moyenne des autres quartiers |")
     for name, f in rel.items():
         vals = {q: st.mean(f(rows[(q, r, i)]["base"]) for r in runs for i in range(8)) for q in qs_all}
         bestq = max(QS, key=lambda q: vals[q])
         ratio = vals[bestq] / vals["temoin"] if vals["temoin"] else float("inf")
-        print(f"| {name} | " + " | ".join(f"{vals[q]:.1f}" for q in qs_all) + f" | {NOMS[bestq]} ×{ratio:.1f} |")
+        others = st.mean(vals[q] for q in QS if q != bestq)
+        r2 = vals[bestq] / others if others else float("inf")
+        print(f"| {name} | " + " | ".join(f"{vals[q]:.1f}" for q in qs_all) + f" | {NOMS[bestq]} ×{ratio:.1f} | ×{r2:.1f} |")
+    print("\nPlafonnées à 5 tickets par niveau (la règle proposée) :")
+    for name, f in rel.items():
+        vals = {q: st.mean(min(5, f(rows[(q, r, i)]["base"])) for r in runs for i in range(8)) for q in qs_all}
+        bestq = max(QS, key=lambda q: vals[q])
+        others = st.mean(vals[q] for q in QS if q != bestq)
+        r2 = vals[bestq] / others if others else float("inf")
+        print(f"  {name} : {NOMS[bestq]} {vals[bestq]:.1f}, autres quartiers {others:.1f} en moyenne, ×{r2:.1f}")
 
 
 if __name__ == "__main__":
