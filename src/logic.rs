@@ -16,8 +16,13 @@
 //! - **les barrières de couleur** ([`LevelDef::barriers`]) : une case qui bloque les voies tant que
 //!   `k` véhicules de sa couleur ne sont pas partis pleins.
 //!
+//! Le chapitre 3 (v0.5) ajoute **le banc** ([`LevelDef::bench`]) : une place à côté de la tête de file.
+//! Toucher la personne de tête l'y assoit ([`GameState::sit`]) et la file avance. Elle monte en priorité
+//! dès qu'un véhicule garé de sa couleur a un siège libre ; le banc reste pris jusque-là. Un groupe ne
+//! s'assoit pas (spécification : `docs/idees/banc.md`).
+//!
 //! On perd ([`GameState::defeat`]) sur un siège perdu, ou quand personne ne peut monter et qu'aucun
-//! coup n'est possible : aucune place libre, ou aucun véhicule libre de sortir.
+//! coup n'est possible : aucune place libre, ou aucun véhicule libre de sortir, et personne à asseoir.
 //!
 //! Le moteur est « instantané » : chaque action modifie l'état tout de suite. Le rendu anime ensuite les
 //! événements renvoyés, et décide du rythme d'embarquement grâce à [`GameState::board_one`].
@@ -202,6 +207,9 @@ pub struct LevelDef {
     /// Barrières de couleur (au plus [`MAX_BARRIERS`]).
     #[nserde(default)]
     pub barriers: Vec<BarrierDef>,
+    /// Le niveau a un banc d'une place à côté de la tête de file (v0.5, chapitre 3).
+    #[nserde(default)]
+    pub bench: bool,
 }
 
 impl VehicleDef {
@@ -517,7 +525,7 @@ pub enum Defeat {
     /// Ce véhicule garé ne partira jamais : les sièges qui lui restent ne s'obtiennent en
     /// additionnant aucune des tailles de groupes restants de sa couleur. Prioritaire sur les autres.
     LostSeat(usize),
-    /// Toutes les places ouvertes sont prises et personne ne peut monter.
+    /// Toutes les places ouvertes sont prises, personne ne peut monter ni s'asseoir.
     SlotsFull,
     /// Des places sont libres, mais aucun véhicule ne peut sortir et personne ne peut monter (en
     /// pratique : une barrière fermée coupe les dernières voies).
@@ -547,6 +555,23 @@ pub struct Boarding {
     pub person: usize,
     /// Le véhicule est plein et s'en va (sa place est libérée).
     pub departed: bool,
+    /// Le passager venait du banc (et non de la tête de file).
+    pub from_bench: bool,
+}
+
+/// Pourquoi la personne de tête ne peut pas s'asseoir sur le banc.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SitRefusal {
+    /// Le niveau n'a pas de banc.
+    NoBench,
+    /// La file est vide.
+    Empty,
+    /// Le banc est déjà pris.
+    Taken,
+    /// La tête est un groupe (ou un groupe est en train de monter) : il ne tient pas sur le banc.
+    Group,
+    /// La tête a déjà un véhicule : elle va monter.
+    Boarding,
 }
 
 #[derive(Clone, Debug)]
@@ -571,6 +596,10 @@ pub struct GameState {
     pub group_len: Vec<u8>,
     /// Barrières de couleur.
     pub barriers: Vec<Barrier>,
+    /// Le niveau a un banc.
+    pub has_bench: bool,
+    /// Personne assise sur le banc (index dans la file d'origine).
+    pub bench: Option<usize>,
     park_counter: u32,
     /// Véhicule où monte le groupe en cours, quand une partie seulement de ses membres est montée.
     group_vehicle: Option<usize>,
@@ -640,6 +669,8 @@ impl GameState {
             grouped: sizes.iter().any(|&g| g > 1),
             group_len: sizes,
             barriers,
+            has_bench: level.bench,
+            bench: None,
             park_counter: 0,
             group_vehicle: None,
         };
@@ -771,6 +802,60 @@ impl GameState {
         self.queue_order.len() - self.head
     }
 
+    /// Passagers qui ne sont pas encore montés : la file et le banc.
+    pub fn people_left(&self) -> usize {
+        self.queue_len() + self.bench.is_some() as usize
+    }
+
+    /// Couleur de la personne assise sur le banc.
+    pub fn bench_color(&self) -> Option<Color> {
+        self.bench.map(|p| self.queue[p])
+    }
+
+    /// Véhicule garé que vise la personne assise : le plus ancien de sa couleur qui a un siège libre.
+    pub fn bench_target(&self) -> Option<usize> {
+        let c = self.bench_color()?;
+        self.slots
+            .iter()
+            .flatten()
+            .map(|&id| &self.vehicles[id])
+            .filter(|v| v.color == c && v.remaining() >= 1)
+            .min_by_key(|v| v.parked_seq)
+            .map(|v| v.id)
+    }
+
+    /// La personne de tête peut-elle s'asseoir sur le banc ? Il faut un banc libre, une tête qui voyage
+    /// seule, et qu'elle n'ait pas déjà un véhicule (elle monterait de toute façon).
+    pub fn sit_status(&self) -> Result<(), SitRefusal> {
+        if !self.has_bench {
+            return Err(SitRefusal::NoBench);
+        }
+        let Some(&p) = self.queue_order.get(self.head) else { return Err(SitRefusal::Empty) };
+        if self.bench.is_some() {
+            return Err(SitRefusal::Taken);
+        }
+        if self.group_vehicle.is_some() || self.group_len[self.group_id[p] as usize] > 1 {
+            return Err(SitRefusal::Group);
+        }
+        if self.boarding_target().is_some() {
+            return Err(SitRefusal::Boarding);
+        }
+        Ok(())
+    }
+
+    pub fn can_sit(&self) -> bool {
+        self.sit_status().is_ok()
+    }
+
+    /// Assoit la personne de tête sur le banc ; la file avance. Renvoie son index dans la file d'origine.
+    pub fn sit(&mut self) -> Result<usize, SitRefusal> {
+        self.sit_status()?;
+        let p = self.queue_order[self.head];
+        self.head += 1;
+        self.bench = Some(p);
+        Ok(p)
+    }
+
     /// Couleurs restantes de la file, de l'avant vers l'arrière.
     pub fn queue_colors(&self) -> impl Iterator<Item = Color> + '_ {
         self.queue_order[self.head..].iter().map(move |&p| self.queue[p])
@@ -835,6 +920,9 @@ impl GameState {
     /// véhicule est arrivé à sa place). Une personne à la fois : les autres membres de son groupe
     /// suivent dans le même véhicule aux appels suivants. Après un siège perdu, le groupe en cours
     /// finit de monter, puis plus personne ne monte.
+    ///
+    /// La personne assise sur le banc passe avant la tête de file, dès qu'elle a un véhicule (pas au
+    /// milieu d'un groupe qui monte) ; tant que ce véhicule n'est pas prêt, la tête attend aussi.
     pub fn board_one(&mut self, ready: impl Fn(usize) -> bool) -> Option<Boarding> {
         if self.group_vehicle.is_none() && self.lost_seat().is_some() {
             return None;
@@ -851,6 +939,15 @@ impl GameState {
 
     /// `board_one` sans le test du siège perdu.
     fn board_next(&mut self, ready: impl Fn(usize) -> bool) -> Option<Boarding> {
+        if self.group_vehicle.is_none() {
+            if let (Some(person), Some(id)) = (self.bench, self.bench_target()) {
+                if !ready(id) {
+                    return None;
+                }
+                self.bench = None;
+                return Some(self.seat_in(id, person, true));
+            }
+        }
         let id = self.boarding_target()?;
         if !ready(id) {
             return None;
@@ -859,6 +956,11 @@ impl GameState {
         let person = self.queue_order[self.head];
         self.head += 1;
         self.group_vehicle = if rest > 1 { Some(id) } else { None };
+        Some(self.seat_in(id, person, false))
+    }
+
+    /// Le passager `person` monte dans le véhicule garé `id`.
+    fn seat_in(&mut self, id: usize, person: usize, from_bench: bool) -> Boarding {
         let VState::Slot(slot) = self.vehicles[id].state else { unreachable!() };
         let v = &mut self.vehicles[id];
         v.filled += 1;
@@ -868,7 +970,7 @@ impl GameState {
             v.state = VState::Gone;
             self.slots[slot] = None;
         }
-        Some(Boarding { vehicle: id, slot, color, person, departed })
+        Boarding { vehicle: id, slot, color, person, departed, from_bench }
     }
 
     /// Fait monter tous les passagers possibles d'un coup (pour le solveur et les tests).
@@ -913,6 +1015,11 @@ impl GameState {
             reach[c] |= (reach[c] << (j - i).min(15)) & 0x7FF;
             i = j;
         }
+        // La personne assise sur le banc est un voyageur seul de plus.
+        if let Some(c) = self.bench_color() {
+            let c = c as usize;
+            reach[c] |= (reach[c] << 1) & 0x7FF;
+        }
         let mut parked: Vec<&Vehicle> = self.slots.iter().flatten().map(|&id| &self.vehicles[id]).collect();
         parked.sort_by_key(|v| v.parked_seq);
         parked
@@ -925,7 +1032,8 @@ impl GameState {
     }
 
     /// Cause de la défaite, si la partie est perdue : un siège perdu, ou personne ne peut monter et
-    /// aucun coup n'est possible (aucune place libre, ou aucun véhicule libre de sortir).
+    /// aucun coup n'est possible (aucune place libre, ou aucun véhicule libre de sortir, et personne à
+    /// asseoir sur le banc).
     pub fn defeat(&self) -> Option<Defeat> {
         if self.is_won() {
             return None;
@@ -933,7 +1041,7 @@ impl GameState {
         if let Some(v) = self.lost_seat() {
             return Some(Defeat::LostSeat(v));
         }
-        if self.boarding_target().is_some() {
+        if self.boarding_target().is_some() || self.bench_target().is_some() || self.can_sit() {
             return None;
         }
         if self.free_slot().is_none() {
@@ -998,7 +1106,8 @@ impl GameState {
     /// Avec des groupes, l'aimant déplace des groupes entiers : pour chaque véhicule garé, il prend
     /// les premiers groupes de sa couleur dont la taille tient dans les sièges restants, en sautant
     /// un groupe qui rendrait le remplissage exact impossible (s'il n'y en a pas, il prend ceux qui
-    /// tiennent). Les membres du groupe en cours restent devant.
+    /// tiennent). Les membres du groupe en cours restent devant. La personne assise sur le banc garde
+    /// son siège.
     pub fn magnet(&mut self) -> usize {
         if !self.grouped {
             return self.magnet_singles();
@@ -1006,6 +1115,7 @@ impl GameState {
         let mut parked: Vec<&Vehicle> = self.slots.iter().flatten().map(|&id| &self.vehicles[id]).collect();
         parked.sort_by_key(|v| v.parked_seq);
         let mut need: Vec<(Color, u32)> = parked.iter().map(|v| (v.color, v.remaining())).collect();
+        self.reserve_bench_seat(&mut need);
         let mut start = self.head;
         let mut front: Vec<usize> = Vec::new();
         if let Some(gv) = self.group_vehicle {
@@ -1072,11 +1182,21 @@ impl GameState {
         moved
     }
 
-    /// L'aimant sans groupes (inchangé depuis la v0.2).
+    /// La personne assise sur le banc prendra un siège du plus ancien véhicule garé de sa couleur.
+    fn reserve_bench_seat(&self, need: &mut [(Color, u32)]) {
+        if let Some(c) = self.bench_color() {
+            if let Some(n) = need.iter_mut().find(|(nc, n)| *nc == c && *n > 0) {
+                n.1 -= 1;
+            }
+        }
+    }
+
+    /// L'aimant sans groupes (inchangé depuis la v0.2, sauf le siège de la personne assise).
     fn magnet_singles(&mut self) -> usize {
         let mut parked: Vec<&Vehicle> = self.slots.iter().flatten().map(|&id| &self.vehicles[id]).collect();
         parked.sort_by_key(|v| v.parked_seq);
         let mut need: Vec<(Color, u32)> = parked.iter().map(|v| (v.color, v.remaining())).collect();
+        self.reserve_bench_seat(&mut need);
         let rest: Vec<usize> = self.queue_order[self.head..].to_vec();
         let mut taken = vec![false; rest.len()];
         let mut front = Vec::new();
@@ -1440,6 +1560,143 @@ mod tests {
         assert!(s.free_slot().is_some());
         assert_eq!(s.defeat(), Some(Defeat::NoMove));
         assert!(s.is_stuck());
+    }
+
+    /// Trois voitures libres (rouge, bleue, verte), 2 places ; la file : R, B, V, 3 B, 3 V, 3 R. Il
+    /// faudrait trois places sans banc ; avec le banc, deux suffisent.
+    fn bench_level() -> LevelDef {
+        LevelDef {
+            w: 4,
+            h: 5,
+            vehicles: vec![v(0, 1, Dir::Left, Kind::Car, 0), v(3, 3, Dir::Right, Kind::Car, 1), v(2, 4, Dir::Down, Kind::Car, 3)],
+            slots: 2,
+            locked: 0,
+            queue: [vec![0, 1, 3], vec![1; 3], vec![3; 3], vec![0; 3]].concat(),
+            bench: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn bench_holds_the_head_and_boards_first() {
+        let l = bench_level();
+        l.validate().unwrap();
+        let mut s = GameState::new(&l);
+        assert_eq!(s.sit_status(), Ok(()));
+        s.tap(0);
+        assert_eq!(s.sit_status(), Err(SitRefusal::Boarding));
+        s.board_all();
+        s.tap(1);
+        s.board_all();
+        // Places pleines, le vert n'a pas de véhicule : sans banc, c'est perdu ; avec, on peut l'asseoir.
+        assert_eq!(s.head_color(), Some(3));
+        assert_eq!(s.free_slot(), None);
+        assert_eq!(s.defeat(), None);
+        let mut no_bench = GameState::new(&LevelDef { bench: false, ..l.clone() });
+        no_bench.tap(0);
+        no_bench.board_all();
+        no_bench.tap(1);
+        no_bench.board_all();
+        assert_eq!(no_bench.defeat(), Some(Defeat::SlotsFull));
+        assert_eq!(no_bench.sit(), Err(SitRefusal::NoBench));
+        // On assoit le vert : la file avance, les bleus montent, la bleue part.
+        assert_eq!(s.sit(), Ok(2));
+        assert_eq!((s.bench_color(), s.people_left(), s.queue_len()), (Some(3), 10, 9));
+        assert_eq!(s.sit_status(), Err(SitRefusal::Taken));
+        assert_eq!(s.board_all(), 3);
+        assert_eq!(s.vehicles[1].state, VState::Gone);
+        // La verte se gare : le vert du banc monte le premier, puis les trois verts de la file.
+        s.tap(2);
+        let b = s.board_one(|_| true).unwrap();
+        assert!(b.from_bench && b.person == 2 && b.vehicle == 2);
+        assert_eq!(s.bench, None);
+        assert_eq!(s.board_all(), 3 + 3);
+        assert!(s.is_won());
+    }
+
+    /// La personne assise attend que son véhicule soit prêt, et la tête attend avec elle.
+    #[test]
+    fn bench_priority_is_strict() {
+        let l = LevelDef {
+            w: 3,
+            h: 1,
+            vehicles: vec![v(0, 0, Dir::Up, Kind::Car, 0), v(1, 0, Dir::Up, Kind::Car, 1)],
+            slots: 3,
+            locked: 0,
+            queue: [vec![0], vec![1; 4], vec![0; 3]].concat(),
+            bench: true,
+            ..Default::default()
+        };
+        l.validate().unwrap();
+        let mut s = GameState::new(&l);
+        s.sit().unwrap();
+        s.tap(1);
+        s.tap(0);
+        // La rouge n'est pas prête : personne ne monte, même les bleus dont la voiture est prête.
+        assert_eq!(s.board_one(|id| id != 0), None);
+        let b = s.board_one(|_| true).unwrap();
+        assert!(b.from_bench && b.vehicle == 0);
+        assert_eq!(s.vehicles[0].filled, 1);
+        assert_eq!(s.board_all(), 4 + 3);
+        assert!(s.is_won());
+    }
+
+    /// Un groupe ne s'assoit pas ; la personne assise compte pour le siège perdu, attend la fin d'un
+    /// groupe qui monte, et l'aimant lui garde son siège.
+    #[test]
+    fn bench_with_groups_and_magnet() {
+        // Une camionnette verte (6) et une voiture rouge (4) ; la file : 3 verts, 1 rouge, 3 verts, 3 rouges.
+        let l = LevelDef {
+            w: 2,
+            h: 2,
+            vehicles: vec![v(0, 0, Dir::Up, Kind::Van, 3), v(1, 0, Dir::Up, Kind::Car, 0)],
+            slots: 2,
+            locked: 0,
+            queue: [vec![3; 3], vec![0], vec![3; 3], vec![0; 3]].concat(),
+            groups: vec![3, 1, 3, 1, 1, 1],
+            bench: true,
+            ..Default::default()
+        };
+        l.validate().unwrap();
+        let mut s = GameState::new(&l);
+        assert_eq!(s.sit(), Err(SitRefusal::Group));
+        s.tap(0);
+        s.board_one(|_| true);
+        // Un groupe monte : personne ne s'assoit.
+        assert_eq!(s.sit_status(), Err(SitRefusal::Group));
+        s.board_all();
+        assert_eq!(s.head_color(), Some(0));
+        s.sit().unwrap();
+        assert_eq!(s.lost_seat(), None);
+        s.board_all();
+        assert_eq!(s.vehicles[0].state, VState::Gone);
+        // La rouge garée : il lui reste 4 sièges, pour les 3 rouges de la file et celui du banc.
+        s.tap(1);
+        assert_eq!(s.lost_seat(), None);
+        s.board_all();
+        assert!(s.is_won());
+
+        // L'aimant : la personne assise prendra un siège de la rouge, il n'en amène que 3.
+        let l2 = LevelDef { queue: [vec![0], vec![1; 4], vec![0; 3]].concat(), groups: vec![], vehicles: vec![v(0, 0, Dir::Up, Kind::Car, 0), v(1, 0, Dir::Up, Kind::Car, 1)], ..l };
+        l2.validate().unwrap();
+        let mut s = GameState::new(&l2);
+        s.sit().unwrap();
+        s.tap(0);
+        let mut m = s.clone();
+        // (embarquement retenu : le véhicule roule encore)
+        assert_eq!(m.magnet(), 3);
+        assert_eq!(m.queue_colors().take(3).collect::<Vec<_>>(), vec![0, 0, 0]);
+        m.board_all();
+        assert_eq!(m.vehicles[0].state, VState::Gone);
+        assert_eq!(m.bench, None);
+    }
+
+    #[test]
+    fn bench_json() {
+        let l = bench_level();
+        assert_eq!(LevelDef::from_json(&l.to_json()).unwrap(), l);
+        assert!(l.to_json().ends_with(r#","bench":true}"#));
+        assert!(!simple().bench);
     }
 
     /// L'aimant déplace des groupes entiers, sans en couper, et garde devant un groupe en train de

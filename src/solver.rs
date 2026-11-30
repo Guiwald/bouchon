@@ -12,6 +12,10 @@
 //!
 //! Dans le modèle, la file est une suite d'éléments (couleur, taille) : un voyageur seul est un
 //! élément de taille 1, un groupe un élément de taille 2 ou 3, qui monte d'un bloc.
+//!
+//! Le banc (v0.5) ajoute un coup, [`Move::Sit`] : asseoir l'élément de tête (un voyageur seul) sur le
+//! banc. L'état garde la couleur assise ; elle monte avant la tête dès qu'un véhicule garé de sa couleur a
+//! un siège libre. Un niveau sans banc se résout exactement comme avant.
 
 use std::collections::HashSet;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -19,10 +23,53 @@ use std::hash::{BuildHasherDefault, Hasher};
 use crate::logic::{GameState, LevelDef, TapResult, VState};
 use crate::rng::Rng;
 
+/// Un coup : toucher un véhicule du parking, ou asseoir la personne de tête sur le banc.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    Tap(usize),
+    Sit,
+}
+
+/// Code de [`Move::Sit`] dans les chemins internes (les véhicules ont des ids inférieurs à 128).
+const SIT: u8 = 254;
+
+impl Move {
+    /// Le véhicule touché, s'il y en a un.
+    pub fn vehicle(self) -> Option<usize> {
+        match self {
+            Move::Tap(v) => Some(v),
+            Move::Sit => None,
+        }
+    }
+
+    fn code(self) -> u8 {
+        match self {
+            Move::Tap(v) => v as u8,
+            Move::Sit => SIT,
+        }
+    }
+
+    fn from_code(c: u8) -> Move {
+        if c == SIT {
+            Move::Sit
+        } else {
+            Move::Tap(c as usize)
+        }
+    }
+
+    /// Joue le coup dans le moteur ; faux s'il n'est pas possible.
+    pub fn apply(self, st: &mut GameState) -> bool {
+        match self {
+            Move::Tap(id) => matches!(st.tap(id), TapResult::Exit { .. }),
+            Move::Sit => st.sit().is_ok(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Solve {
-    /// Suite d'ids de véhicules à toucher (embarquement complet après chaque coup).
-    Solved(Vec<usize>),
+    /// Suite de coups (embarquement complet après chaque coup).
+    Solved(Vec<Move>),
     Unsolvable,
     /// Budget de nœuds épuisé (ou niveau hors des limites du modèle compact).
     Unknown,
@@ -38,7 +85,7 @@ pub fn solve(level: &LevelDef, node_budget: usize) -> Solve {
 }
 
 /// Comme [`solve`], mais depuis une partie en cours (bonus déjà utilisés compris : places ouvertes,
-/// aimant). Les passagers prêts à monter sont d'abord embarqués. Les ids renvoyés sont ceux de
+/// aimant, banc). Les passagers prêts à monter sont d'abord embarqués. Les ids renvoyés sont ceux de
 /// `state.vehicles`. Utile pour un indice : le premier coup de la solution.
 pub fn solve_state(state: &GameState, node_budget: usize) -> Solve {
     let mut st = state.clone();
@@ -50,14 +97,14 @@ pub fn solve_state(state: &GameState, node_budget: usize) -> Solve {
 }
 
 /// Rejoue une solution dans le vrai moteur (`GameState`) et dit si elle gagne.
-pub fn replay(level: &LevelDef, path: &[usize]) -> bool {
+pub fn replay(level: &LevelDef, path: &[Move]) -> bool {
     if level.validate().is_err() {
         return false;
     }
     let mut st = GameState::new(level);
     st.board_all();
-    for &id in path {
-        if !matches!(st.tap(id), TapResult::Exit { .. }) {
+    for &mv in path {
+        if !mv.apply(&mut st) {
             return false;
         }
         st.board_all();
@@ -85,7 +132,7 @@ pub struct Difficulty {
     pub solver_nodes: usize,
     /// `Some(true)` résoluble, `Some(false)` insoluble, `None` budget épuisé.
     pub solvable: Option<bool>,
-    /// Nombre de coups de la solution trouvée (= nombre de véhicules).
+    /// Nombre de coups de la solution trouvée (véhicules, plus les passagers assis sur le banc).
     pub solution_len: usize,
     /// Plus grand nombre de véhicules garés en même temps le long de la solution trouvée.
     pub peak_slots: u8,
@@ -182,7 +229,7 @@ pub(crate) fn score(random_win: f32, greedy_win: f32) -> f32 {
 /// Nombre maximal de places d'attente du modèle compact. Au-delà, on résout avec moins de places
 /// (une solution trouvée reste valable ; un échec devient « inconnu »).
 pub(crate) const MAX_SLOTS: usize = 8;
-const NONE: u8 = u8::MAX;
+pub(crate) const NONE: u8 = u8::MAX;
 
 #[inline]
 pub(crate) fn bit(i: usize) -> u128 {
@@ -246,6 +293,8 @@ pub(crate) struct Model {
     color_total: [u8; 16],
     /// Places d'attente ouvertes (bornées à [`MAX_SLOTS`]).
     pub open: usize,
+    /// Le niveau a un banc.
+    pub bench: bool,
     /// Le nombre de places a été borné : un « insoluble » n'est alors pas une preuve.
     pub clamped: bool,
 }
@@ -268,6 +317,8 @@ pub(crate) struct St {
     pub ns: u8,
     /// Index de l'élément de devant dans `Model::queue`.
     pub head: u16,
+    /// Couleur assise sur le banc ([`NONE`] : banc libre).
+    pub bench: u8,
 }
 
 impl Model {
@@ -327,6 +378,7 @@ impl Model {
             color_total: [0; 16],
             open: st.unlocked.min(MAX_SLOTS),
             clamped: st.unlocked > MAX_SLOTS,
+            bench: st.has_bench,
         };
         // File en éléments : les membres d'un groupe sont consécutifs.
         let rest = &st.queue_order[st.head..];
@@ -433,7 +485,11 @@ impl Model {
             m.blockers[v] = bits(b).map(|i| i as u8).collect();
         }
         // État.
-        let mut s = St { lot: 0, present: 0, occ: garage_cells, bar: 0, slot_v: [NONE; MAX_SLOTS], slot_f: [0; MAX_SLOTS], ns: 0, head: 0 };
+        let bench = st.bench_color().unwrap_or(NONE);
+        if bench != NONE && bench >= 16 {
+            return None;
+        }
+        let mut s = St { lot: 0, present: 0, occ: garage_cells, bar: 0, slot_v: [NONE; MAX_SLOTS], slot_f: [0; MAX_SLOTS], ns: 0, head: 0, bench };
         for (i, b) in st.barriers.iter().enumerate() {
             if !inb(b.x, b.y) || b.color >= 16 {
                 continue;
@@ -563,21 +619,70 @@ impl Model {
         }
     }
 
-    /// Embarque tant que l'élément de devant trouve un véhicule.
+    /// Embarque tant que la personne assise ou l'élément de devant trouve un véhicule ; la personne
+    /// assise passe la première.
     pub fn board_all(&self, s: &mut St) {
-        while (s.head as usize) < self.queue.len() && self.board_group(s, self.queue[s.head as usize], self.qsize[s.head as usize]) {
-            s.head += 1;
+        loop {
+            let b = s.bench;
+            if b != NONE && self.board_group(s, b, 1) {
+                s.bench = NONE;
+                continue;
+            }
+            if (s.head as usize) < self.queue.len() && self.board_group(s, self.queue[s.head as usize], self.qsize[s.head as usize]) {
+                s.head += 1;
+                continue;
+            }
+            break;
         }
     }
 
+    /// L'élément de tête peut-il s'asseoir sur le banc ? (Après l'embarquement, il n'a pas de véhicule.)
+    #[inline]
+    pub fn can_sit(&self, s: &St) -> bool {
+        self.bench && s.bench == NONE && (s.head as usize) < self.queue.len() && self.qsize[s.head as usize] == 1
+    }
+
+    /// Assoit l'élément de tête (supposé pouvoir s'asseoir) ; la file avance.
+    pub fn sit(&self, s: &mut St) {
+        s.bench = self.queue[s.head as usize];
+        s.head += 1;
+    }
+
+    /// Joue un coup (supposé possible).
+    pub fn play(&self, s: &mut St, mv: Move) {
+        self.play_code(s, mv.code());
+    }
+
+    #[inline]
+    fn play_code(&self, s: &mut St, c: u8) {
+        if c == SIT {
+            self.sit(s);
+        } else {
+            self.tap(s, c as usize);
+        }
+    }
+
+    /// Un véhicule garé de couleur `c` a-t-il au moins `g` sièges libres ?
+    pub(crate) fn has_room(&self, s: &St, c: u8, g: u8) -> bool {
+        (0..s.ns as usize).any(|i| {
+            let v = s.slot_v[i] as usize;
+            self.color[v] == c && self.cap[v] - s.slot_f[i] >= g
+        })
+    }
+
     /// Siège perdu : un véhicule garé à qui il reste des sièges qu'aucune somme de tailles d'éléments
-    /// restants de sa couleur ne remplit exactement. Il ne partira jamais : l'état est perdu.
+    /// restants de sa couleur ne remplit exactement. Il ne partira jamais : l'état est perdu. La personne
+    /// assise compte comme un élément de taille 1.
     #[inline]
     pub fn lost(&self, s: &St) -> bool {
         if self.reach.is_empty() {
             return false;
         }
-        let r = &self.reach[s.head as usize];
+        let mut r = self.reach[s.head as usize];
+        if s.bench != NONE {
+            let c = s.bench as usize;
+            r[c] |= (r[c] << 1) & 0x7FF;
+        }
         (0..s.ns as usize).any(|i| {
             let v = s.slot_v[i] as usize;
             let left = self.cap[v] - s.slot_f[i];
@@ -636,21 +741,48 @@ impl Model {
     /// exacte. Personne ne montant, personne ne part et aucune barrière ne se lève : un véhicule dont
     /// la voie traverse une barrière fermée ne peut pas servir (voir [`Model::closure`]). Un siège
     /// perdu ([`Model::lost`]) rend aussi l'état perdu.
+    ///
+    /// Avec le banc, deux couleurs au lieu d'une. Banc pris par B : la tête X et B attendent, il faut un
+    /// véhicule X ou B. Banc libre et tête seule : on peut l'asseoir, la suivante (Y) devient la tête ;
+    /// si un véhicule garé attend déjà Y, l'état n'est pas perdu (le renvoi vaut alors
+    /// `(usize::MAX, 0)`, « asseoir d'abord ») ; sinon, il faut un véhicule X ou Y. Dans les deux cas,
+    /// avant la première montée, le banc est pris et les places ne font que se remplir.
     pub fn feasible(&self, s: &St, open: usize) -> Option<(usize, u128)> {
         if self.lost(s) {
             return None;
         }
         let head = s.head as usize;
-        if head >= self.queue.len() {
-            return None; // des véhicules restent mais plus personne pour les remplir
+        let len = self.queue.len();
+        // Couleurs dont un véhicule garé ferait monter quelqu'un.
+        let mut want = [NONE; 2];
+        if s.bench != NONE {
+            want[0] = s.bench;
+            if head < len {
+                want[1] = self.queue[head];
+            }
+        } else {
+            if head >= len {
+                return None; // des véhicules restent mais plus personne pour les remplir
+            }
+            want[0] = self.queue[head];
+            if self.can_sit(s) && head + 1 < len {
+                let (y, g) = (self.queue[head + 1], self.qsize[head + 1]);
+                if self.has_room(s, y, g) {
+                    return Some((usize::MAX, 0));
+                }
+                want[1] = y;
+            }
         }
         let free_slots = open.saturating_sub(s.ns as usize);
         if free_slots == 0 {
             return None;
         }
-        let x = self.queue[head] as usize;
+        let mut cands = self.color_mask[want[0] as usize];
+        if want[1] != NONE {
+            cands |= self.color_mask[want[1] as usize];
+        }
         let mut best: Option<(usize, usize, u128)> = None;
-        for v in bits(s.present & self.color_mask[x]) {
+        for v in bits(s.present & cands) {
             let limit = match best {
                 None => free_slots - 1,
                 Some((0, _, _)) => break,
@@ -664,7 +796,8 @@ impl Model {
     }
 
     /// Pour chaque couleur, position (dans la file restante) du premier passager qui ne trouvera pas
-    /// de place dans les véhicules déjà garés. `u16::MAX` si aucun.
+    /// de place dans les véhicules déjà garés. `u16::MAX` si aucun. La personne assise sur le banc
+    /// passe en position 0, la file à partir de 1.
     pub fn demand(&self, s: &St) -> [u16; 16] {
         let mut cover = [0u16; 16];
         for i in 0..s.ns as usize {
@@ -676,6 +809,17 @@ impl Model {
             need |= 1 << self.color[v];
         }
         let mut first = [u16::MAX; 16];
+        let mut base = 0u16;
+        if s.bench != NONE {
+            let b = s.bench as usize;
+            if cover[b] >= 1 {
+                cover[b] -= 1;
+            } else if need & (1 << b) != 0 {
+                first[b] = 0;
+                need &= !(1 << b);
+            }
+            base = 1;
+        }
         let h = s.head as usize;
         for (k, (&c, &g)) in self.queue[h..].iter().zip(&self.qsize[h..]).enumerate() {
             if need == 0 {
@@ -685,14 +829,14 @@ impl Model {
             if cover[c] >= g as u16 {
                 cover[c] -= g as u16;
             } else if need & (1 << c) != 0 {
-                first[c] = k as u16;
+                first[c] = base + k as u16;
                 need &= !(1 << c);
             }
         }
         first
     }
 
-    /// Clé canonique d'un état : véhicules restants, tête de file et contenu des places, décrit par
+    /// Clé canonique d'un état : véhicules restants, tête de file, banc et contenu des places, décrit par
     /// (couleur, gabarit, passagers montés) et trié par couleur. L'ordre entre couleurs différentes
     /// n'a pas d'effet ; l'ordre au sein d'une couleur en a un, on le garde. Les véhicules garés sont
     /// anonymes : seuls leur couleur, leur gabarit et leur remplissage comptent pour la suite.
@@ -710,16 +854,20 @@ impl Model {
             let packed = (((x >> 24) & 0xF) << 6) | (x & 0x3F);
             lo |= (packed as u128) << (20 + 10 * i);
         }
+        // Le banc, après les places (20 + 10 × 8 bits) : 0 libre, sinon la couleur + 1.
+        if s.bench != NONE {
+            lo |= (s.bench as u128 + 1) << 100;
+        }
         (s.present, lo)
     }
 
     /// Occupation des places le long de `path` : (pic, somme des occupations juste après chaque coup).
-    pub fn occupancy(&self, s0: &St, path: &[usize]) -> (u8, usize) {
+    pub fn occupancy(&self, s0: &St, path: &[Move]) -> (u8, usize) {
         let mut s = s0.clone();
         let mut peak = s.ns;
         let mut sum = 0usize;
-        for &v in path {
-            self.tap(&mut s, v);
+        for &mv in path {
+            self.play(&mut s, mv);
             peak = peak.max(s.ns);
             self.board_all(&mut s);
             sum += s.ns as usize;
@@ -733,7 +881,7 @@ impl Model {
         let mut s = s0.clone();
         self.board_all(&mut s);
         let res = match search.dfs(&s) {
-            Some(true) => Solve::Solved(search.path.iter().map(|&v| v as usize).collect()),
+            Some(true) => Solve::Solved(search.path.iter().map(|&c| Move::from_code(c)).collect()),
             Some(false) if self.clamped || open > MAX_SLOTS => Solve::Unknown,
             Some(false) => Solve::Unsolvable,
             None => Solve::Unknown,
@@ -757,19 +905,28 @@ impl Model {
         (0..n).filter(|_| self.lookahead_playout(s0, depth, rng)).count()
     }
 
-    /// Une partie : au hasard (`eps = None`) ou gloutonne avec une part `eps` de coups au hasard.
+    /// Véhicules qu'on peut toucher (libres, avec une place libre) et banc disponible.
+    #[inline]
+    fn moves(&self, s: &St) -> (u128, bool) {
+        let free = if (s.ns as usize) < self.open { self.free_mask(s) } else { 0 };
+        (free, self.can_sit(s))
+    }
+
+    /// Une partie : au hasard (`eps = None`) ou gloutonne avec une part `eps` de coups au hasard. Le
+    /// hasard tire aussi « asseoir » ; le glouton assoit la tête quand aucun véhicule libre n'est de sa
+    /// couleur.
     fn playout(&self, s0: &St, rng: &mut Rng, eps: Option<f32>) -> bool {
         let mut s = s0.clone();
-        let mut buf = [0u8; 128];
+        let mut buf = [0u8; 129];
         loop {
             if self.won(&s) {
                 return true;
             }
-            if s.ns as usize >= self.open || self.lost(&s) {
+            if self.lost(&s) {
                 return false;
             }
-            let free = self.free_mask(&s);
-            if free == 0 {
+            let (free, sit) = self.moves(&s);
+            if free == 0 && !sit {
                 return false;
             }
             let greedy = match eps {
@@ -777,7 +934,10 @@ impl Model {
                 None => false,
             };
             let mut k = 0;
-            if greedy {
+            if greedy && sit && free & self.color_mask[self.queue[s.head as usize] as usize] == 0 {
+                buf[0] = SIT;
+                k = 1;
+            } else if greedy {
                 // Les véhicules libres dont la couleur sera demandée le plus tôt.
                 let d = self.demand(&s);
                 let mut best = u16::MAX;
@@ -797,15 +957,20 @@ impl Model {
                     buf[k] = v as u8;
                     k += 1;
                 }
+                if sit {
+                    buf[k] = SIT;
+                    k += 1;
+                }
             }
-            let v = buf[rng.below(k)] as usize;
-            self.tap(&mut s, v);
+            let c = if k == 1 && buf[0] == SIT { SIT } else { buf[rng.below(k)] };
+            self.play_code(&mut s, c);
             self.board_all(&mut s);
         }
     }
 
     /// Valeur heuristique d'un état pour l'anticipateur (plus grand = mieux). Une impasse détectée
-    /// (voir [`Model::feasible`]) vaut le minimum.
+    /// (voir [`Model::feasible`]) vaut le minimum. Un banc pris coûte une demi-place (3) et la personne
+    /// assise, qui n'est pas montée (1).
     fn eval(&self, s: &St) -> i32 {
         if self.won(s) {
             return i32::MAX;
@@ -813,7 +978,8 @@ impl Model {
         if self.feasible(s, self.open).is_none() {
             return i32::MIN;
         }
-        s.head as i32 + 6 * (self.open as i32 - s.ns as i32)
+        let bench = if s.bench != NONE { 4 } else { 0 };
+        s.head as i32 + 6 * (self.open as i32 - s.ns as i32) - bench
     }
 
     /// Meilleure valeur atteignable en `depth` coups au plus depuis `s`.
@@ -823,9 +989,10 @@ impl Model {
             return here;
         }
         let mut best = i32::MIN;
-        for v in bits(self.free_mask(s)) {
+        let (free, sit) = self.moves(s);
+        for c in bits(free).map(|v| v as u8).chain(sit.then_some(SIT)) {
             let mut t = s.clone();
-            self.tap(&mut t, v);
+            self.play_code(&mut t, c);
             self.board_all(&mut t);
             best = best.max(self.lookahead_value(&t, depth - 1));
             if best == i32::MAX {
@@ -835,27 +1002,27 @@ impl Model {
         best
     }
 
-    /// Une partie de l'anticipateur : chaque coup libre est évalué `depth` coups plus loin ; on
-    /// joue le meilleur (au hasard parmi les ex æquo).
+    /// Une partie de l'anticipateur : chaque coup possible (asseoir compris) est évalué `depth` coups
+    /// plus loin ; on joue le meilleur (au hasard parmi les ex æquo).
     fn lookahead_playout(&self, s0: &St, depth: usize, rng: &mut Rng) -> bool {
         let mut s = s0.clone();
-        let mut buf = [0u8; 128];
+        let mut buf = [0u8; 129];
         loop {
             if self.won(&s) {
                 return true;
             }
-            if s.ns as usize >= self.open || self.lost(&s) {
+            if self.lost(&s) {
                 return false;
             }
-            let free = self.free_mask(&s);
-            if free == 0 {
+            let (free, sit) = self.moves(&s);
+            if free == 0 && !sit {
                 return false;
             }
             let mut best = i32::MIN;
             let mut k = 0;
-            for v in bits(free) {
+            for c in bits(free).map(|v| v as u8).chain(sit.then_some(SIT)) {
                 let mut t = s.clone();
-                self.tap(&mut t, v);
+                self.play_code(&mut t, c);
                 self.board_all(&mut t);
                 let val = self.lookahead_value(&t, depth.saturating_sub(1));
                 if val > best || k == 0 {
@@ -863,12 +1030,12 @@ impl Model {
                     k = 0;
                 }
                 if val == best {
-                    buf[k] = v as u8;
+                    buf[k] = c;
                     k += 1;
                 }
             }
-            let v = buf[rng.below(k)] as usize;
-            self.tap(&mut s, v);
+            let c = buf[rng.below(k)];
+            self.play_code(&mut s, c);
             self.board_all(&mut s);
         }
     }
@@ -932,7 +1099,7 @@ impl Search<'_> {
         if m.won(s) {
             return Some(true);
         }
-        if s.ns as usize >= self.open {
+        if s.ns as usize >= self.open && !m.can_sit(s) {
             return Some(false);
         }
         let key = m.key(s);
@@ -947,11 +1114,11 @@ impl Search<'_> {
             self.failed.insert(key);
             return Some(false);
         };
-        for v in self.order_moves(s, target, dig) {
+        for c in self.order_moves(s, target, dig) {
             let mut t = s.clone();
-            m.tap(&mut t, v as usize);
+            m.play_code(&mut t, c);
             m.board_all(&mut t);
-            self.path.push(v);
+            self.path.push(c);
             match self.dfs(&t) {
                 Some(true) => return Some(true),
                 Some(false) => {}
@@ -963,15 +1130,26 @@ impl Search<'_> {
         Some(false)
     }
 
-    /// Ordre des coups : d'abord les véhicules libres de la couleur de tête (les plus petits d'abord :
-    /// ils repartent plus vite), puis les bloqueurs du véhicule de tête le moins enfoui, puis les
-    /// autres, par ordre de demande de leur couleur. Tous les coups libres sont essayés.
+    /// Ordre des coups : d'abord les véhicules libres de la couleur visée (les plus petits d'abord :
+    /// ils repartent plus vite), puis les bloqueurs du véhicule visé le moins enfoui, puis les
+    /// autres, par ordre de demande de leur couleur. Tous les coups libres sont essayés. Asseoir la
+    /// tête passe en premier quand le véhicule visé n'est pas de sa couleur (c'est le banc qui ouvre le
+    /// chemin), sinon juste après les véhicules de la couleur visée.
     fn order_moves(&self, s: &St, target: usize, dig: u128) -> Vec<u8> {
         let m = self.m;
-        let free = m.free_mask(s);
+        let free = if (s.ns as usize) < self.open { m.free_mask(s) } else { 0 };
+        let mut moves: Vec<(u32, u8)> = Vec::with_capacity(free.count_ones() as usize + 1);
+        if m.can_sit(s) {
+            let first = target == usize::MAX || m.color[target] != m.queue[s.head as usize];
+            moves.push((if first { 0 } else { 15 }, SIT));
+        }
+        if target == usize::MAX {
+            moves.extend(bits(free).map(|v| (1 << 16, v as u8)));
+            moves.sort_unstable();
+            return moves.into_iter().map(|(_, v)| v).collect();
+        }
         let x = m.color[target] as usize;
         let demand = m.demand(s);
-        let mut moves: Vec<(u32, u8)> = Vec::with_capacity(free.count_ones() as usize);
         for v in bits(free) {
             let rank = if m.color[v] as usize == x {
                 m.cap[v] as u32
@@ -1002,7 +1180,7 @@ mod tests {
 
     /// L'ancien solveur naïf (sans mémoire ni élagage) sert d'oracle sur de petits niveaux. Il
     /// embarque sans s'arrêter sur un siège perdu : il ne connaît pas cette règle, il constate
-    /// seulement qu'un tel état ne se gagne pas.
+    /// seulement qu'un tel état ne se gagne pas. Avec un banc, il essaie aussi d'asseoir la tête.
     fn oracle(level: &LevelDef) -> Option<bool> {
         fn dfs(st: &GameState, nodes: &mut usize) -> Option<bool> {
             if st.is_won() {
@@ -1012,13 +1190,14 @@ mod tests {
             if *nodes > 3_000_000 {
                 return None;
             }
-            if st.free_slot().is_none() {
-                return Some(false);
+            let mut moves: Vec<Move> = if st.free_slot().is_some() { st.exitable().into_iter().map(Move::Tap).collect() } else { Vec::new() };
+            if st.can_sit() {
+                moves.push(Move::Sit);
             }
             let mut unknown = false;
-            for id in st.exitable() {
+            for mv in moves {
                 let mut s = st.clone();
-                s.tap(id);
+                assert!(mv.apply(&mut s));
                 s.board_all_unchecked();
                 match dfs(&s, nodes) {
                     Some(true) => return Some(true),
@@ -1061,6 +1240,29 @@ mod tests {
         random_level_with(rng, max_vehicles, true)
     }
 
+    /// Un niveau au hasard, une fois sur trois avec un banc (et alors une fois sur deux avec des
+    /// mécaniques) ; sinon, comme avant le banc.
+    fn random_any_level(rng: &mut Rng, i: usize, max_vehicles: usize) -> LevelDef {
+        match i % 3 {
+            0 => random_level(rng, max_vehicles),
+            1 => random_mech_level(rng, max_vehicles),
+            _ => {
+                let mut l = if rng.chance(0.5) { random_mech_level(rng, max_vehicles) } else { random_level(rng, max_vehicles) };
+                // Sans groupes, un ou deux voyageurs passent devant leur tour (« en avance ») : c'est là
+                // que le banc sert.
+                if l.groups.is_empty() && l.queue.len() > 2 {
+                    for _ in 0..rng.range(1, 2) {
+                        let j = rng.range(1, l.queue.len() as i32 - 1) as usize;
+                        let i = rng.below(j);
+                        let p = l.queue.remove(j);
+                        l.queue.insert(i, p);
+                    }
+                }
+                LevelDef { bench: true, ..l }
+            }
+        }
+    }
+
     /// Découpe `seats` (pair) en parts de 2 et de 3, mélangées.
     fn parts_of(seats: usize, rng: &mut Rng) -> Vec<u8> {
         let threes = 2 * rng.range(0, (seats / 6) as i32) as usize;
@@ -1073,7 +1275,7 @@ mod tests {
         loop {
             let (w, h) = (rng.range(2, 4), rng.range(2, if max_vehicles > 6 { 5 } else { 4 }));
             let colors = rng.range(1, 3) as usize;
-            let mut l = LevelDef { w, h, vehicles: vec![], garages: vec![], slots: rng.range(1, 3) as u8, locked: 0, queue: vec![], tier: 0, par: 0, groups: vec![], barriers: vec![] };
+            let mut l = LevelDef { w, h, vehicles: vec![], garages: vec![], slots: rng.range(1, 3) as u8, locked: 0, queue: vec![], tier: 0, par: 0, groups: vec![], barriers: vec![], bench: false };
             let nv = rng.range(1, max_vehicles as i32) as usize;
             for _ in 0..nv * 4 {
                 if l.vehicles.len() >= nv {
@@ -1185,13 +1387,14 @@ mod tests {
         }
     }
 
-    /// Le modèle compact suit exactement le moteur, coup par coup, avec et sans groupes ni barrières.
+    /// Le modèle compact suit exactement le moteur, coup par coup, avec et sans groupes, barrières ni
+    /// banc.
     #[test]
     fn compact_model_matches_engine() {
         let mut rng = Rng::new(7);
-        let (mut lost, mut opened, mut no_move) = (0, 0, 0);
-        for i in 0..1200 {
-            let l = if i % 2 == 0 { random_level(&mut rng, 7) } else { random_mech_level(&mut rng, 7) };
+        let (mut lost, mut opened, mut no_move, mut sits, mut from_bench) = (0, 0, 0, 0, 0);
+        for i in 0..1800 {
+            let l = random_any_level(&mut rng, i, 7);
             let mut st = GameState::new(&l);
             st.board_all();
             let (m, mut s) = Model::from_state(&st).unwrap();
@@ -1214,6 +1417,8 @@ mod tests {
                 assert_eq!(engine, model, "{}", l.to_json());
                 let left: usize = m.qsize[s.head as usize..].iter().map(|&g| g as usize).sum();
                 assert_eq!(st.queue_len(), left);
+                assert_eq!(st.bench_color().unwrap_or(NONE), s.bench, "{}", l.to_json());
+                assert_eq!(st.can_sit(), m.can_sit(&s), "{}", l.to_json());
                 let groups: Vec<(u8, u8)> = m.queue[s.head as usize..].iter().copied().zip(m.qsize[s.head as usize..].iter().copied()).collect();
                 assert_eq!(st.queue_groups(), groups);
                 assert_eq!(st.is_won(), m.won(&s));
@@ -1221,29 +1426,38 @@ mod tests {
                     assert_eq!(st.barrier_open(b), s.bar & m.bar_cell[b] == 0, "{}", l.to_json());
                     opened += (st.barrier_open(b) && st.barriers[b].k > 0) as usize;
                 }
-                let model_stuck = !m.won(&s) && (s.ns as usize >= m.open || m.free_mask(&s) == 0);
+                let model_stuck = !m.won(&s) && (s.ns as usize >= m.open || m.free_mask(&s) == 0) && !m.can_sit(&s);
                 assert_eq!(st.is_stuck(), model_stuck, "{}", l.to_json());
                 if st.defeat() == Some(crate::logic::Defeat::NoMove) {
                     no_move += 1;
                 }
-                if ex.is_empty() {
+                let sit = st.can_sit();
+                if ex.is_empty() && !sit {
                     break;
                 }
-                let id = *rng.pick(&ex);
-                match st.tap(id) {
-                    TapResult::NoFreeSlot { .. } => {
-                        assert!(s.ns as usize >= m.open);
-                        break;
+                // Asseoir une fois sur trois quand c'est possible.
+                let mv = if sit && (ex.is_empty() || rng.chance(0.33)) { Move::Sit } else { Move::Tap(*rng.pick(&ex)) };
+                if let Move::Tap(id) = mv {
+                    match st.tap(id) {
+                        TapResult::NoFreeSlot { .. } => {
+                            assert!(s.ns as usize >= m.open);
+                            break;
+                        }
+                        TapResult::Exit { .. } => {}
+                        r => panic!("{r:?}"),
                     }
-                    TapResult::Exit { .. } => {}
-                    r => panic!("{r:?}"),
+                } else {
+                    st.sit().unwrap();
+                    sits += 1;
                 }
-                m.tap(&mut s, id);
-                st.board_all();
+                m.play(&mut s, mv);
+                while let Some(b) = st.board_one(|_| true) {
+                    from_bench += b.from_bench as usize;
+                }
                 m.board_all(&mut s);
             }
         }
-        assert!(lost > 50 && opened > 50 && no_move > 10, "{lost} {opened} {no_move}");
+        assert!(lost > 50 && opened > 50 && no_move > 10 && sits > 300 && from_bench > 150, "{lost} {opened} {no_move} {sits} {from_bench}");
     }
 
     /// Le solveur rapide est d'accord avec le solveur naïf, et ses solutions gagnent dans le moteur.
@@ -1253,16 +1467,28 @@ mod tests {
     fn solver_matches_oracle() {
         let mut rng = Rng::new(11);
         let (mut solved, mut unsolvable, mut with_garage) = (0, 0, 0);
-        let mut mech = [[0usize; 2]; 2]; // [groupes, barrières] × [résolus, insolubles]
-        for i in 0..3000 {
-            let max = if i % 3 == 0 { 9 } else { 6 };
-            let l = if i % 2 == 0 { random_level(&mut rng, max) } else { random_mech_level(&mut rng, max) };
+        let mut mech = [[0usize; 2]; 3]; // [groupes, barrières, banc] × [résolus, insolubles]
+        // Niveaux à banc : ceux dont le banc fait gagner une place, et solutions qui assoient quelqu'un.
+        let (mut bench_only, mut sat) = (0, 0);
+        for i in 0..4500 {
+            let max = if i % 4 == 0 { 9 } else { 6 };
+            let l = random_any_level(&mut rng, i, max);
             with_garage += l.garages.iter().any(|g| !g.cars.is_empty()) as usize;
             let expect = oracle(&l).expect("budget de l'oracle");
             let outcome = match solve(&l, 1_000_000) {
                 Solve::Solved(p) => {
                     assert!(expect, "faux positif : {}", l.to_json());
                     assert!(replay(&l, &p), "solution invalide : {}", l.to_json());
+                    if l.bench {
+                        sat += p.contains(&Move::Sit) as usize;
+                        // Le moins de places qui suffit avec le banc ; sans banc, l'oracle dit si elles
+                        // suffisent encore.
+                        let k = (1..=l.slots).find(|&k| matches!(solve(&LevelDef { slots: k, ..l.clone() }, 1_000_000), Solve::Solved(_))).unwrap();
+                        let without = LevelDef { bench: false, slots: k, ..l.clone() };
+                        let o = oracle(&without).expect("budget de l'oracle");
+                        assert_eq!(o, matches!(solve(&without, 1_000_000), Solve::Solved(_)), "{}", without.to_json());
+                        bench_only += !o as usize;
+                    }
                     solved += 1;
                     0
                 }
@@ -1279,9 +1505,52 @@ mod tests {
             if !l.barriers.is_empty() {
                 mech[1][outcome] += 1;
             }
+            if l.bench {
+                mech[2][outcome] += 1;
+            }
         }
         assert!(solved > 400 && unsolvable > 400 && with_garage > 200, "{solved} {unsolvable} {with_garage}");
         assert!(mech.iter().flatten().all(|&n| n > 100), "{mech:?}");
+        assert!(bench_only > 10 && sat > 100, "{bench_only} {sat}");
+    }
+
+    /// Le niveau 61 : trois places sans banc, deux avec. La solution assoit quelqu'un, le moteur la
+    /// rejoue, et la marge mesurée tient compte du banc.
+    #[test]
+    fn bench_saves_a_slot() {
+        let car = |x, y, d: Dir, c| v(x, y, d, Kind::Car, c);
+        let l = LevelDef {
+            w: 4,
+            h: 5,
+            vehicles: vec![car(0, 1, Dir::Left, 0), car(3, 3, Dir::Right, 1), car(2, 4, Dir::Down, 3)],
+            slots: 2,
+            locked: 0,
+            queue: [vec![0, 1, 3], vec![1; 3], vec![3; 3], vec![0; 3]].concat(),
+            bench: true,
+            ..Default::default()
+        };
+        match solve(&l, 10_000) {
+            Solve::Solved(p) => {
+                assert!(p.contains(&Move::Sit));
+                assert!(replay(&l, &p));
+            }
+            r => panic!("{r:?}"),
+        }
+        let without = LevelDef { bench: false, ..l.clone() };
+        assert_eq!(solve(&without, 10_000), Solve::Unsolvable);
+        assert_eq!(oracle(&without), Some(false));
+        assert_eq!(difficulty(&l, 40, 1).min_slots, Some(2));
+        assert_eq!(difficulty(&LevelDef { slots: 3, ..without }, 40, 1).min_slots, Some(3));
+        // Un indice en cours de partie : places pleines, le vert sans véhicule ; asseoir d'abord.
+        let mut st = GameState::new(&l);
+        st.tap(0);
+        st.board_all();
+        st.tap(1);
+        st.board_all();
+        match solve_state(&st, 10_000) {
+            Solve::Solved(p) => assert_eq!(p[0], Move::Sit),
+            r => panic!("{r:?}"),
+        }
     }
 
     #[test]
@@ -1302,7 +1571,7 @@ mod tests {
         };
         match solve(&l, 1000) {
             Solve::Solved(p) => {
-                assert_eq!(p, vec![1, 0]);
+                assert_eq!(p, vec![Move::Tap(1), Move::Tap(0)]);
                 assert!(replay(&l, &p));
             }
             r => panic!("{r:?}"),
@@ -1398,8 +1667,8 @@ mod tests {
         st.board_all();
         match solve_state(&st, 1000) {
             Solve::Solved(p) => {
-                for id in p {
-                    assert!(matches!(st.tap(id), TapResult::Exit { .. }));
+                for mv in p {
+                    assert!(mv.apply(&mut st));
                     st.board_all();
                 }
                 assert!(st.is_won());
@@ -1408,3 +1677,4 @@ mod tests {
         }
     }
 }
+

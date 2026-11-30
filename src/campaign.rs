@@ -137,7 +137,7 @@ pub fn handmade_level(n: usize) -> Option<LevelDef> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::solver::{self, Solve};
+    use crate::solver::{self, Move, Solve};
 
     use crate::gen::{chapter2_mechanics, grouped_mask};
     use crate::logic::{Blocker, Defeat, GameState, TapResult};
@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn groups_intro_teaches_the_van_first() {
         let l = &chapter2_intro_levels()[0];
-        assert!(solver::replay(l, &[0, 1]));
+        assert!(solver::replay(l, &[Move::Tap(0), Move::Tap(1)]));
         let mut s = GameState::new(l);
         assert!(matches!(s.tap(1), TapResult::Exit { .. }));
         s.board_all();
@@ -169,16 +169,17 @@ mod tests {
         let l = &chapter2_intro_levels()[1];
         let mut s = GameState::new(l);
         assert_eq!(s.tap(0), TapResult::Blocked { id: 0, blocker: Blocker::Barrier(0), free: 1 });
-        assert!(solver::replay(l, &[1, 0]));
+        assert!(solver::replay(l, &[Move::Tap(1), Move::Tap(0)]));
         assert_eq!(crate::gen::barred_decoys(l), 1);
     }
 
-    /// Empreinte d'une suite de niveaux, sans les champs des mécaniques (vides au chapitre 1).
+    /// Empreinte d'une suite de niveaux, sans les champs des mécaniques (vides au chapitre 1, et le
+    /// banc de la v0.5 n'existait pas).
     fn fingerprint(levels: &[LevelDef]) -> u64 {
         let mut h = 0xCBF2_9CE4_8422_2325u64;
         for l in levels {
-            let j = LevelDef { groups: vec![], barriers: vec![], ..l.clone() }.to_json();
-            let j = j.trim_end_matches(r#","groups":[],"barriers":[]}"#);
+            let j = LevelDef { groups: vec![], barriers: vec![], bench: false, ..l.clone() }.to_json();
+            let j = j.trim_end_matches(r#","groups":[],"barriers":[],"bench":false}"#);
             for b in j.bytes() {
                 h = (h ^ b as u64).wrapping_mul(0x0100_0000_01B3);
             }

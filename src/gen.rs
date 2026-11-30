@@ -35,6 +35,11 @@
 //!   ni la file, sur des cases que le témoin ne traverse qu'après le k-ième départ de leur couleur.
 //!   On demande qu'une barrière coupe la voie d'un véhicule libre au départ ([`barred_decoys`]).
 //!
+//! - **banc** ([`GenParams::bench`], v0.5) : le plan écrit parfois une personne d'une couleur qui n'a
+//!   aucun véhicule garé, et l'assoit sur le banc ; elle monte la première dans le prochain véhicule de
+//!   sa couleur. Une tentative ne compte que si le banc fait gagner au moins une place sur le par
+//!   ([`bench_counts`]) ; si aucune n'y arrive, le niveau sort sans banc.
+//!
 //! Les mécaniques tirent leurs hasards d'un flux à part : un niveau sans mécanique est exactement
 //! celui d'avant leur arrivée.
 //!
@@ -45,7 +50,7 @@
 use crate::logic::{BarrierDef, Dir, GarageDef, Kind, LevelDef, VehicleDef, MAX_BARRIERS, MAX_COLORS};
 use crate::rng::Rng;
 use crate::skill::Skill;
-use crate::solver::{self, bit, bits, Model, Solve, St};
+use crate::solver::{self, bit, bits, Model, Move, Solve, St, NONE};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GenParams {
@@ -77,6 +82,8 @@ pub struct GenParams {
     pub barriers: u8,
     /// Départs nécessaires pour lever chaque barrière (1 à 3 ; moins si le témoin ne le permet pas).
     pub barrier_k: u8,
+    /// Un banc d'une place à côté de la tête de file (v0.5).
+    pub bench: bool,
 }
 
 /// Mécaniques d'un niveau.
@@ -87,8 +94,10 @@ pub struct Mechanics {
     /// Barrières (0 à 2) et départs nécessaires pour lever chacune.
     pub barriers: u8,
     pub barrier_k: u8,
-    /// Niveau de pratique du chapitre 2 : plus lâche, avec une marge d'au moins 2 places.
+    /// Niveau de pratique (chapitres 2 et 3) : plus lâche, avec une marge d'au moins 2 places.
     pub practice: bool,
+    /// Le banc (chapitre 3, mode infini).
+    pub bench: bool,
 }
 
 impl Default for GenParams {
@@ -241,6 +250,7 @@ fn shape(skill: Skill, k: f32, role: Role, garages: usize) -> GenParams {
         grouped: 0,
         barriers: 0,
         barrier_k: 1,
+        bench: false,
     };
     set_density(&mut p, density);
     p
@@ -320,8 +330,9 @@ pub fn endless_params(n: u32, skill: Skill) -> GenParams {
         Skill::Expert => 3,
     };
     let mech = endless_mechanics(n, skill);
-    let garages = if n < garage_from || (mech.grouped > 0 && mech.barriers > 0) {
-        // Au plus 2 mécaniques par niveau (garages, groupes, barrières).
+    let others = (mech.grouped > 0) as u8 + (mech.barriers > 0) as u8;
+    let garages = if n < garage_from || others == 2 || (mech.bench && (others > 0 || n == endless_mechanics_intro(skill).2)) {
+        // Au plus 2 mécaniques par niveau (garages, groupes, barrières, banc) ; le premier banc est seul.
         0
     } else if n % 3 == 1 && k < 0.6 {
         0
@@ -344,6 +355,7 @@ fn set_mechanics(p: &mut GenParams, skill: Skill, mech: Mechanics) {
     p.grouped = mech.grouped;
     p.barriers = mech.barriers;
     p.barrier_k = mech.barrier_k;
+    p.bench = mech.bench;
     if skill == Skill::Easy && (mech.grouped > 0 || mech.barriers > 0) {
         p.look = (p.look.0.max(0.6), 1.0);
     }
@@ -360,12 +372,13 @@ fn endless_progress(n: u32, skill: Skill) -> f32 {
     (n.max(1) - 1 + head).min(40) as f32 / 40.0
 }
 
-/// Seuils du mode infini : les groupes apparaissent à partir de ce niveau, puis les barrières.
-pub fn endless_mechanics_from(skill: Skill) -> (u32, u32) {
+/// Seuils du mode infini : les groupes apparaissent à partir de ce niveau, puis les barrières, puis le
+/// banc (v0.5).
+pub fn endless_mechanics_from(skill: Skill) -> (u32, u32, u32) {
     match skill {
-        Skill::Easy => (15, 25),
-        Skill::Expert => (1, 5),
-        _ => (10, 20),
+        Skill::Easy => (15, 25, 35),
+        Skill::Expert => (1, 5, 10),
+        _ => (10, 20, 30),
     }
 }
 
@@ -379,10 +392,11 @@ fn endless_intro(from: u32, skill: Skill) -> u32 {
     }
 }
 
-/// Premiers niveaux du mode infini avec des groupes, puis avec des barrières (chacun seul).
-pub fn endless_mechanics_intro(skill: Skill) -> (u32, u32) {
-    let (g, b) = endless_mechanics_from(skill);
-    (endless_intro(g, skill), endless_intro(b, skill))
+/// Premiers niveaux du mode infini avec des groupes, puis avec des barrières, puis avec le banc (chacun
+/// seul).
+pub fn endless_mechanics_intro(skill: Skill) -> (u32, u32, u32) {
+    let (g, b, c) = endless_mechanics_from(skill);
+    (endless_intro(g, skill), endless_intro(b, skill), endless_intro(c, skill))
 }
 
 /// Mécaniques du n-ième niveau du mode infini, choisies par `(n, skill)` seulement :
@@ -391,10 +405,13 @@ pub fn endless_mechanics_intro(skill: Skill) -> (u32, u32) {
 /// - barrières après leur premier niveau, sur les niveaux sans groupes et sur les pics (une barrière,
 ///   deux sur les gros pics) ; `k` vaut 1, puis 2 en fin de rampe (Expert : +1 sur les gros pics ;
 ///   Facile : toujours 1) ;
-/// - le premier niveau de chaque mécanique la présente seule.
+/// - le premier niveau de chaque mécanique la présente seule ;
+/// - le banc (v0.5) un niveau sur trois après son premier niveau ; un niveau à banc garde au plus une
+///   autre mécanique (les groupes plutôt que les barrières), sans garage. Les niveaux sans banc sont
+///   ceux de la v0.4.2.
 pub fn endless_mechanics(n: u32, skill: Skill) -> Mechanics {
     let n = n.max(1);
-    let (gi, bi) = endless_mechanics_intro(skill);
+    let (gi, bi, ci) = endless_mechanics_intro(skill);
     let r = role(n, skill);
     let peak = matches!(r, Role::Hard | Role::VeryHard);
     let late = endless_progress(n, skill) >= 0.75;
@@ -403,7 +420,11 @@ pub fn endless_mechanics(n: u32, skill: Skill) -> Mechanics {
         Skill::Expert => 1 + late as u8 + (r == Role::VeryHard) as u8,
         _ => 1 + late as u8,
     };
-    let none = Mechanics { grouped: 0, barriers: 0, barrier_k, practice: false };
+    let none = Mechanics { grouped: 0, barriers: 0, barrier_k, practice: false, bench: false };
+    if n == ci {
+        return Mechanics { bench: true, ..none };
+    }
+    let bench = n > ci && (n - ci) % 3 == 0;
     if n == bi {
         return Mechanics { barriers: 1, barrier_k: 1, ..none };
     }
@@ -411,10 +432,11 @@ pub fn endless_mechanics(n: u32, skill: Skill) -> Mechanics {
         return Mechanics { grouped: 1, ..none };
     }
     let groups = n >= gi && (n - gi) % 2 == 0;
-    let barriers = n > bi && (!groups || peak);
+    let barriers = n > bi && (!groups || peak) && !(bench && groups);
     Mechanics {
         grouped: if groups { 1 + peak as u8 } else { 0 },
         barriers: if barriers { 1 + (r == Role::VeryHard) as u8 } else { 0 },
+        bench,
         ..none
     }
 }
@@ -425,6 +447,9 @@ pub fn endless_mechanics(n: u32, skill: Skill) -> Mechanics {
 /// plus 4 voitures par garage). Les niveaux 1 à 3 (v0.4.1 ; avant, les tutoriels) ouvrent la campagne :
 /// ceux du niveau 4, en plus petit et plus facile (voir [`opener_params`]).
 pub fn campaign_params(n: u32, skill: Skill) -> GenParams {
+    if n > 60 {
+        return chapter3_params(n, skill);
+    }
     if n > 40 {
         return chapter2_params(n, skill);
     }
@@ -488,7 +513,7 @@ fn opener_params(n: u32, skill: Skill) -> GenParams {
 ///
 /// En Expert, une seule pratique par mécanique (42 et 47), puis des mélanges dès le 48.
 pub fn chapter2_mechanics(n: u32, skill: Skill) -> Mechanics {
-    let m = |grouped, barriers, barrier_k, practice| Mechanics { grouped, barriers, barrier_k, practice };
+    let m = |grouped, barriers, barrier_k, practice| Mechanics { grouped, barriers, barrier_k, practice, bench: false };
     let expert = skill == Skill::Expert;
     match n {
         41 | 42 => m(1, 0, 1, true),
@@ -523,6 +548,69 @@ fn chapter2_params(n: u32, skill: Skill) -> GenParams {
     let r = role(n, skill);
     let shape_role = if mech.practice { Role::Breather } else { r };
     let garages = if mech.practice || (mech.grouped > 0 && mech.barriers > 0) || n % 3 == 0 {
+        0
+    } else {
+        1 + (n % 2 == 0) as usize
+    };
+    let mut p = shape(skill, k, shape_role, garages);
+    p.tier = match r {
+        Role::Hard => 1,
+        Role::VeryHard => 2,
+        _ => 0,
+    };
+    if mech.practice {
+        p.tightness = p.tightness.min(if p.slots >= 5 { 0.45 } else { 0.2 });
+        p.look = (0.0, 1.0);
+    }
+    set_mechanics(&mut p, skill, mech);
+    p.garage_cars = p.garage_cars.min(4);
+    let density = match shape_role {
+        Role::Breather => lerp(curve(skill).density, k) - 0.1,
+        _ => lerp(curve(skill).density, k),
+    };
+    set_density(&mut p, density);
+    p
+}
+
+/// Mécaniques du n-ième niveau du chapitre 3 (niveaux 61 à 80) : le banc partout, avec au plus une
+/// autre mécanique, garages compris (spécification : `docs/idees/banc.md`, §5). Le niveau 61 est fait
+/// main.
+///
+/// | Niveaux | Contenu |
+/// |---|---|
+/// | 62–64 | pratique : le banc seul, une marge d'au moins 2 places (Expert : 62 seulement) |
+/// | 65, 66, 71, 76 | le banc (garages permis) |
+/// | 67, 69, 72, 74, 78 | banc et une couleur groupée |
+/// | 70, 75 | banc et deux couleurs groupées |
+/// | 68, 73, 77 | banc et une barrière (k = 1 ; Expert, 73 et 77 : k = 2) |
+/// | 79, 80 | banc et une barrière, k = 2 (Expert, 80 : k = 3) |
+pub fn chapter3_mechanics(n: u32, skill: Skill) -> Mechanics {
+    let m = |grouped, barriers, barrier_k, practice| Mechanics { grouped, barriers, barrier_k, practice, bench: true };
+    let expert = skill == Skill::Expert;
+    match n {
+        61 | 62 => m(0, 0, 1, true),
+        63 | 64 => m(0, 0, 1, !expert),
+        67 | 69 | 72 | 74 | 78 => m(1, 0, 1, false),
+        70 | 75 => m(2, 0, 1, false),
+        68 => m(0, 1, 1, false),
+        73 | 77 => m(0, 1, 1 + expert as u8, false),
+        79 => m(0, 1, 2, false),
+        80 => m(0, 1, 2 + expert as u8, false),
+        61..=80 => m(0, 0, 1, false),
+        _ => Mechanics::default(),
+    }
+}
+
+/// Paramètres du chapitre 3 (niveaux 62 à 80) : progression de 0,7 à 1,0, mêmes dents de scie,
+/// mécaniques de [`chapter3_mechanics`]. Comme au chapitre 2, un niveau de pratique est taillé comme une
+/// respiration, et un niveau qui a une mécanique en plus du banc n'a pas de garage.
+fn chapter3_params(n: u32, skill: Skill) -> GenParams {
+    let n = n.clamp(61, 80);
+    let k = 0.7 + 0.3 * (n - 61) as f32 / 19.0;
+    let mech = chapter3_mechanics(n, skill);
+    let r = role(n, skill);
+    let shape_role = if mech.practice { Role::Breather } else { r };
+    let garages = if mech.practice || mech.grouped > 0 || mech.barriers > 0 || n % 3 == 0 {
         0
     } else {
         1 + (n % 2 == 0) as usize
@@ -587,6 +675,11 @@ pub fn generate_info(p: &GenParams, seed: u64) -> (LevelDef, GenInfo) {
         let ps = relax(&base, stage);
         if let Some((mut level, attempts, penalty)) = generate_with(&ps, mix(seed, stage)) {
             level.par = compute_par(&level, PAR_BUDGET);
+            // Un banc qui ne fait gagner aucune place ne sert à rien : le niveau sort sans banc.
+            if level.bench && solved_without_bench(&level, level.par as usize, PAR_BUDGET, &mut 0) {
+                level.bench = false;
+                level.par = compute_par(&level, PAR_BUDGET);
+            }
             return (level, GenInfo { stage: stage as u8, attempts, penalty });
         }
     }
@@ -600,14 +693,48 @@ pub fn generate_info(p: &GenParams, seed: u64) -> (LevelDef, GenInfo) {
 pub fn compute_par(level: &LevelDef, budget: usize) -> u8 {
     let Some((m, s)) = Model::from_level(level) else { return level.slots };
     let Solve::Solved(path) = m.solve(&s, m.open, budget).0 else { return level.slots };
-    let mut best = (m.occupancy(&s, &path).0 as usize).clamp(1, m.open);
+    par_from(&m, &s, &path, budget, &mut 0) as u8
+}
+
+/// Par à partir d'une solution : on essaie avec de moins en moins de places, à partir du pic de la
+/// solution. Ajoute les nœuds explorés à `work`.
+fn par_from(m: &Model, s: &St, path: &[Move], budget: usize, work: &mut usize) -> usize {
+    let mut best = (m.occupancy(s, path).0 as usize).clamp(1, m.open);
     while best > 1 {
-        match m.solve(&s, best - 1, budget).0 {
-            Solve::Solved(p) => best = (m.occupancy(&s, &p).0 as usize).clamp(1, best - 1),
+        let (r, nodes) = m.solve(s, best - 1, budget);
+        *work += nodes;
+        match r {
+            Solve::Solved(p) => best = (m.occupancy(s, &p).0 as usize).clamp(1, best - 1),
             _ => break,
         }
     }
-    best as u8
+    best
+}
+
+/// Le niveau, sans son banc, se gagne-t-il avec `slots` places ? Un budget épuisé compte comme non.
+fn solved_without_bench(level: &LevelDef, slots: usize, budget: usize, work: &mut usize) -> bool {
+    let Some((m, s)) = Model::from_level(&LevelDef { bench: false, ..level.clone() }) else { return false };
+    let (r, nodes) = m.solve(&s, slots.max(1), budget);
+    *work += nodes;
+    matches!(r, Solve::Solved(_))
+}
+
+/// Le banc compte-t-il ? Vrai si, sans banc, le niveau ne se gagne pas avec le par du niveau avec banc
+/// (calculés avec `budget` nœuds par recherche ; un budget épuisé compte comme un échec).
+pub fn bench_counts(level: &LevelDef, budget: usize) -> bool {
+    level.bench && !solved_without_bench(level, compute_par(level, budget) as usize, budget, &mut 0)
+}
+
+/// Pars d'un niveau avec et sans son banc : le second va jusqu'à [`solver::MAX_SLOTS`] places (`None` :
+/// pas de solution trouvée, même avec toutes ces places).
+pub fn bench_pars(level: &LevelDef, budget: usize) -> (u8, Option<u8>) {
+    let with = compute_par(level, budget);
+    let wide = LevelDef { bench: false, slots: solver::MAX_SLOTS as u8, locked: 0, ..level.clone() };
+    let without = match Model::from_level(&wide).map(|(m, s)| (m.solve(&s, m.open, budget).0, m, s)) {
+        Some((Solve::Solved(p), m, s)) => Some(par_from(&m, &s, &p, budget, &mut 0) as u8),
+        _ => None,
+    };
+    (with, without)
 }
 
 /// Budget du solveur pour le par d'un niveau du mode infini.
@@ -655,7 +782,7 @@ fn generate_with(p: &GenParams, seed: u64) -> Option<(LevelDef, u32, f32)> {
         }
         used = a + 1;
         let sub = mix(seed, 100 + a as u64);
-        let knobs = Knobs::new(ctl.t, p.tightness, ctl.hold);
+        let knobs = Knobs::new(ctl.t, p.tightness, ctl.hold, p.bench);
         let Some(level) = build(p, &knobs, sub) else { continue };
         let Some(penalty) = evaluate(&level, p, best.as_ref().map(|b| b.0), sub, &mut ctl) else {
             continue;
@@ -737,6 +864,14 @@ fn evaluate(level: &LevelDef, p: &GenParams, best: Option<f32>, seed: u64, ctl: 
     if !level.barriers.is_empty() && decoys(&m, &s) == 0 {
         penalty += 0.1;
     }
+    // Le banc doit faire gagner au moins une place sur le par : sans lui, le niveau ne se gagne pas avec
+    // le par du niveau avec banc.
+    if level.bench {
+        let par = par_from(&m, &s, &path, MARGIN_BUDGET, &mut ctl.work);
+        if solved_without_bench(level, par, MARGIN_BUDGET, &mut ctl.work) {
+            penalty += 1.0;
+        }
+    }
     // 3. L'anticipateur doit gagner une part de ses parties dans la bande visée (mesurée seulement si
     //    la tentative peut devenir la meilleure). Trop facile : on serre ; trop dur : la pénalité suffit.
     let (llo, lhi) = p.look;
@@ -780,11 +915,14 @@ struct Knobs {
     chunk_max: usize,
     /// Poids donné, lors de la pose, aux positions qui bloquent des véhicules déjà posés.
     block_bias: u32,
+    /// Probabilité, à chaque pas du plan, d'asseoir quelqu'un sur le banc (0 sans banc).
+    p_bench: f32,
 }
 
 impl Knobs {
-    /// `t_dig` règle l'enfouissement, `t_queue` le découpage de la file, `hold` l'entrelacement.
-    fn new(t_dig: f32, t_queue: f32, hold: usize) -> Knobs {
+    /// `t_dig` règle l'enfouissement, `t_queue` le découpage de la file, `hold` l'entrelacement ;
+    /// `bench` : le niveau a un banc.
+    fn new(t_dig: f32, t_queue: f32, hold: usize, bench: bool) -> Knobs {
         let (td, tq) = (unit(t_dig), unit(t_queue));
         Knobs {
             hold: hold.max(1),
@@ -793,6 +931,7 @@ impl Knobs {
             p_split: 0.3 + 0.6 * tq,
             chunk_max: (6.0 - 3.0 * tq) as usize,
             block_bias: 1 + (6.0 * td) as u32,
+            p_bench: if bench { 0.15 + 0.25 * tq } else { 0.0 },
         }
     }
 }
@@ -839,7 +978,7 @@ fn build(p: &GenParams, k: &Knobs, seed: u64) -> Option<LevelDef> {
     for (v, c) in vehicles.iter_mut().zip(rest) {
         v.color = c;
     }
-    let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: p.slots, locked: p.locked, queue: vec![], tier: p.tier, par: 0, groups: vec![], barriers: vec![] };
+    let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: p.slots, locked: p.locked, queue: vec![], tier: p.tier, par: 0, groups: vec![], barriers: vec![], bench: p.bench };
     // Les mécaniques tirent leurs hasards d'un flux à part : sans elles, rien ne change.
     let mut mrng = Rng::new(mix(seed, 0x6D65_6361));
     let grouped = if p.grouped > 0 { choose_grouped(&mut level, p.grouped as usize, colors, &mut mrng)? } else { 0 };
@@ -1079,7 +1218,7 @@ fn layout(p: &GenParams, k: &Knobs, rng: &mut Rng) -> (Vec<VehicleDef>, Vec<Gara
 struct Witness {
     queue: Vec<u8>,
     groups: Vec<u8>,
-    moves: Vec<usize>,
+    moves: Vec<Move>,
 }
 
 /// Plan témoin : simule une partie et écrit la file au fur et à mesure. Chaque passager écrit monte
@@ -1094,6 +1233,10 @@ struct Witness {
 /// Pour une couleur de `grouped`, un véhicule garé reçoit des parts de 2 et 3 ([`split`]), écrites
 /// comme des groupes : chacun vise le plus ancien véhicule garé de sa couleur qui a de la place, à
 /// qui il reste une somme de parts, donc au moins sa taille ; le moteur fait le même choix.
+///
+/// Avec un banc, le plan écrit parfois une personne d'une couleur qui n'a aucun véhicule garé
+/// ([`seat`]) : elle ne peut que s'asseoir. Elle monte la première dans le prochain véhicule de sa
+/// couleur, comme dans le moteur (priorité du banc).
 fn plan(level: &LevelDef, k: &Knobs, grouped: u16, rng: &mut Rng, mrng: &mut Rng) -> Option<Witness> {
     let (m, mut s) = Model::from_level(level)?;
     let hold = k.hold.clamp(1, m.open.max(1));
@@ -1103,6 +1246,9 @@ fn plan(level: &LevelDef, k: &Knobs, grouped: u16, rng: &mut Rng, mrng: &mut Rng
     for _ in 0..4 * m.n + 16 {
         if s.present == 0 {
             break;
+        }
+        if k.p_bench > 0.0 && s.bench == NONE && mrng.chance(k.p_bench) {
+            seat(&m, &mut s, &mut w, grouped, mrng);
         }
         if s.ns as usize >= hold {
             round(&m, &mut s, &mut w, &mut parts, grouped, k, rng);
@@ -1133,7 +1279,13 @@ fn plan(level: &LevelDef, k: &Knobs, grouped: u16, rng: &mut Rng, mrng: &mut Rng
         };
         let was_target = target == Some(v);
         m.tap(&mut s, v);
-        w.moves.push(v);
+        w.moves.push(Move::Tap(v));
+        if s.bench == m.color[v] {
+            // La personne assise monte la première.
+            let ok = m.board_color(&mut s, m.color[v]);
+            debug_assert!(ok);
+            s.bench = NONE;
+        }
         if grouped & (1 << m.color[v]) != 0 {
             parts[v] = split(m.cap[v], mrng);
         }
@@ -1148,7 +1300,7 @@ fn plan(level: &LevelDef, k: &Knobs, grouped: u16, rng: &mut Rng, mrng: &mut Rng
             emit(&m, &mut s, &mut w, &mut parts, grouped, m.color[v], r);
         }
     }
-    if s.present != 0 {
+    if s.present != 0 || s.bench != NONE {
         return None;
     }
     while s.ns > 0 {
@@ -1158,6 +1310,40 @@ fn plan(level: &LevelDef, k: &Knobs, grouped: u16, rng: &mut Rng, mrng: &mut Rng
         w.groups.clear();
     }
     Some(w)
+}
+
+/// Banc : écrit une personne d'une couleur qui n'est pas groupée, a encore des véhicules et n'en a
+/// aucun de garé (elle ne pourra que s'asseoir), et l'assoit. Les couleurs sans véhicule libre sont
+/// préférées : c'est là que le banc aide.
+fn seat(m: &Model, s: &mut St, w: &mut Witness, grouped: u16, rng: &mut Rng) {
+    let free = m.free_mask(s);
+    let mut cands: Vec<(u8, usize)> = Vec::new();
+    for c in 0..16u8 {
+        let mask = m.color_mask[c as usize];
+        if grouped & (1 << c) != 0 || s.present & mask == 0 || m.has_room(s, c, 1) {
+            continue;
+        }
+        cands.push((c, if free & mask == 0 { 3 } else { 1 }));
+    }
+    let total: usize = cands.iter().map(|c| c.1).sum();
+    if total == 0 {
+        return;
+    }
+    let mut r = rng.below(total);
+    let Some(&(c, _)) = cands.iter().find(|&&(_, wt)| {
+        if r < wt {
+            true
+        } else {
+            r -= wt;
+            false
+        }
+    }) else {
+        return;
+    };
+    w.queue.push(c);
+    w.groups.push(1);
+    w.moves.push(Move::Sit);
+    s.bench = c;
 }
 
 /// Taille d'un paquet pour un véhicule à qui il reste `r` places.
@@ -1265,19 +1451,28 @@ fn emit(m: &Model, s: &mut St, w: &mut Witness, parts: &mut [Vec<u8>], grouped: 
 /// fermée longtemps et coupe plusieurs voies ; la première barrière doit
 /// être un tel leurre, sinon la tentative est rejetée. Si `k` ne se place nulle part, on essaie
 /// `k - 1`.
-fn place_barriers(level: &LevelDef, moves: &[usize], count: u8, want_k: u8, rng: &mut Rng) -> Option<Vec<BarrierDef>> {
+fn place_barriers(level: &LevelDef, moves: &[Move], count: u8, want_k: u8, rng: &mut Rng) -> Option<Vec<BarrierDef>> {
     let (m, s0) = Model::from_level(level)?;
     let len = moves.len();
     let mut s = s0.clone();
     let mut exit = vec![usize::MAX; m.n];
     let mut departs: Vec<Vec<usize>> = vec![Vec::new(); 16];
     let mut head_after = Vec::with_capacity(len);
-    for (i, &v) in moves.iter().enumerate() {
-        if m.free_mask(&s) & bit(v) == 0 {
-            return None;
+    for (i, &mv) in moves.iter().enumerate() {
+        match mv {
+            Move::Tap(v) => {
+                if m.free_mask(&s) & bit(v) == 0 {
+                    return None;
+                }
+                exit[v] = i;
+            }
+            Move::Sit => {
+                if !m.can_sit(&s) {
+                    return None;
+                }
+            }
         }
-        exit[v] = i;
-        m.tap(&mut s, v);
+        m.play(&mut s, mv);
         m.board_all(&mut s);
         for c in 0..16u8 {
             if m.color_mask[c as usize] != 0 {
@@ -1344,12 +1539,13 @@ fn place_barriers(level: &LevelDef, moves: &[usize], count: u8, want_k: u8, rng:
 
 /// Pièges de remplissage le long de `path` : états où un véhicule libre d'une couleur groupée, autre
 /// que le coup joué, mène à un siège perdu dans les embarquements qui suivent.
-fn traps_along(m: &Model, s0: &St, path: &[usize], grouped: u16) -> usize {
+fn traps_along(m: &Model, s0: &St, path: &[Move], grouped: u16) -> usize {
     let mut s = s0.clone();
     let mut traps = 0;
-    for &v in path {
-        let trap = bits(m.free_mask(&s)).any(|u| {
-            u != v && grouped & (1 << m.color[u]) != 0 && {
+    for &mv in path {
+        let free = if (s.ns as usize) < m.open { m.free_mask(&s) } else { 0 };
+        let trap = bits(free).any(|u| {
+            Some(u) != mv.vehicle() && grouped & (1 << m.color[u]) != 0 && {
                 let mut t = s.clone();
                 m.tap(&mut t, u);
                 m.board_all(&mut t);
@@ -1357,7 +1553,7 @@ fn traps_along(m: &Model, s0: &St, path: &[usize], grouped: u16) -> usize {
             }
         });
         traps += trap as usize;
-        m.tap(&mut s, v);
+        m.play(&mut s, mv);
         m.board_all(&mut s);
     }
     traps
@@ -1446,6 +1642,7 @@ fn sanitize(p: &GenParams) -> GenParams {
         grouped: p.grouped.min(2).min(p.colors.clamp(1, MAX_COLORS) as u8),
         barriers: p.barriers.min(MAX_BARRIERS as u8),
         barrier_k: p.barrier_k.clamp(1, 3),
+        bench: p.bench,
     }
 }
 
@@ -1476,7 +1673,7 @@ fn fallback(p: &GenParams) -> LevelDef {
     let colors = p.colors.clamp(1, n);
     let vehicles: Vec<VehicleDef> = (0..n).map(|i| VehicleDef { x: i as i32, y: 0, dir: Dir::Up.to_u8(), kind: Kind::Car.to_u8(), color: (i % colors) as u8 }).collect();
     let queue = vehicles.iter().flat_map(|v| std::iter::repeat(v.color).take(Kind::Car.capacity() as usize)).collect();
-    LevelDef { w: p.w, h: p.h, vehicles, garages: vec![], slots: p.slots, locked: p.locked, queue, tier: p.tier, par: 0, groups: vec![], barriers: vec![] }
+    LevelDef { w: p.w, h: p.h, vehicles, garages: vec![], slots: p.slots, locked: p.locked, queue, tier: p.tier, par: 0, groups: vec![], barriers: vec![], bench: false }
 }
 
 /// Mélange deux graines (arithmétique 64 bits, identique sur toutes les plateformes).
@@ -1524,10 +1721,10 @@ mod tests {
     fn witness_is_a_proof() {
         for seed in 0..60u64 {
             let p = sanitize(&endless_params(1 + seed as u32 % 40, Skill::Hard));
-            let k = Knobs::new((seed % 7) as f32 / 6.0, (seed % 5) as f32 / 4.0, 1 + seed as usize % p.slots as usize);
+            let k = Knobs::new((seed % 7) as f32 / 6.0, (seed % 5) as f32 / 4.0, 1 + seed as usize % p.slots as usize, false);
             let mut rng = Rng::new(seed);
             let (vehicles, garages) = layout(&p, &k, &mut rng);
-            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, locked: 0, queue: vec![], tier: 0, par: 0, groups: vec![], barriers: vec![] };
+            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, locked: 0, queue: vec![], tier: 0, par: 0, groups: vec![], barriers: vec![], bench: false };
             // Couleurs au hasard : la disposition à rebours suffit à garantir le plan.
             let colors = p.colors;
             level.vehicles.iter_mut().for_each(|v| v.color = rng.below(colors) as u8);
@@ -1542,39 +1739,51 @@ mod tests {
     /// une preuve, le solveur le confirme, et sa solution gagne dans le moteur.
     #[test]
     fn witness_with_mechanics_is_a_proof() {
-        let (mut grouped, mut barred, mut traps, mut decoys) = (0, 0, 0, 0);
+        let (mut grouped, mut barred, mut traps, mut decoys, mut sat) = (0, 0, 0, 0, 0);
         for seed in 0..80u64 {
             let p = sanitize(&endless_params(10 + seed as u32 % 30, Skill::Hard));
-            let k = Knobs::new((seed % 7) as f32 / 6.0, (seed % 5) as f32 / 4.0, 1 + seed as usize % p.slots as usize);
+            // Une graine sur deux avec un banc : le témoin assoit alors des passagers.
+            let bench = seed % 2 == 1;
+            let k = Knobs::new((seed % 7) as f32 / 6.0, (seed % 5) as f32 / 4.0, 1 + seed as usize % p.slots as usize, bench);
             let mut rng = Rng::new(seed);
             let (vehicles, garages) = layout(&p, &k, &mut rng);
-            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, ..Default::default() };
+            let mut level = LevelDef { w: p.w, h: p.h, vehicles, garages, slots: k.hold as u8, bench, ..Default::default() };
             let colors = p.colors;
             level.vehicles.iter_mut().for_each(|v| v.color = rng.below(colors) as u8);
             level.garages.iter_mut().for_each(|g| g.cars.iter_mut().for_each(|c| *c = rng.below(colors) as u8));
             let mut mrng = Rng::new(seed ^ 99);
             let Some(mask) = choose_grouped(&mut level, 1 + seed as usize % 2, colors, &mut mrng) else { continue };
             let w = plan(&level, &k, mask, &mut rng, &mut mrng).expect("plan");
-            level.queue = w.queue;
-            level.groups = w.groups;
+            level.queue = w.queue.clone();
+            level.groups = w.groups.clone();
+            assert!(solver::replay(&level, &w.moves), "témoin : {}", level.to_json());
             if let Some(b) = place_barriers(&level, &w.moves, 1 + (seed % 3 == 0) as u8, 1 + (seed % 2) as u8, &mut mrng) {
                 level.barriers = b;
             }
             check(&level);
             assert_eq!(grouped_mask(&level), mask, "{}", level.to_json());
             assert!(level.groups.iter().all(|&g| g == 2 || g == 3 || g == 1));
+            sat += w.moves.contains(&Move::Sit) as usize;
             grouped += 1;
             barred += !level.barriers.is_empty() as usize;
             traps += (fill_traps(&level, 200_000) > 0) as usize;
             decoys += (barred_decoys(&level) > 0) as usize;
         }
-        assert!(grouped > 60 && barred > 40 && traps > 20 && decoys > 10, "{grouped} {barred} {traps} {decoys}");
+        assert!(grouped > 60 && barred > 40 && traps > 20 && decoys > 10 && sat > 15, "{grouped} {barred} {traps} {decoys} {sat}");
     }
 
-    /// Mode infini, niveaux 1 à 60 dans les trois difficultés : valides, résolubles, lisibles, et
-    /// assez rapides (vérifié en mode release seulement).
+    /// Empreinte des niveaux infinis sans banc (graines `n × 7919`, niveaux 1 à 60, quatre difficultés),
+    /// prise en v0.5 après vérification niveau par niveau contre la v0.4.2 : le banc n'a rien changé aux
+    /// niveaux qui n'en ont pas.
+    const ENDLESS_WITHOUT_BENCH: u64 = 0x0E10_D649_584E_F139;
+
+    /// Mode infini, niveaux 1 à 60 dans les quatre difficultés : valides, résolubles, lisibles, et
+    /// assez rapides (vérifié en mode release seulement). Un niveau à banc garde son banc et le banc y
+    /// fait gagner une place ; les niveaux sans banc sont ceux de la v0.4.2.
     #[test]
     fn endless_levels_valid_solvable_and_fast() {
+        let mut print = 0xCBF2_9CE4_8422_2325u64;
+        let mut benches = 0;
         for skill in Skill::ALL {
             let mut worst = (0u128, 0u32);
             let mut total = 0u128;
@@ -1604,36 +1813,55 @@ mod tests {
                 assert_eq!(groups, p.grouped, "{n} {skill:?}");
                 assert_eq!(level.barriers.len(), p.barriers as usize, "{n} {skill:?}");
                 assert!(level.barriers.iter().all(|b| b.k <= p.barrier_k) && (p.barriers == 0 || barred_decoys(&level) > 0), "{n} {skill:?}");
-                let mechanics = (!level.garages.is_empty()) as u8 + (groups > 0) as u8 + (!level.barriers.is_empty()) as u8;
+                let mechanics = (!level.garages.is_empty()) as u8 + (groups > 0) as u8 + (!level.barriers.is_empty()) as u8 + level.bench as u8;
                 assert!(mechanics <= 2, "{n} {skill:?}");
+                if p.bench {
+                    assert!(level.bench && bench_counts(&level, 200_000), "{n} {skill:?} : banc inutile {}", level.to_json());
+                    benches += 1;
+                } else {
+                    assert!(!level.bench);
+                    let j = level.to_json().replace(r#","bench":false}"#, "}");
+                    for b in j.bytes() {
+                        print = (print ^ b as u64).wrapping_mul(0x0100_0000_01B3);
+                    }
+                }
             }
             println!("{skill:?} : niveaux 1..=60 en {} ms, pire {} ms (niveau {})", total / 1000, worst.0 / 1000, worst.1);
             if cfg!(not(debug_assertions)) {
                 assert!(worst.0 < 300_000, "{skill:?} : niveau {} trop lent : {} ms", worst.1, worst.0 / 1000);
             }
         }
+        assert_eq!(benches, 46);
+        assert_eq!(print, ENDLESS_WITHOUT_BENCH, "0x{print:016X}");
     }
 
     /// Le calendrier des mécaniques du mode infini : groupes un niveau sur deux à partir du seuil,
-    /// barrières ensuite ; le premier niveau de chacune la présente seule, hors d'un pic.
+    /// barrières ensuite, puis le banc un niveau sur trois ; le premier niveau de chacune la présente
+    /// seule, hors d'un pic ; au plus 2 mécaniques par niveau, garages compris.
     #[test]
     fn endless_mechanics_schedule() {
         for skill in Skill::ALL {
-            let (gf, bf) = endless_mechanics_from(skill);
-            let (gi, bi) = endless_mechanics_intro(skill);
-            assert!(gi >= gf && gi <= gf + 1 && bi >= bf && bi <= bf + 1);
+            let (gf, bf, cf) = endless_mechanics_from(skill);
+            let (gi, bi, ci) = endless_mechanics_intro(skill);
+            assert!(gi >= gf && gi <= gf + 1 && bi >= bf && bi <= bf + 1 && ci >= cf && ci <= cf + 1);
             for n in 1..=80 {
                 let m = endless_mechanics(n, skill);
-                assert_eq!(m.grouped > 0, n >= gi && (n - gi) % 2 == 0 && n != bi, "{n} {skill:?}");
-                assert_eq!(m.barriers > 0, n >= bi && (n == bi || m.grouped == 0 || role(n, skill) != Role::Normal && role(n, skill) != Role::Breather), "{n} {skill:?}");
+                let bench = n == ci || (n > ci && (n - ci) % 3 == 0);
+                assert_eq!(m.bench, bench, "{n} {skill:?}");
+                assert_eq!(m.grouped > 0, n >= gi && (n - gi) % 2 == 0 && n != bi && n != ci, "{n} {skill:?}");
+                let peak = matches!(role(n, skill), Role::Hard | Role::VeryHard);
+                assert_eq!(m.barriers > 0, n >= bi && n != ci && (n == bi || m.grouped == 0 || peak && !bench), "{n} {skill:?}");
                 assert!(m.grouped <= 2 && m.barriers <= 2 && (1..=3).contains(&m.barrier_k));
                 assert!(skill == Skill::Expert || m.barrier_k <= 2);
-                if n == gi || n == bi {
-                    assert!(m.grouped <= 1 && m.barriers <= 1 && (m.grouped == 0 || m.barriers == 0));
-                    assert!(!matches!(role(n, skill), Role::Hard | Role::VeryHard));
+                if n == gi || n == bi || n == ci {
+                    assert_eq!((m.grouped > 0) as u8 + (m.barriers > 0) as u8 + m.bench as u8, 1, "{n} {skill:?}");
+                    assert!(m.grouped <= 1 && m.barriers <= 1);
+                    assert!(!peak);
                 }
                 let p = endless_params(n, skill);
-                assert!(!(p.grouped > 0 && p.barriers > 0 && p.garages > 0), "{n} {skill:?}");
+                assert_eq!(p.bench, bench);
+                let count = (p.garages > 0) as u8 + (p.grouped > 0) as u8 + (p.barriers > 0) as u8 + p.bench as u8;
+                assert!(count <= 2 && (n != ci || count == 1), "{n} {skill:?}");
             }
         }
     }
@@ -1728,7 +1956,7 @@ mod calibrate {
                     let mut mins = [0usize; 9];
                     let (mut built, mut solved) = (0, 0);
                     for seed in 0..120u64 {
-                        let Some(level) = build(&p, &Knobs::new(t, t, hold), seed * 7 + 3) else { continue };
+                        let Some(level) = build(&p, &Knobs::new(t, t, hold, false), seed * 7 + 3) else { continue };
                         built += 1;
                         let Some((m, st)) = Model::from_level(&level) else { continue };
                         let (res, _) = m.solve(&st, m.open, 200_000);
