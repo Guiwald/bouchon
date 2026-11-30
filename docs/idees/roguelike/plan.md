@@ -869,7 +869,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 
 ## 9. Les décisions laissées à Guillaume
 
-Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2 et 3 ont été décidées par Guillaume le 29/11/2026.** La question 2 est à lui reposer sous une nouvelle forme, avec les questions de la méta (§9.2).
+Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2 et 3 ont été décidées par Guillaume le 29/11/2026 ; les questions 13, 14 et 18 le 30/11/2026.** La question 2 lui a été reposée sous la forme de la question 13.
 
 ### 9.1 Les questions de la première version
 
@@ -878,7 +878,7 @@ Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2
    - (b) Une Tournée par difficulté, de Facile à Expert.
 
    *Pourquoi (a)* : la base est réglée sur sa mesure, et les panneaux font le travail des difficultés. Quatre Tournées, ce sont quatre réglages à mesurer. Les records restent comparables. Avec (a), la forme des niveaux suit le mode infini Difficile (§5.1) ; le choix de difficulté du menu ne s'applique pas à la Tournée.
-2. **La Tournée de base se gagne combien de fois ?** — **Décidée le 29/11/2026 : (b).** À reposer sous la forme de la question 13, puisque la méta rend maintenant plus fort.
+2. **La Tournée de base se gagne combien de fois ?** — **Décidée le 29/11/2026 : (b).** Reposée sous la forme de la question 13, puisque la méta rend maintenant plus fort, et décidée le 30/11/2026 : au front.
    - (a) Une run sur deux (environ 0,74 par niveau, calcul).
    - (b) **Deux runs sur trois (environ 0,80 par niveau).**
    - (c) Quatre sur cinq (environ 0,84 par niveau).
@@ -942,18 +942,25 @@ Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2
 
 Le détail, les chiffres et les autres questions sont dans `meta/proposition.md`, §9.
 
-13. **Où valent les deux runs sur trois ?** C'est la question 2, reposée : avec une méta qui rend plus fort, « deux sur trois » ne peut tenir partout.
+13. **Où valent les deux runs sur trois ?** — **Décidée le 30/11/2026 : (a).** C'est la question 2, reposée : avec une méta qui rend plus fort, « deux sur trois » ne peut tenir partout.
     - (a) **Là où je joue : au front, l'affluence la plus haute où il gagne encore deux fois sur trois. À l'affluence 0, la Tournée finit vers 70 %.**
     - (b) À l'affluence 0, pour toujours. La force achetée ne s'y sentirait presque pas.
     - (c) Dès la 1ʳᵉ run, puis la base devient plus facile sans plafond : 99 % avec la méta pleine du test (mesuré).
 
     *Pourquoi (a)* : c'est la seule lecture qui tient les deux phrases de sa demande, « aller plus loin » et « deux sur trois ».
-14. **Une méta resserrée ou longue ?**
+14. **Une méta resserrée ou longue ?** — **Décidée le 30/11/2026 : resserrée, si chaque run a l'air différente.**
     - (a) **Resserrée : 8 pièces, complète vers la 15ᵉ run (environ 4 heures). Le front du bot passe d'A0 à A2, celui d'un joueur qui apprend vers A4 ; au-delà, l'adresse.**
     - (b) Longue (`meta/economie.md`) : 31 à 39 runs, un front du bot vers A7, mais un petit panneau y rapporte plus qu'il ne coûte.
     - (c) Resserrée d'abord, puis une troisième pièce lourde si la mesure le permet.
 
     *Pourquoi (a)* : elle tient les deux runs sur trois sans faille ; (c) reste possible.
+
+    **Réponse de Guillaume le 30/11/2026 : resserrée, à une condition.** Si c'est court, il faut que ce soit rejouable : chaque partie doit avoir l'air différente, grâce aux objets combinés différemment. Le Dépôt resserré est donc accepté, et la variété des runs devient une exigence. Le catalogue actuel la tient mal :
+    - 4 ou 5 reliques de gain, qui changent ce qui rapporte, pas la façon de jouer (§5.13) ;
+    - une seule relique de marge active à la fois (§5.14) ;
+    - les correspondances de reliques à l'étape 7 ; les profils, les missions et la boîte à gants à l'étape 4b.
+
+    Une étude dédiée, la variété des Tournées, dira ce qui doit avancer dans les étapes et comment mesurer que deux runs diffèrent.
 15. **Comment plafonner ce qu'on emporte ?**
     - (a) **Deux places de car, plus une par panneau posé, deux au plus ; le matériel lourd ne monte qu'à son affluence.**
     - (b) Une charge de 2 points, plus 1 par point d'affluence, avec des pièces qui pèsent.
@@ -970,7 +977,7 @@ Le détail, les chiffres et les autres questions sont dans `meta/proposition.md`
     - (b) Non : seulement des filets, plus faciles à mesurer.
 
     *Pourquoi (a)* : il trouvait le jeu facile ; une méta d'assurances ne change rien quand on joue bien.
-18. **Les profils de départ, quand ?**
+18. **Les profils de départ, quand ?** — **Décidée le 30/11/2026 : (a).** À revoir avec l'étude de la variété : un profil change la valeur des objets, et pourrait avancer.
     - (a) **À l'étape 4b, avec deux profils en plus de l'Omnibus.**
     - (b) Dès l'étape 4a.
     - (c) À l'étape 7.

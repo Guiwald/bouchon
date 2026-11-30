@@ -53,7 +53,7 @@ La **V2** (étape 4b) ajoute des profils de départ, des missions, l'Album, la b
 - **La base devient plus facile, puis s'arrête.** La Tournée nue part vers 60 %. Avec deux pièces dans le car, elle atteint environ 2/3 vers la 4ᵉ run. Elle ne dépasse pas 69,5 % pour le bot, ni 74 % pour un joueur qui apprend de ses défaites (modèle).
 - **Pourquoi deux places et pas trois ou quatre dès l'affluence 0.** Deux pièces de base valent +10,5 points ; trois valent +14,9 (mesuré + calcul). Trois places porteraient la base vers 75 %, et la méta pleine du test en donne 99 % (mesuré).
 - **Ensuite, la force sert à monter.** Chaque panneau coûte plus que la place qu'il ouvre : je l'ai mesuré pour Embouteillage et Patience courte, et le modèle l'estime pour les trois autres (§4.4). Avec le Dépôt complet, le front du bot est à l'affluence 2 (62 %), celui d'un joueur qui apprend vers l'affluence 4 (63 %) (modèle). Au-delà, c'est l'adresse.
-- **Q2 devient « deux sur trois là où je joue ».** C'est une nouvelle lecture de sa décision : il faut la lui reposer (question 1 du §9).
+- **Q2 devient « deux sur trois là où je joue ».** C'est une nouvelle lecture de sa décision : reposée, elle a été décidée le 30/11/2026 (question 1 du §9).
 
 ### Ce qui change pour le plan
 
@@ -62,12 +62,12 @@ La **V2** (étape 4b) ajoute des profils de départ, des missions, l'Album, la b
 - **Trois corrections au plan**, trouvées par les mesures : la rampe des niveaux (§5.1), le panneau Travaux, la place ouverte pour toute la run au kiosque.
 - **L'étape 4 du plan se coupe en deux** : 4a, la V1 de la méta (M–L) ; 4b, la V2 (L).
 
-### Les décisions à prendre (§9)
+### Les décisions (§9)
 
-Les trois plus importantes :
-1. **Où valent les deux runs sur trois ?** Je recommande : au front, là où l'on joue.
-2. **Une verticale resserrée ou longue ?** Je recommande la resserrée : 15 runs, front du bot à A2. La longue d'`economie.md` irait à A7 en 31 à 39 runs, mais ses petits panneaux y deviennent rentables.
-3. **Des profils de départ dès la V2 ?** Je recommande oui : deux profils à l'étape 4b.
+Les trois plus importantes, décidées par Guillaume le 30/11/2026 :
+1. **Où valent les deux runs sur trois ?** Au front, là où l'on joue.
+2. **Une verticale resserrée ou longue ?** Resserrée, à une condition : chaque run doit avoir l'air différente, grâce aux objets combinés différemment. La variété des runs est maintenant une exigence, à étudier à part.
+3. **Des profils de départ dès la V2 ?** Oui : deux profils à l'étape 4b.
 
 ---
 
@@ -453,18 +453,25 @@ La méta ne vaut que si la run elle-même est jubilatoire. Voici ce que je retie
 
 Ma recommandation est en gras.
 
-1. **Où valent les deux runs sur trois ?** (Elle reformule Q2, décidée le 29/11/2026.)
+1. **Où valent les deux runs sur trois ?** (Elle reformule Q2, décidée le 29/11/2026.) — **Décidée le 30/11/2026 : (a).**
    - (a) **Au front, l'affluence la plus haute où il gagne encore deux fois sur trois. À l'affluence 0, la Tournée finit vers 70 %.**
    - (b) À l'affluence 0, pour toujours. La force achetée ne s'y sentirait presque pas.
    - (c) Dès la 1ʳᵉ run, puis la base devient plus facile sans plafond : 99 % avec la méta pleine du test (mesuré).
 
    *Pourquoi (a)* : c'est la seule lecture qui tient les deux phrases de sa demande, « aller plus loin » et « deux sur trois ».
-2. **Une verticale resserrée ou longue ?**
+2. **Une verticale resserrée ou longue ?** — **Décidée le 30/11/2026 : resserrée, si chaque run a l'air différente.**
    - (a) **Resserrée : 8 pièces, 1 320 km, complète vers la 15ᵉ run (environ 4 heures). Elle porte le front du bot d'A0 à A2, celui d'un joueur qui apprend vers A4. Au-delà, l'adresse.**
    - (b) Longue, celle d'`economie.md` : une charge qui grandit d'un point par point d'affluence, 31 à 39 runs, un front du bot vers A7. Mais un petit panneau y rapporte plus qu'il ne coûte (K3).
    - (c) Resserrée d'abord, puis une 3ᵉ pièce lourde à haute affluence, si la mesure de l'étape 4a le permet.
 
    *Pourquoi (a)* : elle tient les 2/3 sans exploit ; (c) reste possible plus tard.
+
+   **Réponse de Guillaume le 30/11/2026 : resserrée, à une condition.** Si c'est court, il faut que ce soit rejouable : chaque partie doit avoir l'air différente, grâce aux objets combinés différemment. Le Dépôt resserré est donc accepté, et la variété des runs devient une exigence. Le catalogue actuel la tient mal :
+   - 4 ou 5 reliques de gain, qui changent ce qui rapporte, pas la façon de jouer (§5.13 du plan) ;
+   - une seule relique de marge active à la fois (§5.14 du plan) ;
+   - les correspondances de reliques à l'étape 7 ; les profils, les missions et la boîte à gants à l'étape 4b.
+
+   Une étude dédiée, la variété des Tournées, dira ce qui doit avancer dans les étapes et comment mesurer que deux runs diffèrent.
 3. **Comment plafonner ce qu'on emporte ?**
    - (a) **Deux places, plus une par panneau posé, deux au plus ; le matériel lourd ne monte qu'à son affluence.**
    - (b) La charge 2 + A, avec des poids (première version, MD7).
@@ -481,7 +488,7 @@ Ma recommandation est en gras.
    - (b) Non : un Dépôt de filets seulement, plus facile à mesurer avec les bots.
 
    *Pourquoi (a)* : il trouvait le jeu facile ; une méta d'assurances ne change rien quand on joue bien (K1).
-6. **Les profils de départ, quand ?**
+6. **Les profils de départ, quand ?** — **Décidée le 30/11/2026 : (a).**
    - (a) **En V2, à l'étape 4b, avec deux profils en plus de l'Omnibus.**
    - (b) Dès l'étape 4a (K1).
    - (c) À l'étape 7, comme le plan le prévoyait.
