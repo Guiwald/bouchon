@@ -34,11 +34,17 @@ pub const BELL_LEVEL: f32 = 1.1;
 pub const FADE: f32 = 0.3;
 /// Durée du passage en couleur d'alerte, et du retour (s).
 pub const DANGER_FADE: f32 = 0.15;
-/// Durée du fondu d'un accord au suivant, en jeu et dans les menus (s).
+/// Durée du fondu d'un accord au suivant, après un départ (s).
 pub const CHORD_FADE: f32 = 0.2;
-pub const MENU_CHORD_FADE: f32 = 1.0;
-/// Dans les menus, la grille d'accords avance seule toutes les `MENU_BARS_PER_CHORD` mesures.
-pub const MENU_BARS_PER_CHORD: f32 = 2.0;
+/// En jeu, sans départ depuis `IDLE_SECS`, la grille d'accords avance seule, puis toutes les `IDLE_BARS`
+/// mesures, en fondus de `IDLE_CHORD_FADE` : la musique ne tourne pas sur un seul accord (v0.4.1).
+pub const IDLE_SECS: f32 = 5.0;
+pub const IDLE_BARS: f32 = 2.0;
+pub const IDLE_CHORD_FADE: f32 = 0.8;
+/// Le thème des menus (v0.4.1) : son volume relatif, son tempo, et le fondu entre lui et la musique de jeu.
+pub const MENU_LEVEL: f32 = 1.2;
+pub const MENU_BPM: u32 = 90;
+pub const MENU_FADE: f32 = 0.8;
 /// Volume pendant l'écran de victoire ou de défaite (fraction du volume normal).
 pub const DUCK: f32 = 0.4;
 /// Délai entre le départ d'un véhicule et sa note de clochette (s) : juste après le klaxon.
@@ -86,8 +92,8 @@ const MINOR: [Chord; CHORDS] = [
     Chord { bass: 50, notes: [57, 60, 66] },
 ];
 
-/// La mélodie des départs, en majeur puis en mineur : la note `i % 8` sonne au départ numéro `i`, sur l'accord
-/// `i % 4`. Chaque note appartient à son accord.
+/// La mélodie des départs, en majeur puis en mineur. Sur l'accord `c`, un départ sonne la note `c` ou
+/// `c + 4`, en alternant d'un tour de grille à l'autre. Chaque note appartient à son accord.
 const MELODY: [[i32; 8]; 2] = [[79, 71, 76, 74, 71, 76, 79, 78], [79, 70, 75, 74, 70, 75, 79, 78]];
 
 /// Les notes de clochette à préparer (avant transposition).
@@ -103,7 +109,9 @@ fn freq(midi: i32) -> f32 {
 
 pub const LOOP_PERC: usize = 0;
 pub const LOOP_TICK: usize = 1;
-pub const N_LOOPS: usize = 2 + 2 * CHORDS;
+/// Le thème des menus, après les huit boucles d'accords.
+pub const LOOP_MENU: usize = 2 + 2 * CHORDS;
+pub const N_LOOPS: usize = LOOP_MENU + 1;
 
 /// Indice de la boucle d'un accord, en majeur ou en mineur.
 pub const fn loop_harm(minor: bool, chord: usize) -> usize {
@@ -115,6 +123,13 @@ pub fn render_loop(i: usize) -> Vec<f32> {
     match i {
         LOOP_PERC => perc_loop(),
         LOOP_TICK => tick_loop(),
+        LOOP_MENU => {
+            let mut buf = menu_buffer();
+            for bar in 0..MENU_BARS {
+                render_menu_bar(&mut buf, bar);
+            }
+            buf
+        }
         _ => {
             let k = i - 2;
             harm_loop(k >= CHORDS, k % CHORDS)
@@ -169,7 +184,7 @@ fn harm_loop(minor: bool, chord: usize) -> Vec<f32> {
     let c = if minor { &MINOR[chord] } else { &MAJOR[chord] };
     let bass_notes: &[BassNote] = if minor { &BASS_MINOR } else { &BASS_MAJOR };
     for &(pos, interval, len, vel) in bass_notes {
-        bass(&mut buf, pos * EIGHTH, c.bass + interval, len, vel);
+        bass(&mut buf, pos * EIGHTH, c.bass + interval, (len * EIGHTH as f32) as usize, vel);
     }
     for &(pos, vel) in &PLUCKS {
         for &n in &c.notes {
@@ -177,6 +192,123 @@ fn harm_loop(minor: bool, chord: usize) -> Vec<f32> {
         }
     }
     buf
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Le thème des menus
+// ---------------------------------------------------------------------------------------------------
+
+/// Échantillons par croche et par mesure du thème des menus.
+pub const MENU_EIGHTH: usize = (RATE * 30 / MENU_BPM) as usize;
+pub const MENU_BAR: usize = 8 * MENU_EIGHTH;
+/// Mesures du thème.
+pub const MENU_BARS: usize = 8;
+
+/// Les accords du thème, mesure par mesure : (croche de début dans la mesure, basse, nappe). Sol, mi mineur,
+/// do, ré, sol, mi mineur, la mineur puis ré, sol.
+const MENU_CHORDS: [&[(usize, i32, [i32; 3])]; MENU_BARS] = [
+    &[(0, 43, [55, 59, 62])],
+    &[(0, 40, [55, 59, 64])],
+    &[(0, 48, [55, 60, 64])],
+    &[(0, 50, [54, 57, 62])],
+    &[(0, 43, [55, 59, 62])],
+    &[(0, 40, [55, 59, 64])],
+    &[(0, 45, [57, 60, 64]), (4, 50, [54, 57, 62])],
+    &[(0, 43, [55, 59, 62])],
+];
+
+/// La mélodie du thème : (croche depuis le début du thème, note, durée en croches).
+const MENU_MELODY: [(usize, i32, usize); 25] = [
+    (0, 71, 2),
+    (2, 74, 2),
+    (4, 79, 4),
+    (8, 76, 2),
+    (10, 74, 1),
+    (11, 71, 1),
+    (12, 67, 4),
+    (16, 76, 2),
+    (18, 79, 2),
+    (20, 76, 2),
+    (22, 72, 2),
+    (24, 74, 6),
+    (30, 69, 2),
+    (32, 71, 2),
+    (34, 74, 2),
+    (36, 79, 2),
+    (38, 81, 2),
+    (40, 83, 2),
+    (42, 79, 2),
+    (44, 76, 4),
+    (48, 72, 2),
+    (50, 76, 2),
+    (52, 74, 2),
+    (54, 78, 2),
+    (56, 79, 6),
+];
+
+/// Le thème, vide : [`render_menu_bar`] le remplit mesure par mesure (le jeu étale ce calcul sur plusieurs
+/// images).
+pub fn menu_buffer() -> Vec<f32> {
+    vec![0.0; MENU_BARS * MENU_BAR]
+}
+
+/// Ajoute au thème les notes qui commencent dans la mesure `bar` : nappe, basse, mélodie, et un shaker léger
+/// (pas de grosse caisse : le menu respire).
+pub fn render_menu_bar(buf: &mut [f32], bar: usize) {
+    let e = MENU_EIGHTH;
+    let start = bar * MENU_BAR;
+    let segs = MENU_CHORDS[bar];
+    for (k, &(pos, bass_note, pad)) in segs.iter().enumerate() {
+        let end = segs.get(k + 1).map_or(8, |s| s.0);
+        let at = start + pos * e;
+        for &n in &pad {
+            pad_note(buf, at, n, (end - pos) * e);
+        }
+        bass(buf, at, bass_note, 3 * e, 0.6);
+        if end - pos == 8 {
+            bass(buf, at + 4 * e, bass_note + 7, 2 * e, 0.4);
+        }
+    }
+    for &(pos, n, len) in MENU_MELODY.iter().filter(|m| m.0 / 8 == bar) {
+        keys(buf, pos * e, n, len * e, 0.9);
+    }
+    let mut seed = 0x3E4_u32 + bar as u32 * 7919;
+    for k in 0..8 {
+        shaker(buf, start + k * e, if k % 2 == 1 { 0.6 } else { 0.35 }, &mut seed);
+    }
+    for k in [2, 6] {
+        snap(buf, start + k * e, 0.3, &mut seed);
+    }
+}
+
+/// Nappe douce : deux sinus un peu désaccordés et une octave légère, attaque lente.
+fn pad_note(buf: &mut [f32], at: usize, midi: i32, len: usize) {
+    let tab = table();
+    let f = freq(midi);
+    let (attack, rel) = (secs(0.25), secs(0.35));
+    let (mut p1, mut p2, mut p3) = (Partial::new(f * 0.998), Partial::new(f * 1.002), Partial::new(f * 2.0));
+    for k in 0..len + rel {
+        let a = (k as f32 / attack as f32).min(1.0) * if k < len { 1.0 } else { 1.0 - (k - len) as f32 / rel as f32 };
+        put(buf, at, k, (p1.next(tab) + p2.next(tab) + 0.15 * p3.next(tab)) * a * 0.028);
+    }
+}
+
+/// Mélodie : un timbre de petit piano électrique (harmoniques entières qui s'éteignent vite).
+fn keys(buf: &mut [f32], at: usize, midi: i32, len: usize, vel: f32) {
+    let tab = table();
+    let f = freq(midi);
+    let (attack, rel) = (secs(0.004) as f32, secs(0.12));
+    let (mut p1, mut p2, mut p3) = (Partial::new(f), Partial::new(2.0 * f), Partial::new(3.0 * f));
+    let (mut e1, mut e2, mut e3) = (1.0f32, 1.0f32, 1.0f32);
+    let (d1, d2, d3) = (decay(0.7), decay(0.25), decay(0.12));
+    for k in 0..len + rel {
+        let a = (k as f32 / attack).min(1.0) * if k < len { 1.0 } else { 1.0 - (k - len) as f32 / rel as f32 };
+        let s = p1.next(tab) * e1 + 0.22 * p2.next(tab) * e2 + 0.08 * p3.next(tab) * e3;
+        put(buf, at, k, s * a * 0.2 * vel);
+        e1 *= d1;
+        e2 *= d2;
+        e3 *= d3;
+    }
 }
 
 fn perc_loop() -> Vec<f32> {
@@ -282,10 +414,9 @@ fn noise(seed: &mut u32) -> f32 {
 }
 
 /// Basse ronde : le fondamental et deux harmoniques, que le haut-parleur d'un téléphone rend mieux.
-fn bass(buf: &mut [f32], at: usize, midi: i32, len_eighths: f32, vel: f32) {
+fn bass(buf: &mut [f32], at: usize, midi: i32, on: usize, vel: f32) {
     let tab = table();
     let f = freq(midi);
-    let on = (len_eighths * EIGHTH as f32) as usize;
     let rel = secs(0.05);
     let attack = secs(0.004) as f32;
     let (mut ph, mut env, mut thump) = (0.0f32, 1.0f32, 1.0f32);
@@ -437,7 +568,13 @@ pub struct Mix {
     chord: usize,
     /// Départs depuis le début du niveau.
     steps: usize,
-    menu_t: f32,
+    /// En jeu : temps depuis le dernier départ (ou le début du niveau), et depuis le dernier accord avancé seul.
+    idle_t: f32,
+    auto_t: f32,
+    /// Le dernier accord est venu seul : fondu lent.
+    slow_fade: bool,
+    /// Poids du thème des menus (1 : menu, 0 : en jeu).
+    menu_w: f32,
     /// Départs en attente de leur note : temps restant avant la note.
     pending: Vec<f32>,
 }
@@ -450,14 +587,26 @@ impl Default for Mix {
 
 impl Mix {
     pub fn new() -> Mix {
-        Mix { master: 0.0, danger: 0.0, w: [1.0, 0.0, 0.0, 0.0], chord: 0, steps: 0, menu_t: 0.0, pending: Vec::new() }
+        Mix {
+            master: 0.0,
+            danger: 0.0,
+            w: [1.0, 0.0, 0.0, 0.0],
+            chord: 0,
+            steps: 0,
+            idle_t: 0.0,
+            auto_t: 0.0,
+            slow_fade: false,
+            menu_w: 0.0,
+            pending: Vec::new(),
+        }
     }
 
     /// Un niveau commence : la grille repart sur sol.
     pub fn level_start(&mut self) {
         self.steps = 0;
         self.chord = 0;
-        self.menu_t = 0.0;
+        self.idle_t = 0.0;
+        self.auto_t = 0.0;
         self.pending.clear();
     }
 
@@ -498,6 +647,7 @@ impl Mix {
         };
         self.master = approach(self.master, target, dt / FADE);
         self.danger = approach(self.danger, if scene.danger { 1.0 } else { 0.0 }, dt / DANGER_FADE);
+        self.menu_w = approach(self.menu_w, if scene.menu { 1.0 } else { 0.0 }, dt / MENU_FADE);
         let mut bells = Vec::new();
         for t in &mut self.pending {
             *t -= dt;
@@ -505,8 +655,11 @@ impl Mix {
         while let Some(i) = self.pending.iter().position(|&t| t <= 0.0) {
             self.pending.swap_remove(i);
             self.steps += 1;
-            self.chord = self.steps % CHORDS;
-            let note = MELODY[self.minor() as usize][self.steps % MELODY[0].len()];
+            self.chord = (self.chord + 1) % CHORDS;
+            self.slow_fade = false;
+            self.idle_t = 0.0;
+            self.auto_t = 0.0;
+            let note = MELODY[self.minor() as usize][self.chord + CHORDS * ((self.steps / CHORDS) % 2)];
             if let Some(b) = BELLS.iter().position(|&n| n == note) {
                 bells.push(b);
             }
@@ -514,16 +667,22 @@ impl Mix {
         if scene.menu {
             // Revenu au menu juste après un départ : sa note ne sonne pas.
             self.pending.clear();
-            self.menu_t += dt;
-            let period = MENU_BARS_PER_CHORD * bar_secs();
-            if self.menu_t >= period {
-                self.menu_t -= period;
-                self.chord = (self.chord + 1) % CHORDS;
-            }
+            self.idle_t = 0.0;
+            self.auto_t = 0.0;
         } else {
-            self.menu_t = 0.0;
+            // Personne ne joue : la grille avance seule (tout de suite à `IDLE_SECS`, puis à chaque période).
+            let was = self.idle_t;
+            self.idle_t += dt;
+            if self.idle_t >= IDLE_SECS {
+                self.auto_t += dt;
+                if was < IDLE_SECS || self.auto_t >= IDLE_BARS * bar_secs() {
+                    self.auto_t = 0.0;
+                    self.chord = (self.chord + 1) % CHORDS;
+                    self.slow_fade = true;
+                }
+            }
         }
-        let fade = if scene.menu { MENU_CHORD_FADE } else { CHORD_FADE };
+        let fade = if self.slow_fade { IDLE_CHORD_FADE } else { CHORD_FADE };
         for c in 0..CHORDS {
             self.w[c] = approach(self.w[c], if c == self.chord { 1.0 } else { 0.0 }, dt / fade);
         }
@@ -533,13 +692,15 @@ impl Mix {
     /// Volume de chaque boucle.
     pub fn gains(&self) -> [f32; N_LOOPS] {
         let m = VOLUME * self.master;
+        let game = m * (1.0 - self.menu_w);
         let mut g = [0.0; N_LOOPS];
-        g[LOOP_PERC] = m * PERC_LEVEL;
-        g[LOOP_TICK] = m * TICK_LEVEL * self.danger;
+        g[LOOP_PERC] = game * PERC_LEVEL;
+        g[LOOP_TICK] = game * TICK_LEVEL * self.danger;
         for c in 0..CHORDS {
-            g[loop_harm(false, c)] = m * HARM_LEVEL * self.w[c] * (1.0 - self.danger);
-            g[loop_harm(true, c)] = m * HARM_LEVEL * self.w[c] * self.danger;
+            g[loop_harm(false, c)] = game * HARM_LEVEL * self.w[c] * (1.0 - self.danger);
+            g[loop_harm(true, c)] = game * HARM_LEVEL * self.w[c] * self.danger;
         }
+        g[LOOP_MENU] = m * MENU_LEVEL * self.menu_w;
         for x in &mut g {
             if *x < 1e-4 {
                 *x = 0.0;
@@ -576,7 +737,8 @@ mod tests {
     fn loops_are_seamless_and_quiet_enough() {
         assert_eq!(BAR, 105_840, "100 battements par minute à 44,1 kHz : une mesure de 2,4 s");
         for (i, l) in all_loops().iter().enumerate() {
-            assert!(!l.is_empty() && l.len() % BAR == 0, "boucle {i} : {} échantillons", l.len());
+            let bar = if i == LOOP_MENU { MENU_BAR } else { BAR };
+            assert!(!l.is_empty() && l.len() % bar == 0, "boucle {i} : {} échantillons", l.len());
             assert!(l.iter().all(|x| x.is_finite()), "boucle {i} : NaN");
             let peak = l.iter().fold(0.0f32, |m, x| m.max(x.abs()));
             let rms = (l.iter().map(|x| x * x).sum::<f32>() / l.len() as f32).sqrt();
@@ -590,6 +752,7 @@ mod tests {
             assert!(seam <= max_step, "boucle {i} : raccord {seam} > {max_step}");
         }
         assert_eq!(render_loop(LOOP_PERC).len(), 2 * BAR);
+        assert_eq!(render_loop(LOOP_MENU).len(), MENU_BARS * MENU_BAR);
         for c in 0..CHORDS {
             assert_eq!(render_loop(loop_harm(false, c)).len(), BAR);
             assert_eq!(render_loop(loop_harm(true, c)).len(), BAR);
@@ -727,14 +890,48 @@ mod tests {
         assert_eq!(mix.chord(), 0);
     }
 
+    /// Les menus ont leur thème ; en jeu, il laisse la place à la musique de jeu, en fondu.
     #[test]
-    fn menu_advances_on_its_own_and_duck_lowers() {
+    fn menu_plays_its_theme_and_duck_lowers() {
         let menu = Scene { on: true, menu: true, ..Default::default() };
+        let play = Scene { on: true, ..Default::default() };
         let mut mix = Mix::new();
-        run(&mut mix, MENU_BARS_PER_CHORD * bar_secs() + 0.1, menu);
-        assert_eq!(mix.chord(), 1);
-        run(&mut mix, 1.0, Scene { on: true, duck: true, ..Default::default() });
+        run(&mut mix, MENU_FADE + 0.1, menu);
+        let g = mix.gains();
+        assert!(g[LOOP_MENU] > 0.3 && g.iter().enumerate().all(|(i, &x)| i == LOOP_MENU || x == 0.0), "{g:?}");
+        run(&mut mix, MENU_FADE + 0.1, play);
+        let g = mix.gains();
+        assert!(g[LOOP_MENU] == 0.0 && g[LOOP_PERC] > 0.3 && g[loop_harm(false, 0)] > 0.3, "{g:?}");
+        run(&mut mix, 1.0, Scene { duck: true, ..play });
         assert!((mix.master() - DUCK).abs() < 1e-4);
+    }
+
+    /// Sans départ, la grille avance seule : à `IDLE_SECS`, puis toutes les `IDLE_BARS` mesures. Un départ
+    /// remet le compte à zéro.
+    #[test]
+    fn idle_music_moves_on() {
+        let play = Scene { on: true, ..Default::default() };
+        let mut mix = Mix::new();
+        run(&mut mix, IDLE_SECS - 0.2, play);
+        assert_eq!(mix.chord(), 0);
+        run(&mut mix, 0.4, play);
+        assert_eq!(mix.chord(), 1);
+        run(&mut mix, IDLE_BARS * bar_secs(), play);
+        assert_eq!(mix.chord(), 2);
+        mix.depart();
+        run(&mut mix, BELL_DELAY + 0.05, play);
+        assert_eq!(mix.chord(), 3);
+        run(&mut mix, IDLE_SECS - 0.5, play);
+        assert_eq!(mix.chord(), 3);
+        // Les notes des départs restent dans leur accord, même quand la grille a avancé seule.
+        for _ in 0..9 {
+            mix.depart();
+            let bells = run(&mut mix, BELL_DELAY + 0.05, play);
+            let note = BELLS[bells[0]];
+            let c = &MAJOR[mix.chord()];
+            let tones: Vec<i32> = c.notes.iter().chain([c.bass].iter()).map(|n| n.rem_euclid(12)).collect();
+            assert!(tones.contains(&note.rem_euclid(12)), "accord {} note {note}", mix.chord());
+        }
     }
 
     /// La synthèse reste rapide : toutes les boucles et clochettes en moins d'une seconde (en release, on en

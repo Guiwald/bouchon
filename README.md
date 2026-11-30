@@ -31,14 +31,17 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
 - **Boutique** : les étoiles s'y dépensent en cosmétiques (motifs de voitures, thèmes de parking, chapeaux de
   la foule, effets de victoire), qui apparaissent au fil des victoires (le dernier de chaque rayon, par une
   prouesse), et en bonus (6 étoiles l'un). Le mode Expert s'ouvre à 45 étoiles gagnées.
+- **Tutoriel** : au premier lancement, trois écrans (toucher une voiture, une voiture bloquée, garer en
+  attendant son tour), qu'on peut passer (⏭). Le bouton « ? » du menu le relance.
 - **Défaite expliquée** : la cause s'éclaire sur le plateau, une frise montre jusqu'où la partie restait
   gagnable, et « Reprendre là » y ramène.
 - **Confort** : maintenir un véhicule montre son trajet avant de jouer (le coup part au relâchement) ; appui
   long sur la file pour repérer une couleur ; coup de pouce gradué après quelques échecs (2 en Facile, 5 en
   Expert) ; réglages Rapide (animations accélérées) et Vibrations (Android, et Chrome sur Android).
 - **Musique** : une petite boucle synthétisée par le code, en sol majeur à 100 battements par minute. Chaque
-  véhicule qui part plein fait avancer la grille d'accords d'un cran et sonne une note de clochette. Elle a son
-  réglage, à côté de Son ; une sauvegarde d'avant la v0.4 le prend sur Son.
+  véhicule qui part plein fait avancer la grille d'accords d'un cran et sonne une note de clochette ; si rien
+  ne part pendant quelques secondes, les accords avancent seuls. Les menus ont leur propre thème, plus calme.
+  Elle a son réglage, à côté de Son ; une sauvegarde d'avant la v0.4 le prend sur Son.
 - **Alerte de danger** : quand il ne reste qu'une place libre (ou aucune), le cadre des places pulse en orange,
   un panneau « ! » s'allume et la musique passe en mineur, avec un tic-tac. Elle retombe dès qu'une place se
   libère.

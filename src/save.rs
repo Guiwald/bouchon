@@ -75,6 +75,9 @@ pub const CHAPTER_LEN: usize = 40;
 /// Étoiles du chapitre 1 qui ouvrent le chapitre 2 sans finir le niveau 40.
 pub const CHAPTER2_STARS: u32 = 60;
 
+/// Conseil « vu » quand le tutoriel a été joué ou passé.
+pub const TUTORIAL: &str = "tuto";
+
 /// Étoiles gagnées (au total) qui ouvrent le mode Expert.
 pub const EXPERT_STARS: u32 = 45;
 
@@ -162,6 +165,12 @@ impl SaveData {
             s.stars_earned = s.stars_earned.max(2 * s.wins);
             s.star_wallet += s.wins;
             s.stars_init = true;
+            changed = true;
+        }
+        // v0.4.1 : le tutoriel se joue au premier lancement. Qui a déjà joué ne le revoit pas (il reste dans le
+        // menu, bouton « ? »).
+        if !s.seen(TUTORIAL) && (s.wins > 0 || s.done.iter().flatten().any(|&d| d) || s.endless.iter().any(|&e| e > 1)) {
+            s.mark_seen(TUTORIAL);
             changed = true;
         }
         // Sauvegarde d'avant la musique : elle suit le réglage Son, pour ne pas surprendre qui l'avait coupé.
@@ -516,7 +525,8 @@ mod tests {
             let mut s = SaveData::deserialize_json(&old).expect("sauvegarde v0.3.2 illisible");
             assert!(s.upgrade());
             assert_eq!((s.music, s.music_init), (sound, true));
-            let base = old.strip_suffix('}').unwrap();
+            // Elle a joué : le tutoriel est marqué comme vu (v0.4.1).
+            let base = old.strip_suffix('}').unwrap().replace(r#"["tap","bonus_undo"]"#, r#"["tap","bonus_undo","tuto"]"#);
             assert_eq!(s.serialize_json(), format!(r#"{base},"music":{sound},"music_init":true}}"#));
             // Ce qui compte, lu par le jeu.
             assert_eq!((s.sk(), s.unlocked(), s.endless(), s.wins, s.star_wallet, s.stars_earned), (2, 12, 3, 14, 39, 42));
@@ -533,6 +543,8 @@ mod tests {
         let mut s = SaveData::default();
         assert!(s.music && s.music_init);
         assert!(!s.upgrade());
+        // Premier lancement : le tutoriel n'est pas encore vu.
+        assert!(!s.seen(TUTORIAL));
         assert_eq!((s.wins, s.boosters.clone()), (0, vec![0; BOOSTERS]));
         assert!((0..BOOSTERS).all(|b| !s.booster_unlocked(b)));
     }

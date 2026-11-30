@@ -141,6 +141,8 @@ pub enum T {
     Tuto1,
     Tuto1b,
     Tuto2,
+    Tuto3,
+    Tutorial,
     HintGarage,
     HintLocked,
     HintLong,
@@ -151,7 +153,7 @@ pub enum T {
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 85] = [
+    pub const ALL: [T; 87] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -231,6 +233,8 @@ impl T {
         T::Tuto1,
         T::Tuto1b,
         T::Tuto2,
+        T::Tuto3,
+        T::Tutorial,
         T::HintGarage,
         T::HintLocked,
         T::HintLong,
@@ -810,6 +814,18 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (Tuto2, Es) => "Un coche bloqueado choca y vuelve: primero despeja su carril.",
         (Tuto2, Va) => "Un cotxe bloquejat xoca i torna: primer allibera el seu carril.",
         (Tuto2, Ga) => "Buaileann carr sáinnithe faoi bhac agus tagann sé ar ais: glan a lána ar dtús.",
+        (Tuto3, Fr) => "Sa couleur n'attend pas encore ? Gare-la sur une place d'attente. Toutes prises : c'est le bouchon !",
+        (Tuto3, En) => "Its colour isn't waiting yet? Park it in a waiting space. All spaces full: traffic jam!",
+        (Tuto3, It) => "Il suo colore non è ancora in fila? Parcheggiala in un posto d'attesa. Tutti occupati: è l'ingorgo!",
+        (Tuto3, Es) => "¿Su color aún no espera? Apárcalo en una plaza de espera. Todas ocupadas: ¡atasco!",
+        (Tuto3, Va) => "El seu color encara no espera? Aparca'l en una plaça d'espera. Totes ocupades: embús!",
+        (Tuto3, Ga) => "Níl a dhath ag fanacht fós? Páirceáil é i spás feithimh. Gach spás lán: brú tráchta!",
+        (Tutorial, Fr) => "Tutoriel",
+        (Tutorial, En) => "Tutorial",
+        (Tutorial, It) => "Tutorial",
+        (Tutorial, Es) => "Tutorial",
+        (Tutorial, Va) => "Tutorial",
+        (Tutorial, Ga) => "Treoir",
 
         (HintGarage, Fr) => "Le garage fait sortir ses voitures une par une, quand la case devant lui est libre.",
         (HintGarage, En) => "The garage lets its cars out one by one, whenever the square in front of it is free.",

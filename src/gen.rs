@@ -419,15 +419,18 @@ pub fn endless_mechanics(n: u32, skill: Skill) -> Mechanics {
     }
 }
 
-/// Paramètres du n-ième niveau de la campagne (n ≥ 4 ; les niveaux 1 à 3 sont faits main), utilisés
-/// par `examples/genlevels.rs`. Même ordre d'apparition des mécaniques dans les trois niveaux de
-/// difficulté : véhicules longs au niveau 6 (bus au 13), places verrouillées au 8 (5 ouvertes et
-/// 2 verrouillées ; 4 ouvertes avant), garages au 11 (au plus 4 voitures par garage).
+/// Paramètres du n-ième niveau de la campagne, utilisés par `examples/genlevels.rs`. Même ordre
+/// d'apparition des mécaniques dans les trois niveaux de difficulté : véhicules longs au niveau 6 (bus
+/// au 13), places verrouillées au 8 (5 ouvertes et 2 verrouillées ; 4 ouvertes avant), garages au 11 (au
+/// plus 4 voitures par garage). Les niveaux 1 à 3 (v0.4.1 ; avant, les tutoriels) ouvrent la campagne :
+/// ceux du niveau 4, en plus petit et plus facile (voir [`opener_params`]).
 pub fn campaign_params(n: u32, skill: Skill) -> GenParams {
     if n > 40 {
         return chapter2_params(n, skill);
     }
-    let n = n.max(4);
+    if n < 4 {
+        return opener_params(n.max(1), skill);
+    }
     let k = (n - 4).min(36) as f32 / 36.0;
     let garages = if n < 11 || (n > 11 && n % 3 == 0) {
         0
@@ -454,6 +457,20 @@ pub fn campaign_params(n: u32, skill: Skill) -> GenParams {
         _ => lerp(curve(skill).density, k),
     };
     set_density(&mut p, density);
+    p
+}
+
+/// Niveaux 1 à 3 de la campagne : la grille du niveau 4, avec moins de véhicules (55, 70 puis 85 %), au
+/// plus 2, 3 puis 4 couleurs, et plus de marge sur les places.
+fn opener_params(n: u32, skill: Skill) -> GenParams {
+    let mut p = campaign_params(4, skill);
+    let k = (n - 1) as usize;
+    p.vehicles = ((p.vehicles as f32 * [0.55, 0.7, 0.85][k]).round() as usize).max(3);
+    p.colors = p.colors.min(2 + k).max(2);
+    p.tightness = (p.tightness - 0.2 + 0.05 * k as f32).max(0.0);
+    if p.look.1 < 1.0 {
+        p.look = ((p.look.0 + 0.25 - 0.05 * k as f32).min(0.9), (p.look.1 + 0.25).min(0.99));
+    }
     p
 }
 

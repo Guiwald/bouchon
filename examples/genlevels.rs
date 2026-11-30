@@ -14,7 +14,7 @@
 //! - `--par` : recalcule seulement le par des niveaux existants (avec `--chapter2` : des niveaux 41
 //!   à 60 seulement).
 
-use bouchon::campaign::{campaign, handmade_level, CAMPAIGN_LEN, CHAPTER1_LEN};
+use bouchon::campaign::{campaign, handmade_level, CAMPAIGN_LEN, CHAPTER1_LEN, OPENERS};
 use bouchon::gen::{
     barred_decoys, campaign_params, chapter2_mechanics, compute_par, fill_traps, generate_info, grouped_mask, slot_band, target_band, without_barriers,
     without_groups, GenParams,
@@ -56,6 +56,39 @@ fn par_only(skill: Skill, from: usize) {
         l.par = compute_par(l, PAR_BUDGET);
     }
     println!("{} : par {:?}", name(skill), levels.iter().map(|l| l.par).collect::<Vec<_>>());
+    write(skill, &levels);
+}
+
+/// `--ouverture` : régénère seulement les niveaux 1 à 3 (v0.4.1, à la place des tutoriels) ; les niveaux
+/// 4 à 60 restent tels quels.
+fn regenerate_openers(skill: Skill, threads: usize) {
+    let mut levels = campaign(skill);
+    println!("\n=== {} : niveaux 1 à {OPENERS} ===", name(skill));
+    for n in 1..=OPENERS as u32 {
+        let mut level = pick(skill, n, threads);
+        level.par = compute_par(&level, PAR_BUDGET);
+        assert!(matches!(solve(&level, 300_000), Solve::Solved(_)), "{} {n} : non prouvé", name(skill));
+        let d = difficulty(&level, PLAYOUTS, n as u64);
+        let p = campaign_params(n, skill);
+        println!(
+            "{n}  {}x{} coul {} véhicules {} pers {} par {} | hasard {:.2} glouton {:.2} anticipateur {:.2} (cible {:.2}-{:.2}) min {}",
+            level.w,
+            level.h,
+            level.color_count(),
+            level.vehicles.len(),
+            level.queue.len(),
+            level.par,
+            d.random_win,
+            d.greedy_win,
+            d.lookahead_win,
+            p.look.0,
+            p.look.1,
+            d.min_slots.map_or("?".to_string(), |m| m.to_string()),
+        );
+        levels[n as usize - 1] = level;
+    }
+    let d4 = difficulty(&levels[OPENERS], PLAYOUTS, 4);
+    println!("4  (inchangé) véhicules {} pers {} | hasard {:.2} glouton {:.2} anticipateur {:.2}", levels[OPENERS].vehicles.len(), levels[OPENERS].queue.len(), d4.random_win, d4.greedy_win, d4.lookahead_win);
     write(skill, &levels);
 }
 
@@ -231,6 +264,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let only_par = args.iter().any(|a| a == "--par");
+    let openers = args.iter().any(|a| a == "--ouverture");
     let chapter2 = args.iter().any(|a| a == "--chapter2");
     let names: Vec<String> = args.into_iter().filter(|a| !a.starts_with("--")).collect();
     for skill in Skill::ALL {
@@ -239,6 +273,10 @@ fn main() {
         }
         if only_par {
             par_only(skill, if chapter2 { CHAPTER1_LEN } else { 0 });
+            continue;
+        }
+        if openers {
+            regenerate_openers(skill, threads);
             continue;
         }
         println!("\n=== {} ===", name(skill));

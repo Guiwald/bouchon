@@ -35,8 +35,24 @@ impl Music {
         let mut synth = 0.0;
         let mut loops = Vec::new();
         for i in 0..N_LOOPS {
+            let samples = if i == music::LOOP_MENU {
+                // Le thème des menus est le plus long : une mesure par image.
+                let mut buf = music::menu_buffer();
+                for bar in 0..music::MENU_BARS {
+                    let t = get_time();
+                    music::render_menu_bar(&mut buf, bar);
+                    synth += get_time() - t;
+                    next_frame().await;
+                }
+                buf
+            } else {
+                let t = get_time();
+                let s = music::render_loop(i);
+                synth += get_time() - t;
+                s
+            };
             let t = get_time();
-            let bytes = music::wav(&music::render_loop(i), music::RATE);
+            let bytes = music::wav(&samples, music::RATE);
             synth += get_time() - t;
             match load_sound_from_bytes(&bytes).await {
                 Ok(s) => loops.push(s),

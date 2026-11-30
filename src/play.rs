@@ -355,6 +355,8 @@ const PREVIEW_DELAY: f32 = 0.15;
 pub enum PlayKind {
     Campaign(usize),
     Endless(u32),
+    /// Écran du tutoriel (`bouchon::campaign::tutorial_levels`), joué à part des campagnes.
+    Tutorial(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -370,6 +372,8 @@ pub enum PlayAction {
     /// Niveau suivant (campagne) ou suivant (infini).
     Next,
     Retry,
+    /// Passer le tutoriel.
+    Skip,
 }
 
 /// Slots slot -> bouton bonus.
@@ -519,17 +523,18 @@ impl Play {
     }
 
     fn intro_hints(&mut self, ctx: &mut Ctx) {
-        let PlayKind::Campaign(i) = self.kind else { return };
-        if i == 0 {
-            self.tutorial = true;
-            self.banner = Some((tr(ctx.lang, T::Tuto1).into(), 1e9));
+        if let PlayKind::Tutorial(k) = self.kind {
+            let (text, life) = match k {
+                0 => (T::Tuto1, 1e9),
+                1 => (T::Tuto2, 12.0),
+                _ => (T::Tuto3, 14.0),
+            };
+            self.tutorial = k == 0;
+            self.banner = Some((tr(ctx.lang, text).into(), life));
             return;
         }
-        if i == 1 {
-            self.banner = Some((tr(ctx.lang, T::Tuto2).into(), 7.0));
-            return;
-        }
-        if i >= 3 && !ctx.save.seen("stars") {
+        let PlayKind::Campaign(_) = self.kind else { return };
+        if !ctx.save.seen("stars") {
             ctx.save.mark_seen("stars");
             ctx.save.store();
             self.banner = Some((tr(ctx.lang, T::StarsHint).into(), 9.0));
@@ -579,9 +584,10 @@ impl Play {
         }
     }
 
-    /// Présente, une seule fois, chaque bonus débloqué (pas pendant les tutoriels).
+    /// Présente, une seule fois, chaque bonus débloqué (pas pendant le tutoriel), au début du niveau qui
+    /// suit son déblocage.
     fn booster_intro(&mut self, ctx: &mut Ctx) {
-        if matches!(self.kind, PlayKind::Campaign(i) if i < 3) {
+        if self.in_tutorial() {
             return;
         }
         for b in 0..BOOSTERS {
@@ -738,13 +744,14 @@ impl Play {
                         self.outcome = Some(Outcome::Won);
                         ctx.audio.play(Sfx::Win);
                         // La victoire est enregistrée tout de suite, quel que soit le bouton touché ensuite.
+                        // Le tutoriel ne compte pas : ni étoiles, ni victoire.
                         self.stars = self.potential_stars();
                         self.star_gain = match self.kind {
                             PlayKind::Campaign(i) => ctx.save.campaign_won(i, self.stars),
                             PlayKind::Endless(n) if n > 0 => ctx.save.endless_won(n, self.stars),
-                            PlayKind::Endless(_) => 0,
+                            PlayKind::Endless(_) | PlayKind::Tutorial(_) => 0,
                         };
-                        if !matches!(self.kind, PlayKind::Endless(0)) {
+                        if !matches!(self.kind, PlayKind::Endless(0) | PlayKind::Tutorial(_)) {
                             self.gift = ctx.save.record_win();
                         }
                         ctx.save.store();
@@ -763,8 +770,17 @@ impl Play {
             }
         } else {
             self.outcome_t += dt;
+            // Tutoriel gagné : l'écran suivant vient seul.
+            if self.in_tutorial() && self.outcome == Some(Outcome::Won) && self.outcome_t > 1.6 {
+                return PlayAction::Next;
+            }
         }
         PlayAction::None
+    }
+
+    /// Un écran du tutoriel.
+    pub fn in_tutorial(&self) -> bool {
+        matches!(self.kind, PlayKind::Tutorial(_))
     }
 
     /// Étoiles encore possibles : 1 si un bonus a servi, 2 si le par a été dépassé, sinon 3.
@@ -795,9 +811,16 @@ impl Play {
             ctx.audio.play(Sfx::Click);
             return Some(PlayAction::Home);
         }
+        if self.in_tutorial() && restart_rect().contains(m) {
+            ctx.audio.play(Sfx::Click);
+            return Some(PlayAction::Skip);
+        }
         if restart_rect().contains(m) && self.outcome != Some(Outcome::Won) && !self.st.is_won() {
             ctx.audio.play(Sfx::Click);
             return Some(PlayAction::Retry);
+        }
+        if self.in_tutorial() && self.outcome == Some(Outcome::Won) {
+            return None;
         }
         // Écrans de fin
         if let Some(o) = self.outcome {
@@ -846,9 +869,9 @@ impl Play {
             }
             return None;
         }
-        // Bonus
+        // Bonus (absents du tutoriel)
         for b in 0..3 {
-            if booster_rect(b).contains(m) {
+            if !self.in_tutorial() && booster_rect(b).contains(m) {
                 self.use_booster(ctx, b);
                 return None;
             }
@@ -1126,6 +1149,10 @@ impl Play {
 
     /// Bonus à proposer quand on est coincé.
     fn rescue_booster(&self, ctx: &Ctx) -> Option<usize> {
+        // Le tutoriel ne consomme pas de bonus.
+        if self.in_tutorial() {
+            return None;
+        }
         let has = |b: usize| ctx.save.booster_unlocked(b) && ctx.save.boosters[b] > 0;
         // Seulement ce qui peut sauver la partie : + Place ne répare ni un siège perdu ni une voie barrée.
         match self.st.defeat() {
@@ -1176,7 +1203,8 @@ impl Play {
     }
 
     fn can_resume(&self, ctx: &Ctx) -> bool {
-        self.no_return.is_some() && (!self.resume_paid() || (ctx.save.booster_unlocked(B_UNDO) && ctx.save.boosters[B_UNDO] > 0))
+        let can_pay = !self.in_tutorial() && ctx.save.booster_unlocked(B_UNDO) && ctx.save.boosters[B_UNDO] > 0;
+        self.no_return.is_some() && (!self.resume_paid() || can_pay)
     }
 
     /// Revient au dernier état gagnable (compte comme une annulation pour les étoiles).
@@ -1807,7 +1835,7 @@ impl Play {
         }
         // Le par : une barre dorée au-dessus des places qu'on peut occuper sans perdre la 3e étoile.
         let par = (self.level.par_or_open() as usize).clamp(1, self.lay.bays.len());
-        if self.outcome.is_none() {
+        if self.outcome.is_none() && !self.in_tutorial() {
             let (b0, b1) = (self.lay.bays[0], self.lay.bays[par - 1]);
             let gold = self.potential_stars() == 3;
             let col = if gold { rgb(255, 205, 50) } else { Color::new(1.0, 1.0, 1.0, 0.25) };
@@ -1922,6 +1950,7 @@ impl Play {
         let title = match self.kind {
             PlayKind::Campaign(i) => fill(tr(ctx.lang, T::LevelN), &[&(i + 1).to_string()]),
             PlayKind::Endless(n) => fill(tr(ctx.lang, T::EndlessN), &[&n.to_string()]),
+            PlayKind::Tutorial(k) => format!("{} {}/{}", tr(ctx.lang, T::Tutorial), k + 1, bouchon::campaign::tutorial_levels().len()),
         };
         text_c_outline(font, &title, V_W * 0.5, 40.0, fit_size(font, &title, 40.0, 440.0), WHITE, INK);
         if self.level.tier > 0 {
@@ -1931,7 +1960,7 @@ impl Play {
             text_c(font, txt, V_W * 0.5, 80.0, 20.0, WHITE);
         }
         // Étoiles encore possibles
-        if self.outcome.is_none() {
+        if self.outcome.is_none() && !self.in_tutorial() {
             let n = self.potential_stars();
             for i in 0..3u8 {
                 let c = vec2(home_rect().x + home_rect().w + 26.0 + i as f32 * 27.0, 44.0);
@@ -1942,6 +1971,13 @@ impl Play {
         round_button(home_rect(), rgb(255, 255, 255), home_rect().contains(mouse) && is_mouse_button_down(MouseButton::Left));
         let hr = home_rect();
         icon_home(vec2(hr.x + hr.w * 0.5, hr.y + hr.h * 0.5 - 4.0), 34.0, INK);
+        if self.in_tutorial() {
+            // Passer le tutoriel.
+            let rr = restart_rect();
+            round_button(rr, rgb(255, 255, 255), rr.contains(mouse) && is_mouse_button_down(MouseButton::Left));
+            icon_skip(vec2(rr.x + rr.w * 0.5, rr.y + rr.h * 0.5 - 4.0), 34.0, INK);
+            return;
+        }
         if self.outcome != Some(Outcome::Won) {
             let rr = restart_rect();
             round_button(rr, rgb(255, 255, 255), rr.contains(mouse) && is_mouse_button_down(MouseButton::Left));
@@ -2091,6 +2127,13 @@ impl Play {
             return;
         }
         let font = &ctx.fonts.main;
+        if self.in_tutorial() {
+            // Tutoriel : un « Bravo ! », puis l'écran suivant vient seul.
+            let k = ease_out_back((self.outcome_t / 0.35).min(1.0));
+            let t = tr(ctx.lang, T::Bravo);
+            text_c_outline(font, t, V_W * 0.5, 560.0, fit_size(font, t, 96.0, 560.0) * k.max(0.01), rgb(255, 210, 60), rgb(200, 90, 20));
+            return;
+        }
         let k = ease_out_back((self.outcome_t / 0.35).min(1.0));
         draw_rectangle(-1000.0, -1000.0, 3000.0, 4000.0, Color::new(0.06, 0.07, 0.15, 0.45 * (self.outcome_t / 0.25).min(1.0)));
         let card = Rect::new(80.0, 380.0, 560.0, 590.0);

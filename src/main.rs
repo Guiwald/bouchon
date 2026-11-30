@@ -12,7 +12,7 @@ mod shop;
 use macroquad::experimental::coroutines::start_coroutine;
 use macroquad::prelude::*;
 
-use bouchon::campaign::campaign;
+use bouchon::campaign::{campaign, tutorial_levels};
 use bouchon::gen::{endless_params, generate};
 use bouchon::logic::{Dir, GarageDef, Kind, LevelDef, VehicleDef};
 use bouchon::skill::Skill;
@@ -134,6 +134,24 @@ fn start_campaign(ctx: &mut Ctx, i: usize, fails: u32) -> Screen {
     Screen::Play(Box::new(Play::new(level, PlayKind::Campaign(i), skill, fails, ctx)))
 }
 
+/// Écran `k` du tutoriel ; après le dernier (ou si `k` dépasse), le tutoriel est vu et l'on revient au menu.
+fn start_tutorial(ctx: &mut Ctx, k: usize) -> Screen {
+    match tutorial_levels().into_iter().nth(k) {
+        Some(level) => {
+            let skill = ctx.skill();
+            Screen::Play(Box::new(Play::new(level, PlayKind::Tutorial(k), skill, 0, ctx)))
+        }
+        None => end_tutorial(ctx),
+    }
+}
+
+/// Tutoriel fini ou passé : il ne se relance plus seul (bouton « ? » du menu).
+fn end_tutorial(ctx: &mut Ctx) -> Screen {
+    ctx.save.mark_seen(save::TUTORIAL);
+    ctx.save.store();
+    Screen::Menu { t: 0.0 }
+}
+
 fn start_endless(ctx: &mut Ctx, n: u32, fails: u32) -> Screen {
     let skill = ctx.skill();
     let level = generate(&endless_params(n, skill), endless_seed(n, skill));
@@ -195,7 +213,8 @@ async fn main() {
     let mut music_ready = false;
     rand::srand((get_time() * 1000.0) as u64);
 
-    let mut screen = Screen::Menu { t: 0.0 };
+    // Premier lancement : le tutoriel.
+    let mut screen = if ctx.save.seen(save::TUTORIAL) { Screen::Menu { t: 0.0 } } else { start_tutorial(&mut ctx, 0) };
     loop {
         if !audio_ready && loader.is_done() {
             if let Some(mut a) = loader.retrieve() {
@@ -240,7 +259,10 @@ async fn main() {
                 p.draw(&ctx, view, mouse);
                 match action {
                     PlayAction::None => {}
-                    PlayAction::Home => {
+                    PlayAction::Home | PlayAction::Skip if p.in_tutorial() => {
+                        next = Some(end_tutorial(&mut ctx));
+                    }
+                    PlayAction::Home | PlayAction::Skip => {
                         ctx.save.store();
                         next = Some(Screen::Menu { t: 0.0 });
                     }
@@ -249,6 +271,7 @@ async fn main() {
                         next = Some(match p.kind {
                             PlayKind::Campaign(i) => start_campaign(&mut ctx, i, fails),
                             PlayKind::Endless(n) => start_endless(&mut ctx, n, fails),
+                            PlayKind::Tutorial(k) => start_tutorial(&mut ctx, k),
                         });
                     }
                     PlayAction::Next => {
@@ -265,6 +288,7 @@ async fn main() {
                                 let n = ctx.save.endless();
                                 start_endless(&mut ctx, n, 0)
                             }
+                            PlayKind::Tutorial(k) => start_tutorial(&mut ctx, k + 1),
                         });
                     }
                 }
@@ -390,6 +414,10 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     big_button(font, levels_r, rgb(250, 170, 50), tr(lang, T::Levels), "", mouse);
     big_button(font, shop_r, rgb(236, 90, 120), tr(lang, T::Shop), "", mouse);
     shop::wallet_chip(ctx, V_W - 18.0, 44.0);
+    // Revoir le tutoriel.
+    let help_r = help_rect();
+    play::round_button(help_r, rgb(255, 255, 255), pressed_on(help_r, mouse));
+    text_c(font, "?", help_r.x + help_r.w * 0.5, help_r.y + help_r.h * 0.5 - 4.0 + button_content_dy(pressed_on(help_r, mouse)), 44.0, INK);
     // Message court (par ex. : Expert fermé)
     if let Some((t, life)) = &mut ctx.toast {
         *life -= get_frame_time();
@@ -488,6 +516,10 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
             ctx.audio.play(Sfx::Click);
         }
     }
+    if help_rect().contains(m) {
+        ctx.audio.play(Sfx::Click);
+        return Some(start_tutorial(ctx, 0));
+    }
     if play_r.contains(m) {
         ctx.audio.play(Sfx::Click);
         if all_done {
@@ -542,6 +574,11 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
         return Some(Screen::Langs);
     }
     None
+}
+
+/// Bouton « ? » du menu : le tutoriel.
+fn help_rect() -> Rect {
+    Rect::new(18.0, 16.0, 56.0, 56.0)
 }
 
 // ---------------------------------------------------------------------------------------------------

@@ -250,7 +250,12 @@ Chaque campagne compte 60 niveaux (`campaign::CAMPAIGN_LEN`) en deux chapitres :
 
 Les mécaniques arrivent dans le même ordre dans les quatre campagnes :
 
-- niveaux 1 à 3 : tutoriels faits main, identiques partout (`campaign::tutorial_levels()`) :
+- niveaux 1 à 3 (`campaign::OPENERS`, v0.4.1) : la grille du niveau 4 en plus petit, propre à chaque
+  difficulté (`gen::opener_params` : 55, 70 puis 85 % des véhicules, au plus 2, 3 puis 4 couleurs, plus de
+  marge). Ils remplacent les trois tutoriels ; `cargo run --release --example genlevels -- --ouverture` les
+  régénère sans toucher aux niveaux 4 à 60 ;
+- le tutoriel (`campaign::tutorial_levels()`), joué à part au premier lancement et relancé par le bouton
+  « ? » du menu :
   1. deux voitures libres ;
   2. une voiture bloquée doit attendre ;
   3. la couleur de tête est enterrée et il faut garer un bloqueur ;

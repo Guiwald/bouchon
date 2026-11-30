@@ -635,6 +635,15 @@ pub fn icon_music(c: Vec2, s: f32, col: Color, on: bool) {
     }
 }
 
+/// Passer : deux triangles et une barre (⏭).
+pub fn icon_skip(c: Vec2, s: f32, col: Color) {
+    for dx in [-0.34, -0.02] {
+        let x = c.x + dx * s;
+        draw_triangle(vec2(x, c.y - s * 0.3), vec2(x, c.y + s * 0.3), vec2(x + s * 0.3, c.y), col);
+    }
+    rrect(c.x + s * 0.3, c.y - s * 0.3, s * 0.1, s * 0.6, s * 0.03, col);
+}
+
 /// Panneau triangulaire « ! » (alerte), de hauteur `s`, centré sur `c`.
 pub fn icon_warning(c: Vec2, s: f32, fill: Color, ink: Color) {
     let (top, left, right) = (vec2(c.x, c.y - s * 0.5), vec2(c.x - s * 0.58, c.y + s * 0.5), vec2(c.x + s * 0.58, c.y + s * 0.5));

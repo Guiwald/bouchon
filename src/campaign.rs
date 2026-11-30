@@ -3,11 +3,16 @@
 //! [`LevelDef`] produits par `cargo run --release --example genlevels`.
 //!
 //! Les quatre campagnes ont le même nombre de niveaux et le même ordre d'apparition des mécaniques ;
-//! les niveaux 1 à 3 (tutoriels faits main, [`tutorial_levels`]) sont identiques, comme les niveaux
-//! 41 et 46, qui présentent les groupes et les barrières ([`chapter2_intro_levels`]).
+//! les niveaux 41 et 46, qui présentent les groupes et les barrières ([`chapter2_intro_levels`]), sont
+//! identiques.
+//!
+//! Le tutoriel ([`tutorial_levels`]) se joue à part, au premier lancement (v0.4.1). Avant, il formait les
+//! niveaux 1 à 3 de chaque campagne ; ceux-ci sont désormais générés pour chaque difficulté ([`OPENERS`]).
 //!
 //! Le chapitre 1 compte les niveaux 1 à 40 ([`CHAPTER1_LEN`]), le chapitre 2 les niveaux 41 à 60. Les
-//! niveaux 1 à 40 n'ont pas changé depuis la v0.2.3 : la progression des joueurs reste valable.
+//! niveaux 4 à 40 n'ont pas changé depuis la v0.2.3 : la progression des joueurs reste valable. Celle des
+//! niveaux 1 à 3 aussi : ils ont changé, mais un joueur qui les avait gagnés garde sa victoire et ses
+//! étoiles (`CAMPAIGN_VERSION` ne bouge pas).
 
 use nanoserde::DeJson;
 
@@ -18,6 +23,9 @@ use crate::skill::Skill;
 pub const CAMPAIGN_LEN: usize = 60;
 /// Nombre de niveaux du chapitre 1 (le chapitre 2 suit, jusqu'à [`CAMPAIGN_LEN`]).
 pub const CHAPTER1_LEN: usize = 40;
+/// Niveaux qui ouvrent chaque campagne (v0.4.1). Ils remplacent les trois tutoriels, qui se jouent
+/// désormais à part ([`tutorial_levels`]).
+pub const OPENERS: usize = 3;
 /// Niveau (numéroté à partir de 1) qui présente les groupes de voyageurs.
 pub const GROUPS_INTRO: usize = 41;
 /// Niveau (numéroté à partir de 1) qui présente les barrières de couleur.
@@ -48,7 +56,7 @@ fn car(x: i32, y: i32, dir: Dir, color: u8) -> VehicleDef {
     VehicleDef { x, y, dir: dir.to_u8(), kind: Kind::Car.to_u8(), color }
 }
 
-/// Les trois tutoriels, communs aux trois campagnes.
+/// Les trois écrans du tutoriel, joué à part au premier lancement et rejoué depuis le menu.
 /// 1. Deux voitures libres : toucher une voiture, elle sort et embarque sa couleur.
 /// 2. Une voiture bloquée doit attendre que la voiture devant elle soit partie.
 /// 3. La couleur de tête est enterrée : il faut garer un bloqueur en attendant son tour.
@@ -117,10 +125,9 @@ pub fn chapter2_intro_levels() -> [LevelDef; 2] {
     [groups, barriers]
 }
 
-/// Niveau fait main de numéro `n` (à partir de 1), s'il y en a un : tutoriels 1 à 3, niveaux 41 et 46.
+/// Niveau fait main de numéro `n` (à partir de 1), s'il y en a un : les niveaux 41 et 46.
 pub fn handmade_level(n: usize) -> Option<LevelDef> {
     match n {
-        1..=3 => tutorial_levels().into_iter().nth(n - 1),
         GROUPS_INTRO => Some(chapter2_intro_levels()[0].clone()),
         BARRIERS_INTRO => Some(chapter2_intro_levels()[1].clone()),
         _ => None,
@@ -179,14 +186,14 @@ mod tests {
         h
     }
 
-    /// Les niveaux 1 à 40 sont ceux de la v0.2.3, au bit près (empreinte des fichiers d'avant le
-    /// chapitre 2) : `CAMPAIGN_VERSION` n'a pas bougé et la progression des joueurs reste valable.
+    /// Les niveaux 4 à 40 sont ceux de la v0.2.3, au bit près : `CAMPAIGN_VERSION` n'a pas bougé et la
+    /// progression des joueurs reste valable.
     #[test]
     fn chapter1_is_unchanged() {
-        const V023: [u64; Skill::COUNT] = CHAPTER1_FINGERPRINTS;
+        const V023: [u64; Skill::COUNT] = LEVELS_4_40_FINGERPRINTS;
         for skill in Skill::ALL {
             let levels = campaign(skill);
-            assert_eq!(fingerprint(&levels[..CHAPTER1_LEN]), V023[skill.index()], "{skill:?}");
+            assert_eq!(fingerprint(&levels[OPENERS..CHAPTER1_LEN]), V023[skill.index()], "{skill:?}");
             assert!(levels[..CHAPTER1_LEN].iter().all(|l| l.groups.is_empty() && l.barriers.is_empty()), "{skill:?}");
         }
         assert_eq!(CAMPAIGN_VERSION, [1, 2, 2, 1]);
@@ -204,8 +211,10 @@ mod tests {
             assert_eq!(levels.len(), CAMPAIGN_LEN, "{skill:?}");
             // Les niveaux faits main, au par près (calculé par l'outil de campagne).
             let unpar = |l: &LevelDef| LevelDef { par: 0, ..l.clone() };
-            let head: Vec<LevelDef> = levels[..3].iter().map(unpar).collect();
-            assert_eq!(&head[..], &tutos[..], "{skill:?}");
+            // Les niveaux 1 à 3 ne sont plus le tutoriel ; ils montent en taille jusqu'au niveau 4.
+            assert!(levels[..OPENERS].iter().all(|l| !tutos.contains(&unpar(l))), "{skill:?}");
+            let sizes: Vec<usize> = levels[..=OPENERS].iter().map(|l| l.queue.len()).collect();
+            assert!(sizes.windows(2).all(|w| w[0] <= w[1]), "{skill:?} : {sizes:?}");
             assert_eq!(unpar(&levels[GROUPS_INTRO - 1]), intros[0], "{skill:?}");
             assert_eq!(unpar(&levels[BARRIERS_INTRO - 1]), intros[1], "{skill:?}");
             assert!(levels.iter().all(|l| l.par >= 1 && l.par <= l.slots), "{skill:?} : par manquant");
@@ -251,17 +260,19 @@ mod tests {
         assert!(greedy_mean[0] > greedy_mean[1] && greedy_mean[1] > greedy_mean[2] && greedy_mean[2] >= greedy_mean[3], "{greedy_mean:?}");
     }
 
-    /// Imprime les empreintes du chapitre 1 :
+    /// Imprime les empreintes des niveaux 4 à 40 :
     /// `cargo test --release --lib print_fingerprints -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn print_fingerprints() {
         for skill in Skill::ALL {
-            println!("{skill:?} 0x{:016X}", fingerprint(&campaign(skill)[..CHAPTER1_LEN.min(campaign(skill).len())]));
+            println!("{skill:?} 0x{:016X}", fingerprint(&campaign(skill)[OPENERS..CHAPTER1_LEN]));
         }
     }
 }
 
-/// Empreintes des niveaux 1 à 40 de la v0.2.3 (Facile, Normal, Difficile, Expert).
+/// Empreintes des niveaux 4 à 40 de la v0.2.3 (Facile, Normal, Difficile, Expert), prises en v0.4.0. Celles
+/// des niveaux 1 à 40, avant le remplacement des tutoriels : 0xEC66_C056_CC09_5B14, 0xB0C9_5CB2_A171_5384,
+/// 0x4275_4614_C0F8_CAC5, 0xD731_6CB2_DC58_4E22.
 #[cfg(test)]
-const CHAPTER1_FINGERPRINTS: [u64; Skill::COUNT] = [0xEC66_C056_CC09_5B14, 0xB0C9_5CB2_A171_5384, 0x4275_4614_C0F8_CAC5, 0xD731_6CB2_DC58_4E22];
+const LEVELS_4_40_FINGERPRINTS: [u64; Skill::COUNT] = [0xF68D_0FA6_3241_0B67, 0xCF28_5521_F2F0_C5BD, 0xFF1F_2939_77A5_8DDC, 0x251A_7ACE_42D9_BCB7];

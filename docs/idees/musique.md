@@ -83,3 +83,18 @@ une alerte. Le passage en mineur et le tic-tac s'entendent dans le médium, là 
   contexte audio. Au moindre échec, il retombe sur le comportement d'origine.
 - **Le jeu démarre et se joue même quand l'audio ne s'ouvre pas** : la musique passe par le même chemin que les
   bruitages (v0.3.2).
+
+## 7. Retours sur la v0.4.0 (v0.4.1)
+
+Guillaume, le 30/11 : en jeu avec les effets, la musique rend bien, et le tic-tac de la dernière place plaît.
+Mais quand on ne touche plus au jeu, elle tourne sur les mêmes notes ; et le menu pourrait avoir sa musique.
+- **La grille avance seule** quand aucun véhicule ne part : au bout de 5 s, puis toutes les deux mesures,
+  en fondus lents (0,8 s). Un départ remet le compte à zéro. La note d'un départ est choisie dans l'accord
+  où il tombe (deux notes possibles par accord, en alternance), pour rester juste quand la grille a avancé
+  seule.
+- **Le thème des menus** est une boucle à part, de huit mesures à 90 battements par minute : une nappe
+  douce, une basse sur les temps 1 et 3, une mélodie de petit piano électrique, un shaker léger, pas de
+  grosse caisse. Accords : sol, mi mineur, do, ré, sol, mi mineur, la mineur et ré, sol. En entrant en jeu,
+  il laisse la place à la musique de jeu en 0,8 s, et revient de même.
+- Réglages (haut de `src/music.rs`) : `IDLE_SECS`, `IDLE_BARS`, `IDLE_CHORD_FADE`, `MENU_BPM`, `MENU_LEVEL`,
+  `MENU_FADE` ; la mélodie et les accords du thème sont `MENU_MELODY` et `MENU_CHORDS`.
