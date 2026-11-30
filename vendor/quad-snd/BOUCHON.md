@@ -33,3 +33,30 @@ Ce que fait le correctif :
 - `pause` et `resume` ignorent un thread audio arrêté.
 
 Les autres plateformes (web, macOS, Linux, Windows) ne changent pas.
+
+## Musique (Bouchon ! 0.4)
+
+La musique de Bouchon ! est faite de boucles jouées en même temps, dont seul le volume change. Le mixeur
+(`src/mixer.rs`, utilisé partout sauf sur le web) change donc un peu :
+- **Horloge commune** : le mixeur compte les trames mélangées. Une boucle démarre à la position que lui donne
+  cette horloge (modulo sa longueur). Deux boucles de même longueur restent calées, même si leurs lectures
+  commencent dans des tampons différents. Un son joué une fois commence toujours au début.
+- **Rampes de volume** : `set_volume` ne saute plus. Le nouveau volume est atteint en une rampe linéaire sur le
+  tampon suivant, sans claquement.
+- **Voix muettes** : une voix à volume nul avance sans être mélangée.
+- **Volume général** : `Mixer::set_master` le fait glisser vers sa cible en 2048 trames.
+- **Sans sortie audio**, `discard_pending` garde désormais les boucles (et applique les changements de volume) :
+  la musique reprend quand la sortie s'ouvre. Les sons joués une fois restent oubliés.
+
+Dans `src/opensles_snd.rs` (Android), la pause et la reprise passent par ce volume général :
+- **à la pause**, il descend à zéro ; le thread audio attend que les tampons en file et la rampe soient joués
+  (six tampons, environ 140 ms), puis met le lecteur en pause ;
+- **à la reprise**, le lecteur repart, puis le volume remonte.
+
+Les tests de ces changements sont à la fin de `src/mixer.rs` : `cargo test -p quad-snd --release mixer`. Pour
+qu'ils compilent sur macOS, `src/lib.rs` autorise `deref_nullptr` en test : les tests de disposition générés
+par bindgen pour coreaudio le déclenchent.
+
+Sur le web, quad-snd n'est pas utilisé pour le mélange : c'est le plugin JS de macroquad (`mq_js_bundle.js`).
+`web/index.html` y ajoute un volume général, qui coupe le son en douceur et suspend le contexte audio quand
+l'onglet est caché.

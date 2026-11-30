@@ -1,8 +1,110 @@
-//! Effets sonores synthétisés au démarrage (aucun fichier audio) : on génère des WAV en mémoire.
+//! Effets sonores et musique synthétisés au démarrage (aucun fichier audio) : on génère des WAV en mémoire.
 
-use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams, Sound};
+use bouchon::music::{self, Mix, Scene, N_LOOPS};
+use macroquad::audio::{load_sound_from_bytes, play_sound, set_sound_volume, PlaySoundParams, Sound};
+use macroquad::time::get_time;
+use macroquad::window::next_frame;
 
 const RATE: u32 = 22050;
+
+/// La musique (`bouchon::music`) : ses boucles, ses clochettes, et le mélange appliqué à chaque image.
+///
+/// Les boucles partent toutes ensemble à la première image où la musique doit s'entendre, puis ne
+/// s'arrêtent jamais : on ne change que leur volume (couper la musique, c'est la descendre à zéro). Ainsi
+/// elles restent calées entre elles, et rien ne claque. Sans sortie audio, le mixeur garde les boucles :
+/// elles reprendront si la sortie s'ouvre (voir `vendor/quad-snd/BOUCHON.md`).
+pub struct Music {
+    loops: Vec<Sound>,
+    /// Une par note de `music::BELLS` (rien si elle n'a pas pu se charger).
+    bells: Vec<Option<Sound>>,
+    mix: Mix,
+    started: bool,
+    applied: [f32; N_LOOPS],
+    /// Le réglage Musique.
+    pub enabled: bool,
+}
+
+impl Music {
+    /// Pas encore de musique, en attendant la synthèse.
+    pub fn silent() -> Music {
+        Music { loops: Vec::new(), bells: Vec::new(), mix: Mix::new(), started: false, applied: [0.0; N_LOOPS], enabled: false }
+    }
+
+    /// Synthétise et charge la musique, un morceau par image pour que le menu ne fige pas.
+    pub async fn load() -> Music {
+        let mut synth = 0.0;
+        let mut loops = Vec::new();
+        for i in 0..N_LOOPS {
+            let t = get_time();
+            let bytes = music::wav(&music::render_loop(i), music::RATE);
+            synth += get_time() - t;
+            match load_sound_from_bytes(&bytes).await {
+                Ok(s) => loops.push(s),
+                Err(_) => return Music::silent(),
+            }
+            next_frame().await;
+        }
+        let mut bells = Vec::new();
+        for i in 0..music::BELLS.len() {
+            let t = get_time();
+            let bytes = music::wav(&music::render_bell(i), music::RATE);
+            synth += get_time() - t;
+            bells.push(load_sound_from_bytes(&bytes).await.ok());
+            next_frame().await;
+        }
+        macroquad::miniquad::info!("bouchon : musique synthétisée en {:.0} ms", synth * 1000.0);
+        Music { loops, bells, ..Music::silent() }
+    }
+
+    /// À chaque image : rampes de volume, clochettes en attente.
+    pub fn update(&mut self, dt: f32, scene: Scene) {
+        let bells = self.mix.update(dt, Scene { on: self.enabled, ..scene });
+        if self.loops.len() == N_LOOPS {
+            let g = self.mix.gains();
+            if !self.started && g.iter().any(|&x| x > 0.0) {
+                for s in &self.loops {
+                    play_sound(s, PlaySoundParams { looped: true, volume: 0.0 });
+                }
+                self.started = true;
+            }
+            if self.started {
+                for (i, s) in self.loops.iter().enumerate() {
+                    let (new, old) = (g[i], self.applied[i]);
+                    if (new - old).abs() > 0.002 || (new == 0.0) != (old == 0.0) {
+                        set_sound_volume(s, new);
+                        self.applied[i] = new;
+                    }
+                }
+            }
+        }
+        let volume = self.mix.bell_gain();
+        if volume > 0.0 {
+            for b in bells {
+                if let Some(Some(s)) = self.bells.get(b) {
+                    play_sound(s, PlaySoundParams { looped: false, volume });
+                }
+            }
+        }
+    }
+
+    /// La musique vient d'être chargée : elle reprend le mélange en cours (grille, départs en attente) de
+    /// celle qui attendait, et entre en fondu.
+    pub fn take_over(&mut self, waiting: &mut Music) {
+        self.mix = std::mem::take(&mut waiting.mix);
+        self.mix.fade_in_from_silence();
+        self.enabled = waiting.enabled;
+    }
+
+    /// Un véhicule part plein : la musique avance d'un pas.
+    pub fn depart(&mut self) {
+        self.mix.depart();
+    }
+
+    /// Un niveau commence : la grille d'accords repart du début.
+    pub fn level_start(&mut self) {
+        self.mix.level_start();
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sfx {

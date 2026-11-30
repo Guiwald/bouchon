@@ -20,12 +20,14 @@ use bouchon::skill::Skill;
 use gfx::*;
 use i18n::{fill, tr, Lang, T};
 use play::{Play, PlayAction, PlayKind};
+use bouchon::music::Scene;
 use save::SaveData;
-use sfx::{Audio, Sfx};
+use sfx::{Audio, Music, Sfx};
 
 pub struct Ctx {
     pub fonts: Fonts,
     pub audio: Audio,
+    pub music: Music,
     pub save: SaveData,
     pub lang: Lang,
     /// Campagnes, une par difficulté (index de `Skill`).
@@ -181,12 +183,16 @@ async fn main() {
         save.skill = Skill::Hard.index() as u8;
     }
     cosmetics::apply(&save);
-    // Les sons se chargent en tâche de fond : dans un navigateur, l'audio attend le premier geste.
+    // Les sons se chargent en tâche de fond : dans un navigateur, l'audio attend le premier geste. La
+    // musique suit, à part : les bruitages ne l'attendent pas.
     let loader = start_coroutine(Audio::load());
+    let music_loader = start_coroutine(Music::load());
     let lang = initial_lang(&save);
     let campaigns = Skill::ALL.iter().map(|&s| campaign(s)).collect();
-    let mut ctx = Ctx { fonts: Fonts { main: font }, audio: Audio::silent(), save, lang, campaigns, toast: None };
+    let mut ctx = Ctx { fonts: Fonts { main: font }, audio: Audio::silent(), music: Music::silent(), save, lang, campaigns, toast: None };
+    ctx.music.enabled = ctx.save.music;
     let mut audio_ready = false;
+    let mut music_ready = false;
     rand::srand((get_time() * 1000.0) as u64);
 
     let mut screen = Screen::Menu { t: 0.0 };
@@ -197,6 +203,13 @@ async fn main() {
                 ctx.audio = a;
             }
             audio_ready = true;
+        }
+        if !music_ready && music_loader.is_done() {
+            if let Some(mut m) = music_loader.retrieve() {
+                m.take_over(&mut ctx.music);
+                ctx.music = m;
+            }
+            music_ready = true;
         }
         let (cam, view) = make_camera();
         set_camera(&cam);
@@ -260,6 +273,11 @@ async fn main() {
         if let Some(s) = next {
             screen = s;
         }
+        let scene = match &screen {
+            Screen::Play(p) => p.music_scene(),
+            _ => Scene { menu: true, ..Default::default() },
+        };
+        ctx.music.update(get_frame_time(), scene);
         next_frame().await
     }
 }
@@ -384,20 +402,23 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
         ctx.toast = None;
     }
 
-    // Réglages, sur deux rangées : son, vibrations, formes ; vitesse, langue.
+    // Réglages, sur deux rangées : son, musique, vibrations ; formes, vitesse, langue.
     let bw = 196.0;
     let x0 = V_W * 0.5 - (3.0 * bw + 20.0) * 0.5;
-    let snd_r = Rect::new(x0, 1052.0, bw, 74.0);
-    let vib_r = Rect::new(x0 + bw + 10.0, 1052.0, bw, 74.0);
-    let sym_r = Rect::new(x0 + 2.0 * (bw + 10.0), 1052.0, bw, 74.0);
-    let fast_r = Rect::new(V_W * 0.5 - bw - 5.0, 1136.0, bw, 74.0);
-    let lang_r = Rect::new(V_W * 0.5 + 5.0, 1136.0, bw, 74.0);
-    for (k, r) in [snd_r, sym_r, fast_r, lang_r, vib_r].into_iter().enumerate() {
+    let col = |i: f32| x0 + i * (bw + 10.0);
+    let snd_r = Rect::new(col(0.0), 1052.0, bw, 74.0);
+    let mus_r = Rect::new(col(1.0), 1052.0, bw, 74.0);
+    let vib_r = Rect::new(col(2.0), 1052.0, bw, 74.0);
+    let sym_r = Rect::new(col(0.0), 1136.0, bw, 74.0);
+    let fast_r = Rect::new(col(1.0), 1136.0, bw, 74.0);
+    let lang_r = Rect::new(col(2.0), 1136.0, bw, 74.0);
+    for (k, r) in [snd_r, sym_r, fast_r, lang_r, vib_r, mus_r].into_iter().enumerate() {
         let on = match k {
             0 => ctx.save.sound,
             1 => ctx.save.symbols,
             2 => ctx.save.fast,
             4 => !ctx.save.no_vibrate,
+            5 => ctx.save.music,
             _ => true,
         };
         let pressed = pressed_on(r, mouse);
@@ -431,6 +452,10 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
                     }
                 }
                 tr(lang, T::Vibrations)
+            }
+            5 => {
+                icon_music(ic, 40.0, INK, on);
+                tr(lang, T::Music)
             }
             _ => {
                 draw_circle_lines(ic.x, ic.y, 15.0, 3.0, INK);
@@ -487,6 +512,12 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     if snd_r.contains(m) {
         ctx.save.sound = !ctx.save.sound;
         ctx.audio.enabled = ctx.save.sound;
+        ctx.audio.play(Sfx::Click);
+        ctx.save.store();
+    }
+    if mus_r.contains(m) {
+        ctx.save.music = !ctx.save.music;
+        ctx.music.enabled = ctx.save.music;
         ctx.audio.play(Sfx::Click);
         ctx.save.store();
     }

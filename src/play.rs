@@ -3,6 +3,7 @@
 use macroquad::prelude::*;
 
 use bouchon::logic::{Blocker, Cell, Defeat, Dir, GameState, LevelDef, TapResult, VState};
+use bouchon::music::{beat_secs, Scene};
 use bouchon::skill::Skill;
 use bouchon::solver::{solve_state, Solve};
 
@@ -432,6 +433,10 @@ pub struct Play {
     barrier_open_t: Vec<f32>,
     /// Appui long sur une personne ou un véhicule garé : sa couleur, et depuis quand.
     focus: Option<(u8, f32)>,
+    /// Alerte de danger : au plus une place libre alors que des véhicules attendent encore (voir `danger_now`).
+    danger: bool,
+    /// Depuis quand l'alerte est allumée (le panneau apparaît en douceur).
+    danger_t: f32,
 }
 
 impl Play {
@@ -481,12 +486,15 @@ impl Play {
             barrier_was_open: Vec::new(),
             barrier_open_t: Vec::new(),
             focus: None,
+            danger: false,
+            danger_t: 0.0,
         };
         let bs = p.st.barrier_states();
         p.barrier_shake = vec![0.0; bs.len()];
         p.barrier_was_open = bs.iter().map(|b| b.open).collect();
         p.barrier_open_t = bs.iter().map(|b| if b.open { 9.0 } else { 0.0 }).collect();
         p.sync_visuals();
+        ctx.music.level_start();
         p.intro_hints(ctx);
         p.mechanic_hints(ctx);
         p.booster_intro(ctx);
@@ -710,6 +718,8 @@ impl Play {
         self.update_cars(ctx, adt);
         self.update_boarding(ctx, adt);
         self.update_particles(adt);
+        self.danger = self.danger_now();
+        self.danger_t = if self.danger { self.danger_t + dt } else { 0.0 };
         self.combo.1 += dt;
         if let Some(c) = &mut self.combo_pop {
             c.1 += dt;
@@ -1087,6 +1097,22 @@ impl Play {
     }
 
     /// Une voiture (autre que `except`) occupe-t-elle cette place à l'écran ?
+    /// Places ouvertes libres à l'écran (un véhicule qui s'y rend ou en part la prend encore).
+    fn free_bays(&self) -> Vec<usize> {
+        (0..self.st.unlocked).filter(|&i| self.st.slots[i].is_none() && !self.slot_busy_on_screen(i, usize::MAX)).collect()
+    }
+
+    /// Alerte de danger : il reste au plus une place libre (zéro compris, tant que la partie n'est pas jouée)
+    /// et des véhicules attendent encore d'être garés. Elle retombe dès qu'une place se libère.
+    fn danger_now(&self) -> bool {
+        self.outcome.is_none() && self.st.vehicles_left() > 0 && self.free_bays().len() <= 1
+    }
+
+    /// Ce que l'écran demande à la musique.
+    pub fn music_scene(&self) -> Scene {
+        Scene { danger: self.danger, duck: self.outcome.is_some(), ..Default::default() }
+    }
+
     fn slot_busy_on_screen(&self, slot: usize, except: usize) -> bool {
         self.cars.iter().enumerate().any(|(i, c)| {
             i != except
@@ -1339,6 +1365,7 @@ impl Play {
                                 _ => Sfx::Honk3,
                             };
                             ctx.audio.play_vol(honk, 0.8);
+                            ctx.music.depart();
                             ctx.save.buzz(22);
                             if self.combo.0 >= 2 {
                                 self.combo_pop = Some((self.combo.0, 0.0, from + vec2(0.0, -70.0)));
@@ -1770,6 +1797,14 @@ impl Play {
         let by = self.lay.bay_y;
         draw_rectangle(-400.0, by - 18.0, V_W + 800.0, BAY_H + 36.0, asphalt_dark());
         draw_rectangle(-400.0, by - 18.0, V_W + 800.0, 4.0, shade(asphalt_dark(), 1.2));
+        // Alerte : le cadre des places pulse en orange au rythme de la musique (sous la barre du par).
+        let pulse = 0.5 - 0.5 * (self.time * std::f32::consts::TAU / beat_secs()).cos();
+        if self.danger {
+            let (b0, b1) = (self.lay.bays[0], self.lay.bays[self.lay.bays.len() - 1]);
+            let fr = Rect::new(b0.x - 9.0, by - 9.0, b1.x + b1.w - b0.x + 18.0, BAY_H + 18.0);
+            let grow = 2.0 * pulse;
+            rrect_ring(fr.x - grow, fr.y - grow, fr.w + 2.0 * grow, fr.h + 2.0 * grow, 24.0, 5.0 + 3.0 * pulse, Color::new(1.0, 0.55, 0.1, 0.6 + 0.4 * pulse));
+        }
         // Le par : une barre dorée au-dessus des places qu'on peut occuper sans perdre la 3e étoile.
         let par = (self.level.par_or_open() as usize).clamp(1, self.lay.bays.len());
         if self.outcome.is_none() {
@@ -1780,11 +1815,10 @@ impl Play {
             icon_star(vec2(b1.x + b1.w - 4.0, by - 10.0), 11.0, col);
         }
         let flash = self.slot_flash > 0.0 && ((self.slot_flash * 14.0) as i32) % 2 == 0;
-        let free: Vec<usize> = (0..self.st.unlocked).filter(|&i| self.st.slots[i].is_none() && !self.slot_busy_on_screen(i, usize::MAX)).collect();
-        let last_one = free.len() == 1 && self.st.vehicles_left() > 0 && self.outcome.is_none();
+        let free = self.free_bays();
+        let last_one = free.len() == 1 && self.danger;
         for (i, b) in self.lay.bays.iter().enumerate() {
             if last_one && free[0] == i {
-                let pulse = 0.5 + 0.5 * (self.time * 7.0).sin();
                 rrect(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0, 18.0, Color::new(1.0, 0.6, 0.15, 0.25 + 0.25 * pulse));
                 // Sur une ou deux lignes, à la taille du mot le plus long.
                 let t = tr(ctx.lang, T::Last);
@@ -1819,6 +1853,14 @@ impl Play {
                     text_c_outline(font, &format!("{left}"), bx, by - 3.0, 22.0, WHITE, shade(c, 0.45));
                 }
             }
+        }
+        // Le panneau « ! » de l'alerte, sur le coin droit du cadre (au-dessus des places cadenassées, loin de la
+        // tête de file et du bord de l'écran) : l'alerte se lit sans la couleur.
+        if self.danger {
+            let b1 = self.lay.bays[self.lay.bays.len() - 1];
+            let k = ease_out_back((self.danger_t / 0.25).min(1.0));
+            let s = (40.0 + 4.0 * pulse) * k;
+            icon_warning(vec2(b1.x + b1.w - 18.0, by - 10.0), s, rgb(255, 196, 60), INK);
         }
     }
 

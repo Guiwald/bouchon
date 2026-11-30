@@ -1,6 +1,8 @@
 //! Loading and playing sounds.
 
 #![allow(warnings)]
+// Bouchon ! : les tests de disposition générés par bindgen (coreaudio) ne compilent pas sans cela.
+#![cfg_attr(test, allow(deref_nullptr))]
 
 mod error;
 

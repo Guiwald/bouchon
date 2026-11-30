@@ -68,6 +68,7 @@ pub enum T {
     Levels,
     Back,
     Sound,
+    Music,
     Shapes,
     Fast,
     Vibrations,
@@ -150,13 +151,14 @@ pub enum T {
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 84] = [
+    pub const ALL: [T; 85] = [
         T::Tagline,
         T::Play,
         T::Endless,
         T::Levels,
         T::Back,
         T::Sound,
+        T::Music,
         T::Shapes,
         T::Fast,
         T::Vibrations,
@@ -298,6 +300,12 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (Sound, Es) => "Sonido",
         (Sound, Va) => "So",
         (Sound, Ga) => "Fuaim",
+        (Music, Fr) => "Musique",
+        (Music, En) => "Music",
+        (Music, It) => "Musica",
+        (Music, Es) => "Música",
+        (Music, Va) => "Música",
+        (Music, Ga) => "Ceol",
 
         (Shapes, Fr) => "Formes",
         (Shapes, En) => "Shapes",

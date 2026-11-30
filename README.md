@@ -36,6 +36,12 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
 - **Confort** : maintenir un véhicule montre son trajet avant de jouer (le coup part au relâchement) ; appui
   long sur la file pour repérer une couleur ; coup de pouce gradué après quelques échecs (2 en Facile, 5 en
   Expert) ; réglages Rapide (animations accélérées) et Vibrations (Android, et Chrome sur Android).
+- **Musique** : une petite boucle synthétisée par le code, en sol majeur à 100 battements par minute. Chaque
+  véhicule qui part plein fait avancer la grille d'accords d'un cran et sonne une note de clochette. Elle a son
+  réglage, à côté de Son ; une sauvegarde d'avant la v0.4 le prend sur Son.
+- **Alerte de danger** : quand il ne reste qu'une place libre (ou aucune), le cadre des places pulse en orange,
+  un panneau « ! » s'allume et la musique passe en mineur, avec un tic-tac. Elle retombe dès qu'une place se
+  libère.
 - Une forme par couleur (rond, triangle, carré…) aide à distinguer les couleurs ; désactivable dans le menu.
 - **Quatre difficultés** (Facile, Normal, Difficile, Expert), chacune avec sa campagne de 60 niveaux en deux
   chapitres et sa progression ; plus un mode infini procédural par difficulté. En Expert, 4 places ouvertes au
@@ -49,7 +55,9 @@ Chaque niveau est **prouvé résoluble** sans bonus, avec les seules places ouve
 
 ```bash
 cargo run --release            # version bureau
-cargo test --lib --release     # tests des règles, du solveur et du générateur
+cargo test --lib --release     # tests des règles, du solveur, du générateur et de la musique
+cargo test --release           # en plus : sauvegarde et traductions (tests de l'application)
+cargo test -p quad-snd --release mixer   # le mixeur audio corrigé (vendor/quad-snd)
 ./scripts/build_web.sh         # version web dans dist/
 python3 -m http.server -d dist 8795
 ```
@@ -57,8 +65,11 @@ python3 -m http.server -d dist 8795
 - `src/logic.rs` : les règles, sans rendu (testées).
 - `src/solver.rs`, `src/gen.rs`, `src/campaign.rs` : solveur, générateur procédural, campagne
   (`assets/levels.json`, regénérée par `cargo run --release --example genlevels`, voir `docs/levels.md`).
+- `src/music.rs` : la musique, synthétisée par le code, et son mélange (sans macroquad, testée). Les choix sont
+  dans `docs/idees/musique.md`.
 - `src/main.rs`, `src/play.rs`, `src/gfx.rs`, `src/sfx.rs`, `src/save.rs`, `src/i18n.rs` : application macroquad
   (menus, jeu, dessin vectoriel, sons synthétisés, sauvegarde, traductions).
+- `vendor/quad-snd/` : la bibliothèque audio de macroquad, copiée et corrigée (voir son `BOUCHON.md`).
 - `.github/workflows/` : la version web part sur GitHub Pages à chaque push sur `main` ; l'APK Android est
   construit par la CI (voir `docs/android.md`).
 - `docs/design_recherche.md` : la recherche de game design sur le genre, qui a guidé les choix.

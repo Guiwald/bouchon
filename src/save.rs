@@ -62,6 +62,12 @@ pub struct SaveData {
     /// Vibrations coupées (elles sont actives par défaut).
     #[nserde(default)]
     pub no_vibrate: bool,
+    /// Musique (v0.4). Active par défaut ; une sauvegarde plus ancienne prend la valeur de `sound`.
+    #[nserde(default)]
+    pub music: bool,
+    /// Faux dans les sauvegardes d'avant la musique (voir `upgrade`).
+    #[nserde(default)]
+    pub music_init: bool,
 }
 
 /// Niveaux du chapitre 1 ; le chapitre 2 suit.
@@ -118,6 +124,8 @@ impl Default for SaveData {
             unlocked2: vec![CHAPTER_LEN as u32; SKILLS],
             fast: false,
             no_vibrate: false,
+            music: true,
+            music_init: true,
         }
     }
 }
@@ -154,6 +162,12 @@ impl SaveData {
             s.stars_earned = s.stars_earned.max(2 * s.wins);
             s.star_wallet += s.wins;
             s.stars_init = true;
+            changed = true;
+        }
+        // Sauvegarde d'avant la musique : elle suit le réglage Son, pour ne pas surprendre qui l'avait coupé.
+        if !s.music_init {
+            s.music = s.sound;
+            s.music_init = true;
             changed = true;
         }
         s.unlocked.resize(SKILLS, 0);
@@ -492,9 +506,32 @@ mod tests {
         assert_eq!(s.next_level(40), None);
     }
 
+    /// Une sauvegarde de la v0.3.2 (produite par le code de la v0.3.2) se charge sans rien perdre : la
+    /// sauvegarde à jour est la même, avec le réglage Musique ajouté à la fin, pris sur le réglage Son.
+    #[test]
+    fn v032_save_loads_without_loss() {
+        let v032 = r#"{"skill":2,"lang":"va","unlocked":[0,5,12,0],"done":[[],[true,true,true,true,true],[true,true,true,true,true,true,true,true,true,true,true,true],[]],"endless":[1,1,3,1],"endless_best":[0,0,2,0],"boosters":[5,5,4],"sound":false,"symbols":false,"hints":["tap","bonus_undo"],"campaign_ver":[1,2,2,1],"wins":14,"stars":[[],[1,1,1,1,1],[2,3,3,2,3,3,2,3,3,2,3,3],[]],"star_wallet":39,"stars_earned":42,"stars_init":true,"owned":["paint_stripes","hat_cap"],"equipped":["hat_cap"],"unlocked2":[40,40,40,40],"fast":true,"no_vibrate":true}"#;
+        for sound in [false, true] {
+            let old = if sound { v032.replace(r#""sound":false"#, r#""sound":true"#) } else { v032.to_string() };
+            let mut s = SaveData::deserialize_json(&old).expect("sauvegarde v0.3.2 illisible");
+            assert!(s.upgrade());
+            assert_eq!((s.music, s.music_init), (sound, true));
+            let base = old.strip_suffix('}').unwrap();
+            assert_eq!(s.serialize_json(), format!(r#"{base},"music":{sound},"music_init":true}}"#));
+            // Ce qui compte, lu par le jeu.
+            assert_eq!((s.sk(), s.unlocked(), s.endless(), s.wins, s.star_wallet, s.stars_earned), (2, 12, 3, 14, 39, 42));
+            assert_eq!((s.level_stars(1), s.boosters.clone(), s.owned.len()), (3, vec![5, 5, 4], 2));
+            // Enregistrée puis relue : plus rien ne bouge.
+            let mut again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
+            assert!(!again.upgrade());
+            assert_eq!(again.serialize_json(), s.serialize_json());
+        }
+    }
+
     #[test]
     fn fresh_save_is_current() {
         let mut s = SaveData::default();
+        assert!(s.music && s.music_init);
         assert!(!s.upgrade());
         assert_eq!((s.wins, s.boosters.clone()), (0, vec![0; BOOSTERS]));
         assert!((0..BOOSTERS).all(|b| !s.booster_unlocked(b)));

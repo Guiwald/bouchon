@@ -20,6 +20,81 @@
 <body>
     <canvas id="glcanvas" tabindex="1"></canvas>
     <div id="chargement">Bouchon ! · chargement…</div>
+    <script>
+        // Le son du navigateur, ajusté pour la musique (v0.4). Le plugin audio de macroquad (dans mq_js_bundle.js)
+        // crée son contexte audio au démarrage : ce script doit le précéder. Sur ce contexte :
+        // - un volume général glissé devant `destination`. Onglet caché, il descend à zéro puis le contexte est
+        //   suspendu (la musique tournerait sinon en arrière-plan) ; au retour, l'inverse ;
+        // - le volume d'une lecture est fixé d'un coup à son départ, puis lissé (15 ms) à chaque changement :
+        //   pas de marches d'une image à l'autre ;
+        // - une boucle démarre calée sur l'horloge du contexte, comme le mixeur de quad-snd sur Android : des
+        //   boucles de même longueur restent ensemble.
+        (function () {
+            var Base = window.AudioContext || window.webkitAudioContext;
+            if (!Base) return;
+            // Visible depuis la console, pour vérifier le son : bouchonAudio[0].ctx.state, .master…
+            var all = window.bouchonAudio = [];
+            var value = window.AudioParam && Object.getOwnPropertyDescriptor(AudioParam.prototype, "value");
+            function smoothGain(ctx) {
+                var node = Base.prototype.createGain.call(ctx), param = node.gain, fresh = true, connect = node.connect;
+                // Le plugin rebranche le nœud à chaque lecture, puis fixe son volume : ce premier réglage est net.
+                node.connect = function () { fresh = true; return connect.apply(node, arguments); };
+                Object.defineProperty(param, "value", {
+                    get: function () { return value.get.call(param); },
+                    set: function (v) {
+                        if (fresh) { fresh = false; param.cancelScheduledValues(0); value.set.call(param, v); }
+                        else { param.setTargetAtTime(v, ctx.currentTime, 0.015); }
+                    }
+                });
+                return node;
+            }
+            function lockedSource(ctx) {
+                var src = Base.prototype.createBufferSource.call(ctx), start = src.start;
+                src.start = function (when) {
+                    if (src.loop && src.buffer && arguments.length <= 1) {
+                        var t = Math.max(when || 0, ctx.currentTime + 0.05);
+                        return start.call(src, t, t % src.buffer.duration);
+                    }
+                    return start.apply(src, arguments);
+                };
+                return src;
+            }
+            function Wrapped(options) {
+                var ctx = options === undefined ? new Base() : new Base(options);
+                try {
+                    var out = ctx.destination, master = ctx.createGain();
+                    master.connect(out);
+                    Object.defineProperty(ctx, "destination", { value: master });
+                    if (value) ctx.createGain = function () { return smoothGain(ctx); };
+                    ctx.createBufferSource = function () { return lockedSource(ctx); };
+                    all.push({ ctx: ctx, master: master, timer: 0 });
+                } catch (e) { }
+                return ctx;
+            }
+            Wrapped.prototype = Base.prototype;
+            window.AudioContext = Wrapped;
+            if (window.webkitAudioContext) window.webkitAudioContext = Wrapped;
+            document.addEventListener("visibilitychange", function () {
+                all.forEach(function (a) {
+                    var g = a.master.gain, now = a.ctx.currentTime, cur = g.value;
+                    clearTimeout(a.timer);
+                    g.cancelScheduledValues(now);
+                    g.setValueAtTime(cur, now);
+                    if (document.hidden) {
+                        g.linearRampToValueAtTime(0, now + 0.08);
+                        a.timer = setTimeout(function () { if (document.hidden) a.ctx.suspend(); }, 200);
+                    } else {
+                        // « suspended », ou « interrupted » sur iOS.
+                        if (a.ctx.state !== "running") {
+                            var p = a.ctx.resume();
+                            if (p && p.catch) p.catch(function () { });
+                        }
+                        g.linearRampToValueAtTime(1, now + 0.25);
+                    }
+                });
+            });
+        })();
+    </script>
     <script src="mq_js_bundle.js"></script>
     <script src="bouchon_storage.js"></script>
     <script>

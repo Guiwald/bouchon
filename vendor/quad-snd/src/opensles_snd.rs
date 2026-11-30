@@ -110,8 +110,8 @@ mod opensles {
         pub type StreamCallback = Box<dyn FnMut(Stream) + Send>;
     }
 
-    const BUFFER_NUM_FRAMES: usize = 1024; // TODO: random
-    const BUFFER_CHAIN_SIZE: usize = 3; // TODO
+    pub const BUFFER_NUM_FRAMES: usize = 1024; // TODO: random
+    pub const BUFFER_CHAIN_SIZE: usize = 3; // TODO
 
     #[link(name = "log")]
     extern "C" {
@@ -534,15 +534,24 @@ unsafe fn audio_thread(mixer: crate::mixer::Mixer, rx1: mpsc::Receiver<ControlMe
             rx1.recv_timeout(Duration::from_millis(500))
         };
         match message {
+            // Bouchon ! : le son descend à zéro avant la pause, pour ne pas claquer. Il faut attendre que les
+            // tampons déjà en file soient joués, puis la rampe (2048 trames) : six tampons de 1024 trames.
             Ok(ControlMessage::Pause) => {
                 if let Some((device, _)) = &audio {
+                    mixer.lock().unwrap_or_else(|e| e.into_inner()).set_master(0.0);
+                    let frames = (opensles::BUFFER_CHAIN_SIZE + 3) * opensles::BUFFER_NUM_FRAMES;
+                    std::thread::sleep(Duration::from_millis((frames * 1000 / 44100) as u64));
                     device.pause();
                 }
             }
-            Ok(ControlMessage::Resume) => match &audio {
-                Some((device, _)) => device.start(),
-                None => audio = try_open(&mut failures),
-            },
+            // ... et remonte à la reprise. Les tampons restés en file pendant la pause sont muets.
+            Ok(ControlMessage::Resume) => {
+                match &audio {
+                    Some((device, _)) => device.start(),
+                    None => audio = try_open(&mut failures),
+                }
+                mixer.lock().unwrap_or_else(|e| e.into_inner()).set_master(1.0);
+            }
             // Sans son : on vide la file du mixeur (les sons chargés sont gardés, rien ne se joue).
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 mixer

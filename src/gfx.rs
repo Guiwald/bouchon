@@ -586,6 +586,65 @@ pub fn icon_plus(c: Vec2, s: f32, col: Color, th: f32) {
     draw_line(c.x, c.y - s * 0.3, c.x, c.y + s * 0.3, th, col);
 }
 
+/// Cadre d'un rectangle arrondi (coin haut-gauche `x, y`), épais de `thick` vers l'intérieur. Deux triangles
+/// par segment, sans recouvrement : la transparence reste uniforme.
+pub fn rrect_ring(x: f32, y: f32, w: f32, h: f32, r: f32, thick: f32, color: Color) {
+    let r = r.min(w * 0.5).min(h * 0.5).max(thick);
+    let seg = 7;
+    let ring = |rad: f32| {
+        let mut pts = Vec::with_capacity(4 * (seg + 1));
+        let corners = [
+            (x + w - r, y + r, -std::f32::consts::FRAC_PI_2),
+            (x + w - r, y + h - r, 0.0),
+            (x + r, y + h - r, std::f32::consts::FRAC_PI_2),
+            (x + r, y + r, std::f32::consts::PI),
+        ];
+        for (cx, cy, a0) in corners {
+            for k in 0..=seg {
+                let a = a0 + std::f32::consts::FRAC_PI_2 * k as f32 / seg as f32;
+                pts.push(vec2(cx + rad * a.cos(), cy + rad * a.sin()));
+            }
+        }
+        pts
+    };
+    let (outer, inner) = (ring(r), ring(r - thick));
+    let n = outer.len();
+    for i in 0..n {
+        let j = (i + 1) % n;
+        draw_triangle(outer[i], outer[j], inner[j], color);
+        draw_triangle(outer[i], inner[j], inner[i], color);
+    }
+}
+
+/// Deux croches liées ; barrées quand la musique est coupée.
+pub fn icon_music(c: Vec2, s: f32, col: Color, on: bool) {
+    let heads = [vec2(c.x - s * 0.2, c.y + s * 0.22), vec2(c.x + s * 0.18, c.y + s * 0.14)];
+    let th = s * 0.075;
+    for h in heads {
+        draw_ellipse(h.x, h.y, s * 0.13, s * 0.095, -20.0, col);
+        draw_line(h.x + s * 0.115, h.y - s * 0.02, h.x + s * 0.115, h.y - s * 0.5, th, col);
+    }
+    let a = vec2(heads[0].x + s * 0.115 - th * 0.5, heads[0].y - s * 0.5);
+    let b = vec2(heads[1].x + s * 0.115 + th * 0.5, heads[1].y - s * 0.5);
+    let down = vec2(0.0, s * 0.13);
+    draw_triangle(a, b, b + down, col);
+    draw_triangle(a, b + down, a + down, col);
+    if !on {
+        draw_line(c.x - s * 0.42, c.y - s * 0.38, c.x + s * 0.42, c.y + s * 0.38, s * 0.17, WHITE);
+        draw_line(c.x - s * 0.42, c.y - s * 0.38, c.x + s * 0.42, c.y + s * 0.38, s * 0.08, col);
+    }
+}
+
+/// Panneau triangulaire « ! » (alerte), de hauteur `s`, centré sur `c`.
+pub fn icon_warning(c: Vec2, s: f32, fill: Color, ink: Color) {
+    let (top, left, right) = (vec2(c.x, c.y - s * 0.5), vec2(c.x - s * 0.58, c.y + s * 0.5), vec2(c.x + s * 0.58, c.y + s * 0.5));
+    let k = s * 0.1;
+    draw_triangle(top + vec2(0.0, -k * 1.4), left + vec2(-k * 1.2, k * 0.7), right + vec2(k * 1.2, k * 0.7), ink);
+    draw_triangle(top, left, right, fill);
+    rrect(c.x - s * 0.055, c.y - s * 0.2, s * 0.11, s * 0.4, s * 0.05, ink);
+    draw_circle(c.x, c.y + s * 0.33, s * 0.07, ink);
+}
+
 pub fn icon_sound(c: Vec2, s: f32, col: Color, on: bool) {
     rrect(c.x - s * 0.34, c.y - s * 0.12, s * 0.18, s * 0.24, 2.0, col);
     draw_triangle(vec2(c.x - s * 0.2, c.y - s * 0.12), vec2(c.x + s * 0.04, c.y - s * 0.32), vec2(c.x + s * 0.04, c.y + s * 0.32), col);

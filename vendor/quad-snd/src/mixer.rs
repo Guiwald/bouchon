@@ -23,6 +23,8 @@ pub struct SoundState {
     data: Arc<[f32]>,
     looped: bool,
     volume: f32,
+    /// Bouchon ! : volume demandé ; `volume` le rejoint en une rampe, sur le tampon suivant.
+    target: f32,
 }
 
 impl SoundState {
@@ -42,10 +44,20 @@ impl SoundState {
     }
 }
 
+/// Bouchon ! : durée d'une rampe du volume général (fondu de pause et de reprise), en trames.
+const MASTER_RAMP_FRAMES: f32 = 2048.0;
+
 pub struct Mixer {
     rx: mpsc::Receiver<AudioMessage>,
     sounds: HashMap<u32, Arc<[f32]>>,
     mixer_state: Vec<SoundState>,
+    /// Bouchon ! : trames mélangées depuis le début. Une boucle démarre à la position que lui donne cette
+    /// horloge (modulo sa longueur) : deux boucles de même longueur restent calées, quel que soit le tampon
+    /// où leur lecture commence.
+    clock: u64,
+    /// Bouchon ! : volume général, et celui vers lequel il glisse.
+    master: f32,
+    master_target: f32,
 }
 
 pub struct MixerBuilder {
@@ -131,6 +143,9 @@ impl MixerBuilder {
             rx: self.rx,
             sounds: HashMap::new(),
             mixer_state: vec![],
+            clock: 0,
+            master: 1.0,
+            master_target: 1.0,
         }
     }
 }
@@ -149,25 +164,23 @@ impl Mixer {
         )
     }
 
-    /// Bouchon ! : sans sortie audio, traite les messages en attente sans rien jouer. Les sons chargés
-    /// sont gardés (pour le jour où la sortie s'ouvre) ; les lectures demandées entre-temps sont oubliées.
+    /// Bouchon ! : fait glisser le volume général vers `volume` (0 avant une pause, 1 à la reprise), en
+    /// `MASTER_RAMP_FRAMES` trames.
     #[allow(dead_code)]
-    pub fn discard_pending(&mut self) {
-        while let Ok(message) = self.rx.try_recv() {
-            match message {
-                AudioMessage::AddSound(id, data) => {
-                    self.sounds.insert(id, data.into());
-                }
-                AudioMessage::Delete(sound_id) => {
-                    self.sounds.remove(&sound_id);
-                }
-                _ => {}
-            }
-        }
-        self.mixer_state.clear();
+    pub fn set_master(&mut self, volume: f32) {
+        self.master_target = volume.clamp(0.0, 1.0);
     }
 
-    pub fn fill_audio_buffer(&mut self, buffer: &mut [f32], frames: usize) {
+    /// Bouchon ! : sans sortie audio, traite les messages en attente sans rien jouer. Les sons chargés
+    /// sont gardés (pour le jour où la sortie s'ouvre), et les boucles aussi : la musique reprend quand la
+    /// sortie s'ouvre. Les sons joués une fois sont oubliés.
+    #[allow(dead_code)]
+    pub fn discard_pending(&mut self) {
+        self.handle_messages();
+        self.mixer_state.retain(|s| s.looped);
+    }
+
+    fn handle_messages(&mut self) {
         while let Ok(message) = self.rx.try_recv() {
             match message {
                 AudioMessage::AddSound(id, data) => {
@@ -175,13 +188,21 @@ impl Mixer {
                 }
                 AudioMessage::Play(sound_id, play_id, looped, volume) => {
                     if let Some(data) = self.sounds.get(&sound_id) {
+                        // Bouchon ! : une boucle se cale sur l'horloge du mixeur (voir `clock`).
+                        let frames = data.len() / 2;
+                        let sample = if looped && frames > 0 {
+                            (self.clock % frames as u64) as usize * 2
+                        } else {
+                            0
+                        };
                         self.mixer_state.push(SoundState {
                             sound_id,
                             play_id,
-                            sample: 0,
+                            sample,
                             data: data.clone(),
                             looped,
                             volume,
+                            target: volume,
                         });
                     }
                 }
@@ -200,7 +221,7 @@ impl Mixer {
                 AudioMessage::SetVolume(play_id, volume) => {
                     if let Some(sound) = self.mixer_state.iter_mut().find(|s| s.play_id == play_id)
                     {
-                        sound.volume = volume;
+                        sound.target = volume;
                     }
                 }
                 AudioMessage::SetVolumeAll(sound_id, volume) => {
@@ -209,7 +230,7 @@ impl Mixer {
                         .iter_mut()
                         .filter(|s| s.sound_id == sound_id)
                     {
-                        sound.volume = volume;
+                        sound.target = volume;
                     }
                 }
                 AudioMessage::Delete(sound_id) => {
@@ -222,27 +243,60 @@ impl Mixer {
                 }
             }
         }
+    }
+
+    pub fn fill_audio_buffer(&mut self, buffer: &mut [f32], frames: usize) {
+        self.handle_messages();
 
         // zeroize the buffer
         buffer.fill(0.0);
+
+        // Bouchon ! : le tampon est entrelacé (deux canaux). Un changement de volume se fait en rampe sur tout
+        // le tampon, pour ne pas claquer ; une voix muette avance sans être mélangée.
+        let total = buffer.len() / 2;
 
         // Note: Doing manual iteration so we can remove sounds that finished playing
         let mut i = 0;
 
         while let Some(sound) = self.mixer_state.get_mut(i) {
-            let volume = sound.volume;
-            let mut remainder = buffer.len();
+            let len = sound.data.len() & !1;
+            if len == 0 {
+                self.mixer_state.swap_remove(i);
+                continue;
+            }
+            let (v0, v1) = (sound.volume, sound.target);
+            sound.volume = v1;
+            if v0 == 0.0 && v1 == 0.0 {
+                let ended = if sound.looped {
+                    sound.sample = (sound.sample + 2 * total) % len;
+                    false
+                } else {
+                    sound.sample += 2 * total;
+                    sound.sample >= len
+                };
+                if ended {
+                    self.mixer_state.swap_remove(i);
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            let dv = (v1 - v0) / total.max(1) as f32;
+            let mut done = 0;
 
             loop {
-                let samples = sound.get_samples(remainder);
+                let samples = sound.get_samples(2 * (total - done));
 
-                for (b, s) in buffer.iter_mut().zip(samples) {
-                    *b += s * volume;
+                for (k, pair) in samples.chunks_exact(2).enumerate() {
+                    let f = done + k;
+                    let g = v0 + dv * (f + 1) as f32;
+                    buffer[2 * f] += pair[0] * g;
+                    buffer[2 * f + 1] += pair[1] * g;
                 }
 
-                remainder -= samples.len();
+                done += samples.len() / 2;
 
-                if remainder > 0 && sound.looped {
+                if done < total && sound.looped {
                     sound.rewind();
                     continue;
                 }
@@ -250,12 +304,28 @@ impl Mixer {
                 break;
             }
 
-            if remainder > 0 {
+            if done < total {
                 self.mixer_state.swap_remove(i);
             } else {
                 i += 1;
             }
         }
+
+        // Bouchon ! : volume général, en rampe (fondus de pause et de reprise).
+        if self.master != 1.0 || self.master_target != 1.0 {
+            let step = 1.0 / MASTER_RAMP_FRAMES;
+            for frame in buffer.chunks_exact_mut(2) {
+                if self.master < self.master_target {
+                    self.master = (self.master + step).min(self.master_target);
+                } else if self.master > self.master_target {
+                    self.master = (self.master - step).max(self.master_target);
+                }
+                frame[0] *= self.master;
+                frame[1] *= self.master;
+            }
+        }
+
+        self.clock += total as u64;
     }
 }
 
@@ -303,4 +373,117 @@ pub fn load_samples_from_file(bytes: &[u8]) -> Result<Vec<f32>, ()> {
     }
 
     Ok(frames)
+}
+
+/// Bouchon ! : tests des changements du mixeur (`cargo test -p quad-snd --release`).
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wav(samples: &[f32]) -> Vec<u8> {
+        let data_len = (samples.len() * 2) as u32;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + data_len).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&44100u32.to_le_bytes());
+        out.extend_from_slice(&88200u32.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&data_len.to_le_bytes());
+        for &s in samples {
+            out.extend_from_slice(&((s * 32768.0) as i16).to_le_bytes());
+        }
+        out
+    }
+
+    fn setup(samples: &[f32]) -> (Mixer, MixerControl, u32) {
+        let (builder, ctrl) = Mixer::new();
+        let mut mixer = builder.build();
+        let id = ctrl.load(&wav(samples));
+        mixer.handle_messages();
+        (mixer, ctrl, id)
+    }
+
+    fn fill(mixer: &mut Mixer, frames: usize) -> Vec<f32> {
+        let mut buf = vec![0.0; frames * 2];
+        mixer.fill_audio_buffer(&mut buf, frames);
+        buf
+    }
+
+    fn max_step(buf: &[f32]) -> f32 {
+        buf.chunks_exact(2).collect::<Vec<_>>().windows(2).fold(0.0, |m, w| m.max((w[1][0] - w[0][0]).abs()))
+    }
+
+    /// Un changement de volume devient une rampe sur le tampon suivant, sans saut.
+    #[test]
+    fn volume_changes_are_ramped() {
+        let (mut mixer, ctrl, id) = setup(&vec![0.5; 1000]);
+        ctrl.play(id, PlaySoundParams { looped: true, volume: 0.0 });
+        assert!(fill(&mut mixer, 512).iter().all(|&x| x == 0.0));
+        ctrl.set_volume_all(id, 1.0);
+        let b = fill(&mut mixer, 512);
+        assert!(b[0] > 0.0 && b[0] < 0.01, "début de rampe {}", b[0]);
+        assert!((b[b.len() - 1] - 0.5).abs() < 1e-3);
+        assert!(max_step(&b) < 0.5 / 512.0 + 1e-4);
+        ctrl.set_volume_all(id, 0.0);
+        let b = fill(&mut mixer, 512);
+        assert!(max_step(&b) < 0.5 / 512.0 + 1e-4 && b[b.len() - 1].abs() < 1e-6);
+        // Muette, la boucle avance quand même, au rythme de l'horloge.
+        fill(&mut mixer, 300);
+        assert_eq!(mixer.mixer_state[0].sample / 2, (mixer.clock % 1000) as usize);
+    }
+
+    /// Deux boucles de même longueur restent calées, même lancées à des tampons différents.
+    #[test]
+    fn loops_lock_to_the_clock() {
+        let ramp: Vec<f32> = (0..700).map(|i| i as f32 / 1400.0).collect();
+        let (mut mixer, ctrl, id) = setup(&ramp);
+        ctrl.play(id, PlaySoundParams { looped: true, volume: 1.0 });
+        fill(&mut mixer, 512);
+        fill(&mut mixer, 333);
+        ctrl.play(id, PlaySoundParams { looped: true, volume: 1.0 });
+        fill(&mut mixer, 100);
+        let (a, b) = (&mixer.mixer_state[0], &mixer.mixer_state[1]);
+        assert_eq!(a.sample, b.sample);
+        // Un son joué une fois commence toujours au début.
+        let (mut mixer, ctrl, id) = setup(&ramp);
+        fill(&mut mixer, 250);
+        ctrl.play(id, PlaySoundParams { looped: false, volume: 1.0 });
+        let b = fill(&mut mixer, 4);
+        assert_eq!(b[0], 0.0);
+    }
+
+    /// Le volume général glisse vers zéro (pause) puis remonte (reprise), sans saut.
+    #[test]
+    fn master_fades() {
+        let (mut mixer, ctrl, id) = setup(&vec![0.5; 1000]);
+        ctrl.play(id, PlaySoundParams { looped: true, volume: 1.0 });
+        fill(&mut mixer, 256);
+        mixer.set_master(0.0);
+        let b = fill(&mut mixer, 4096);
+        assert!(max_step(&b) <= 0.5 / MASTER_RAMP_FRAMES + 1e-4);
+        assert_eq!(b[b.len() - 1], 0.0);
+        mixer.set_master(1.0);
+        let b = fill(&mut mixer, 4096);
+        assert!(max_step(&b) <= 0.5 / MASTER_RAMP_FRAMES + 1e-4);
+        assert!((b[b.len() - 1] - 0.5).abs() < 1e-3);
+    }
+
+    /// Sans sortie audio, les boucles sont gardées (elles reprendront), les sons d'un coup oubliés.
+    #[test]
+    fn no_output_keeps_loops() {
+        let (mut mixer, ctrl, id) = setup(&vec![0.5; 1000]);
+        ctrl.play(id, PlaySoundParams { looped: true, volume: 0.0 });
+        ctrl.play(id, PlaySoundParams { looped: false, volume: 1.0 });
+        ctrl.set_volume_all(id, 0.7);
+        mixer.discard_pending();
+        assert_eq!(mixer.mixer_state.len(), 1);
+        assert!(mixer.mixer_state[0].looped && mixer.mixer_state[0].target == 0.7);
+        assert!(fill(&mut mixer, 512).iter().any(|&x| x != 0.0));
+    }
 }
