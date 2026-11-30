@@ -1,46 +1,58 @@
 # Modèle du tirage, proposition révisée (30/11/2026), sur les niveaux « garages réservés à la Zone »
 
+Le catalogue « plan » garde les règles de la première version du plan (Gros porteurs à 2 tickets par bus, Rotation partout).
+
 ## Réglage de référence
-Modèle, proposition révisée (facteur des conditions 0.5, un point = 2.0 tickets) : 2000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
+Modèle, proposition révisée (facteur des conditions 0.5, un point = 2.0 tickets, reliques communes plafonnées à 3) : 2000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
 
 | Catalogue | Politique | réussite | reliques tenues | V1 | V1 < 0,25 | V1 à décor égal | V1 jeu | V2 | V3 | V6 : la plus prise |
 |---|---|---|---|---|---|---|---|---|---|---|
-| plan | glouton | 52.2% | 3.0 | 0.20 | 41% | 0.18 | 0.00 | 82% | 1.1 | Gros porteurs 95% |
-| plan | prudent | 65.7% | 3.0 | 0.50 | 19% | 0.48 | 0.46 | 55% | 1.4 | Deuxième souffle 97% |
-| plan | mixte | 66.5% | 4.3 | 0.24 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
-| plan | ligne | 66.5% | 4.3 | 0.24 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
+| plan | glouton | 51.9% | 3.8 | 0.09 | 64% | 0.09 | 0.00 | 100% | 1.7 | Gros porteurs 95% |
+| plan | prudent | 66.5% | 3.0 | 0.48 | 20% | 0.48 | 0.46 | 55% | 1.4 | Deuxième souffle 97% |
+| plan | mixte | 67.7% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 88% |
+| plan | ligne | 67.7% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 88% |
 | plan | hasard | 59.6% | 4.9 | 0.24 | 34% | 0.24 | 0.66 | 100% | 2.0 | Rotation 41% |
-| révisée, sans l'horaire des offres | glouton | 52.5% | 3.5 | 0.59 | 3% | 0.36 | 0.00 | 4% | 5.9 | Covoiturage 97% |
+| révisée, sans l'horaire des offres | glouton | 52.6% | 3.5 | 0.59 | 3% | 0.36 | 0.00 | 4% | 5.9 | Covoiturage 97% |
 | révisée, sans l'horaire des offres | prudent | 61.3% | 2.7 | 0.82 | 0% | 0.78 | 0.74 | 6% | 7.8 | Deuxième souffle 88% |
-| révisée, sans l'horaire des offres | mixte | 62.2% | 5.1 | 0.65 | 2% | 0.47 | 0.71 | 6% | 7.0 | Covoiturage 91% |
-| révisée, sans l'horaire des offres | ligne | 62.2% | 5.8 | 0.67 | 2% | 0.48 | 0.76 | 6% | 6.0 | Covoiturage 92% |
+| révisée, sans l'horaire des offres | mixte | 62.1% | 5.1 | 0.65 | 2% | 0.47 | 0.71 | 6% | 7.0 | Covoiturage 91% |
+| révisée, sans l'horaire des offres | ligne | 62.2% | 5.8 | 0.67 | 2% | 0.48 | 0.77 | 6% | 6.0 | Covoiturage 92% |
 | révisée, sans l'horaire des offres | hasard | 57.2% | 6.6 | 0.70 | 0% | 0.47 | 0.78 | 3% | 6.0 | Gros porteurs 40% |
-| révisée | glouton | 52.5% | 3.6 | 0.58 | 4% | 0.37 | 0.00 | 5% | 5.3 | Covoiturage 97% |
+| révisée, sac unique, sans horaire | glouton | 52.9% | 3.7 | 0.54 | 7% | 0.49 | 0.00 | 10% | 6.4 | Covoiturage 90% |
+| révisée, sac unique, sans horaire | prudent | 60.8% | 2.4 | 0.85 | 1% | 0.84 | 0.75 | 9% | 7.1 | Deuxième souffle 89% |
+| révisée, sac unique, sans horaire | mixte | 61.8% | 4.9 | 0.62 | 4% | 0.58 | 0.71 | 9% | 6.1 | Covoiturage 91% |
+| révisée, sac unique, sans horaire | ligne | 61.5% | 5.2 | 0.64 | 2% | 0.59 | 0.78 | 11% | 6.4 | Covoiturage 89% |
+| révisée, sac unique, sans horaire | hasard | 56.7% | 6.7 | 0.73 | 0% | 0.73 | 0.75 | 3% | 6.4 | Navette du personnel 40% |
+| révisée | glouton | 52.5% | 3.6 | 0.58 | 4% | 0.38 | 0.00 | 5% | 5.3 | Covoiturage 97% |
 | révisée | prudent | 61.7% | 2.9 | 0.81 | 1% | 0.74 | 0.78 | 8% | 7.0 | Deuxième souffle 82% |
-| révisée | mixte | 62.8% | 5.3 | 0.63 | 3% | 0.48 | 0.72 | 5% | 6.2 | Covoiturage 90% |
-| révisée | ligne | 62.8% | 6.0 | 0.62 | 3% | 0.45 | 0.76 | 7% | 6.0 | Covoiturage 89% |
+| révisée | mixte | 62.9% | 5.3 | 0.63 | 3% | 0.48 | 0.71 | 5% | 6.2 | Covoiturage 90% |
+| révisée | ligne | 62.8% | 6.0 | 0.62 | 2% | 0.45 | 0.76 | 7% | 6.0 | Covoiturage 89% |
 | révisée | hasard | 57.5% | 5.9 | 0.67 | 1% | 0.52 | 0.81 | 5% | 6.2 | Voyage en famille 42% |
-| révisée, Billets de groupe hors marge | glouton | 52.5% | 3.6 | 0.58 | 4% | 0.37 | 0.00 | 5% | 5.3 | Covoiturage 97% |
+| révisée, Billets de groupe hors marge | glouton | 52.5% | 3.6 | 0.58 | 4% | 0.38 | 0.00 | 5% | 5.3 | Covoiturage 97% |
 | révisée, Billets de groupe hors marge | prudent | 64.5% | 3.1 | 0.79 | 1% | 0.72 | 0.75 | 8% | 6.2 | Deuxième souffle 82% |
 | révisée, Billets de groupe hors marge | mixte | 65.9% | 5.5 | 0.62 | 3% | 0.47 | 0.70 | 6% | 5.4 | Covoiturage 89% |
 | révisée, Billets de groupe hors marge | ligne | 64.7% | 6.2 | 0.62 | 3% | 0.45 | 0.74 | 7% | 5.6 | Covoiturage 90% |
 | révisée, Billets de groupe hors marge | hasard | 59.1% | 6.1 | 0.67 | 1% | 0.54 | 0.80 | 5% | 6.3 | Covoiturage 40% |
 
-## Sensibilité : m2_f03
-Modèle, proposition révisée (facteur des conditions 0.3, un point = 2.0 tickets) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
+## Sensibilité : m3_f03
+Modèle, proposition révisée (facteur des conditions 0.3, un point = 2.0 tickets, reliques communes plafonnées à 3) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
 
 | Catalogue | Politique | réussite | reliques tenues | V1 | V1 < 0,25 | V1 à décor égal | V1 jeu | V2 | V3 | V6 : la plus prise |
 |---|---|---|---|---|---|---|---|---|---|---|
-| plan | glouton | 52.4% | 3.0 | 0.20 | 40% | 0.18 | 0.00 | 83% | 1.1 | Gros porteurs 95% |
-| plan | prudent | 65.6% | 3.0 | 0.50 | 19% | 0.49 | 0.48 | 55% | 1.4 | Deuxième souffle 97% |
-| plan | mixte | 67.0% | 4.3 | 0.25 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
-| plan | ligne | 67.0% | 4.3 | 0.25 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
+| plan | glouton | 51.8% | 3.8 | 0.09 | 64% | 0.08 | 0.00 | 100% | 1.8 | Gros porteurs 95% |
+| plan | prudent | 67.0% | 3.0 | 0.48 | 20% | 0.49 | 0.46 | 56% | 1.4 | Deuxième souffle 97% |
+| plan | mixte | 68.0% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 87% |
+| plan | ligne | 68.0% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 87% |
 | plan | hasard | 58.8% | 4.9 | 0.24 | 35% | 0.24 | 0.65 | 100% | 2.0 | Covoiturage 42% |
 | révisée, sans l'horaire des offres | glouton | 52.5% | 3.0 | 0.56 | 5% | 0.40 | 0.00 | 9% | 4.2 | Covoiturage 99% |
 | révisée, sans l'horaire des offres | prudent | 61.2% | 2.7 | 0.81 | 1% | 0.79 | 0.75 | 7% | 7.8 | Deuxième souffle 89% |
 | révisée, sans l'horaire des offres | mixte | 62.7% | 4.4 | 0.65 | 2% | 0.53 | 0.71 | 7% | 4.8 | Covoiturage 94% |
 | révisée, sans l'horaire des offres | ligne | 62.5% | 5.0 | 0.67 | 2% | 0.53 | 0.76 | 6% | 6.2 | Covoiturage 95% |
 | révisée, sans l'horaire des offres | hasard | 57.5% | 6.6 | 0.71 | 0% | 0.47 | 0.78 | 3% | 5.9 | Gros porteurs 40% |
+| révisée, sac unique, sans horaire | glouton | 52.3% | 2.9 | 0.57 | 5% | 0.54 | 0.00 | 11% | 5.0 | Covoiturage 93% |
+| révisée, sac unique, sans horaire | prudent | 60.8% | 2.4 | 0.85 | 1% | 0.83 | 0.76 | 9% | 7.0 | Deuxième souffle 87% |
+| révisée, sac unique, sans horaire | mixte | 61.4% | 4.1 | 0.63 | 4% | 0.62 | 0.70 | 11% | 4.7 | Covoiturage 95% |
+| révisée, sac unique, sans horaire | ligne | 61.5% | 4.4 | 0.65 | 2% | 0.63 | 0.75 | 11% | 5.5 | Covoiturage 95% |
+| révisée, sac unique, sans horaire | hasard | 56.3% | 6.6 | 0.73 | 0% | 0.73 | 0.74 | 4% | 6.4 | Navette du personnel 40% |
 | révisée | glouton | 52.7% | 3.1 | 0.56 | 4% | 0.42 | 0.00 | 8% | 3.9 | Covoiturage 100% |
 | révisée | prudent | 62.0% | 2.9 | 0.79 | 1% | 0.73 | 0.77 | 9% | 7.1 | Deuxième souffle 82% |
 | révisée | mixte | 63.3% | 4.7 | 0.62 | 5% | 0.50 | 0.67 | 8% | 4.7 | Covoiturage 95% |
@@ -52,73 +64,88 @@ Modèle, proposition révisée (facteur des conditions 0.3, un point = 2.0 ticke
 | révisée, Billets de groupe hors marge | ligne | 64.5% | 5.5 | 0.62 | 4% | 0.50 | 0.72 | 9% | 5.5 | Covoiturage 93% |
 | révisée, Billets de groupe hors marge | hasard | 59.2% | 6.1 | 0.68 | 1% | 0.55 | 0.80 | 5% | 6.2 | Plan du gardien 41% |
 
-## Sensibilité : m2_f08
-Modèle, proposition révisée (facteur des conditions 0.8, un point = 2.0 tickets) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
+## Sensibilité : m3_f08
+Modèle, proposition révisée (facteur des conditions 0.8, un point = 2.0 tickets, reliques communes plafonnées à 3) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
 
 | Catalogue | Politique | réussite | reliques tenues | V1 | V1 < 0,25 | V1 à décor égal | V1 jeu | V2 | V3 | V6 : la plus prise |
 |---|---|---|---|---|---|---|---|---|---|---|
-| plan | glouton | 52.4% | 3.0 | 0.20 | 40% | 0.18 | 0.00 | 83% | 1.1 | Gros porteurs 95% |
-| plan | prudent | 65.6% | 3.0 | 0.50 | 19% | 0.49 | 0.48 | 55% | 1.4 | Deuxième souffle 97% |
-| plan | mixte | 67.0% | 4.3 | 0.25 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
-| plan | ligne | 67.0% | 4.3 | 0.25 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
+| plan | glouton | 51.8% | 3.8 | 0.09 | 64% | 0.08 | 0.00 | 100% | 1.8 | Gros porteurs 95% |
+| plan | prudent | 67.0% | 3.0 | 0.48 | 20% | 0.49 | 0.46 | 56% | 1.4 | Deuxième souffle 97% |
+| plan | mixte | 68.0% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 87% |
+| plan | ligne | 68.0% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 87% |
 | plan | hasard | 58.8% | 4.9 | 0.24 | 35% | 0.24 | 0.65 | 100% | 2.0 | Covoiturage 42% |
-| révisée, sans l'horaire des offres | glouton | 52.4% | 3.7 | 0.59 | 4% | 0.32 | 0.00 | 4% | 6.0 | Covoiturage 92% |
+| révisée, sans l'horaire des offres | glouton | 52.3% | 3.7 | 0.59 | 4% | 0.33 | 0.00 | 5% | 6.0 | Covoiturage 92% |
 | révisée, sans l'horaire des offres | prudent | 61.4% | 2.7 | 0.82 | 0% | 0.79 | 0.74 | 6% | 7.8 | Deuxième souffle 89% |
 | révisée, sans l'horaire des offres | mixte | 61.7% | 5.2 | 0.65 | 2% | 0.45 | 0.72 | 4% | 7.1 | Covoiturage 89% |
-| révisée, sans l'horaire des offres | ligne | 62.4% | 6.1 | 0.67 | 1% | 0.45 | 0.77 | 5% | 5.7 | Covoiturage 87% |
+| révisée, sans l'horaire des offres | ligne | 62.4% | 6.1 | 0.67 | 1% | 0.44 | 0.77 | 5% | 5.7 | Covoiturage 87% |
 | révisée, sans l'horaire des offres | hasard | 57.5% | 6.6 | 0.71 | 0% | 0.47 | 0.78 | 3% | 5.9 | Gros porteurs 40% |
-| révisée | glouton | 52.1% | 3.7 | 0.58 | 4% | 0.37 | 0.00 | 4% | 5.4 | Gros porteurs 97% |
+| révisée, sac unique, sans horaire | glouton | 52.7% | 4.0 | 0.51 | 9% | 0.46 | 0.00 | 9% | 6.5 | Covoiturage 88% |
+| révisée, sac unique, sans horaire | prudent | 60.8% | 2.4 | 0.86 | 1% | 0.84 | 0.76 | 9% | 7.1 | Deuxième souffle 87% |
+| révisée, sac unique, sans horaire | mixte | 61.6% | 5.2 | 0.59 | 4% | 0.54 | 0.72 | 9% | 6.3 | Covoiturage 87% |
+| révisée, sac unique, sans horaire | ligne | 62.0% | 5.6 | 0.62 | 2% | 0.56 | 0.79 | 10% | 6.4 | Covoiturage 85% |
+| révisée, sac unique, sans horaire | hasard | 56.3% | 6.6 | 0.73 | 0% | 0.73 | 0.74 | 4% | 6.4 | Navette du personnel 40% |
+| révisée | glouton | 52.0% | 3.7 | 0.58 | 5% | 0.36 | 0.00 | 4% | 5.4 | Gros porteurs 97% |
 | révisée | prudent | 61.8% | 2.9 | 0.82 | 1% | 0.75 | 0.79 | 7% | 6.9 | Deuxième souffle 82% |
-| révisée | mixte | 63.3% | 5.4 | 0.62 | 3% | 0.45 | 0.70 | 6% | 6.0 | Gros porteurs 89% |
-| révisée | ligne | 63.2% | 6.2 | 0.61 | 3% | 0.43 | 0.77 | 8% | 5.8 | Gros porteurs 91% |
+| révisée | mixte | 63.2% | 5.4 | 0.62 | 3% | 0.45 | 0.70 | 6% | 5.9 | Gros porteurs 89% |
+| révisée | ligne | 62.8% | 6.2 | 0.61 | 2% | 0.43 | 0.76 | 7% | 5.7 | Gros porteurs 89% |
 | révisée | hasard | 58.2% | 5.9 | 0.67 | 1% | 0.53 | 0.81 | 5% | 6.0 | Voyage en famille 42% |
-| révisée, Billets de groupe hors marge | glouton | 52.1% | 3.7 | 0.58 | 4% | 0.37 | 0.00 | 4% | 5.4 | Gros porteurs 97% |
+| révisée, Billets de groupe hors marge | glouton | 52.0% | 3.7 | 0.58 | 5% | 0.36 | 0.00 | 4% | 5.4 | Gros porteurs 97% |
 | révisée, Billets de groupe hors marge | prudent | 64.8% | 3.1 | 0.81 | 1% | 0.72 | 0.76 | 8% | 6.2 | Deuxième souffle 82% |
-| révisée, Billets de groupe hors marge | mixte | 65.1% | 5.7 | 0.62 | 3% | 0.45 | 0.72 | 6% | 5.3 | Gros porteurs 90% |
-| révisée, Billets de groupe hors marge | ligne | 65.9% | 6.5 | 0.61 | 3% | 0.44 | 0.72 | 7% | 5.4 | Gros porteurs 87% |
+| révisée, Billets de groupe hors marge | mixte | 65.1% | 5.7 | 0.63 | 3% | 0.45 | 0.73 | 6% | 5.2 | Gros porteurs 89% |
+| révisée, Billets de groupe hors marge | ligne | 65.7% | 6.5 | 0.61 | 3% | 0.44 | 0.73 | 7% | 5.5 | Gros porteurs 87% |
 | révisée, Billets de groupe hors marge | hasard | 59.2% | 6.1 | 0.68 | 1% | 0.55 | 0.80 | 5% | 6.2 | Plan du gardien 41% |
 
-## Sensibilité : m2_p1
-Modèle, proposition révisée (facteur des conditions 0.5, un point = 1.0 tickets) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
+## Sensibilité : m3_p1
+Modèle, proposition révisée (facteur des conditions 0.5, un point = 1.0 tickets, reliques communes plafonnées à 3) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
 
 | Catalogue | Politique | réussite | reliques tenues | V1 | V1 < 0,25 | V1 à décor égal | V1 jeu | V2 | V3 | V6 : la plus prise |
 |---|---|---|---|---|---|---|---|---|---|---|
-| plan | glouton | 52.4% | 3.0 | 0.20 | 40% | 0.18 | 0.00 | 83% | 1.1 | Gros porteurs 95% |
-| plan | prudent | 65.6% | 3.0 | 0.50 | 19% | 0.49 | 0.48 | 55% | 1.4 | Deuxième souffle 97% |
-| plan | mixte | 66.7% | 4.3 | 0.24 | 58% | 0.21 | 0.39 | 100% | 1.1 | Gros porteurs 92% |
-| plan | ligne | 66.7% | 4.3 | 0.24 | 58% | 0.21 | 0.39 | 100% | 1.1 | Gros porteurs 92% |
+| plan | glouton | 51.8% | 3.8 | 0.09 | 64% | 0.08 | 0.00 | 100% | 1.8 | Gros porteurs 95% |
+| plan | prudent | 67.0% | 3.0 | 0.48 | 20% | 0.49 | 0.46 | 56% | 1.4 | Deuxième souffle 97% |
+| plan | mixte | 68.0% | 5.0 | 0.14 | 59% | 0.13 | 0.41 | 100% | 1.7 | Gros porteurs 94% |
+| plan | ligne | 68.0% | 5.0 | 0.14 | 59% | 0.13 | 0.41 | 100% | 1.7 | Gros porteurs 94% |
 | plan | hasard | 58.8% | 4.9 | 0.24 | 35% | 0.24 | 0.65 | 100% | 2.0 | Covoiturage 42% |
-| révisée, sans l'horaire des offres | glouton | 52.7% | 3.6 | 0.59 | 3% | 0.36 | 0.00 | 4% | 5.7 | Covoiturage 96% |
+| révisée, sans l'horaire des offres | glouton | 52.7% | 3.6 | 0.59 | 3% | 0.36 | 0.00 | 4% | 5.6 | Covoiturage 96% |
 | révisée, sans l'horaire des offres | prudent | 61.4% | 2.7 | 0.81 | 0% | 0.78 | 0.74 | 6% | 7.8 | Deuxième souffle 90% |
-| révisée, sans l'horaire des offres | mixte | 63.5% | 5.0 | 0.64 | 2% | 0.47 | 0.72 | 6% | 6.9 | Covoiturage 95% |
-| révisée, sans l'horaire des offres | ligne | 63.1% | 5.4 | 0.68 | 2% | 0.50 | 0.79 | 6% | 6.9 | Covoiturage 95% |
+| révisée, sans l'horaire des offres | mixte | 63.3% | 5.0 | 0.65 | 2% | 0.47 | 0.72 | 6% | 6.9 | Covoiturage 95% |
+| révisée, sans l'horaire des offres | ligne | 63.0% | 5.4 | 0.68 | 2% | 0.50 | 0.79 | 5% | 6.9 | Covoiturage 95% |
 | révisée, sans l'horaire des offres | hasard | 57.5% | 6.6 | 0.71 | 0% | 0.47 | 0.78 | 3% | 5.9 | Gros porteurs 40% |
+| révisée, sac unique, sans horaire | glouton | 53.0% | 3.7 | 0.54 | 6% | 0.50 | 0.00 | 10% | 6.3 | Covoiturage 91% |
+| révisée, sac unique, sans horaire | prudent | 60.8% | 2.4 | 0.85 | 1% | 0.84 | 0.76 | 9% | 7.0 | Deuxième souffle 87% |
+| révisée, sac unique, sans horaire | mixte | 62.1% | 4.8 | 0.62 | 3% | 0.58 | 0.74 | 7% | 6.2 | Covoiturage 92% |
+| révisée, sac unique, sans horaire | ligne | 61.7% | 5.0 | 0.63 | 2% | 0.59 | 0.77 | 10% | 6.1 | Covoiturage 91% |
+| révisée, sac unique, sans horaire | hasard | 56.3% | 6.6 | 0.73 | 0% | 0.73 | 0.74 | 4% | 6.4 | Navette du personnel 40% |
 | révisée | glouton | 52.3% | 3.5 | 0.58 | 4% | 0.38 | 0.00 | 5% | 5.3 | Covoiturage 97% |
 | révisée | prudent | 61.8% | 2.9 | 0.81 | 2% | 0.74 | 0.79 | 8% | 6.9 | Deuxième souffle 82% |
 | révisée | mixte | 64.5% | 5.2 | 0.58 | 3% | 0.43 | 0.68 | 7% | 6.2 | Covoiturage 94% |
-| révisée | ligne | 64.6% | 5.5 | 0.66 | 2% | 0.49 | 0.77 | 7% | 6.7 | Voyage en famille 93% |
+| révisée | ligne | 64.5% | 5.5 | 0.66 | 2% | 0.49 | 0.77 | 7% | 6.6 | Voyage en famille 93% |
 | révisée | hasard | 58.2% | 5.9 | 0.67 | 1% | 0.53 | 0.81 | 5% | 6.0 | Voyage en famille 42% |
 | révisée, Billets de groupe hors marge | glouton | 52.3% | 3.5 | 0.58 | 4% | 0.38 | 0.00 | 5% | 5.3 | Covoiturage 97% |
 | révisée, Billets de groupe hors marge | prudent | 64.6% | 3.1 | 0.80 | 1% | 0.73 | 0.76 | 9% | 6.2 | Deuxième souffle 81% |
 | révisée, Billets de groupe hors marge | mixte | 66.5% | 5.4 | 0.59 | 4% | 0.45 | 0.69 | 7% | 5.8 | Voyage en famille 94% |
-| révisée, Billets de groupe hors marge | ligne | 66.2% | 5.8 | 0.65 | 3% | 0.49 | 0.75 | 6% | 5.3 | Covoiturage 94% |
+| révisée, Billets de groupe hors marge | ligne | 66.3% | 5.8 | 0.66 | 3% | 0.49 | 0.75 | 6% | 5.4 | Covoiturage 94% |
 | révisée, Billets de groupe hors marge | hasard | 59.2% | 6.1 | 0.68 | 1% | 0.55 | 0.80 | 5% | 6.2 | Plan du gardien 41% |
 
-## Sensibilité : m2_p4
-Modèle, proposition révisée (facteur des conditions 0.5, un point = 4.0 tickets) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
+## Sensibilité : m3_p4
+Modèle, proposition révisée (facteur des conditions 0.5, un point = 4.0 tickets, reliques communes plafonnées à 3) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
 
 | Catalogue | Politique | réussite | reliques tenues | V1 | V1 < 0,25 | V1 à décor égal | V1 jeu | V2 | V3 | V6 : la plus prise |
 |---|---|---|---|---|---|---|---|---|---|---|
-| plan | glouton | 52.4% | 3.0 | 0.20 | 40% | 0.18 | 0.00 | 83% | 1.1 | Gros porteurs 95% |
-| plan | prudent | 65.6% | 3.0 | 0.50 | 19% | 0.49 | 0.48 | 55% | 1.4 | Deuxième souffle 97% |
-| plan | mixte | 63.7% | 4.3 | 0.30 | 41% | 0.27 | 0.57 | 100% | 1.1 | Deuxième souffle 95% |
-| plan | ligne | 63.7% | 4.3 | 0.30 | 41% | 0.27 | 0.57 | 100% | 1.1 | Deuxième souffle 95% |
+| plan | glouton | 51.8% | 3.8 | 0.09 | 64% | 0.08 | 0.00 | 100% | 1.8 | Gros porteurs 95% |
+| plan | prudent | 67.0% | 3.0 | 0.48 | 20% | 0.49 | 0.46 | 56% | 1.4 | Deuxième souffle 97% |
+| plan | mixte | 65.9% | 5.0 | 0.16 | 52% | 0.16 | 0.48 | 100% | 1.5 | Deuxième souffle 93% |
+| plan | ligne | 65.9% | 5.0 | 0.16 | 52% | 0.16 | 0.48 | 100% | 1.5 | Deuxième souffle 93% |
 | plan | hasard | 58.8% | 4.9 | 0.24 | 35% | 0.24 | 0.65 | 100% | 2.0 | Covoiturage 42% |
-| révisée, sans l'horaire des offres | glouton | 52.7% | 3.6 | 0.59 | 3% | 0.36 | 0.00 | 4% | 5.7 | Covoiturage 96% |
+| révisée, sans l'horaire des offres | glouton | 52.7% | 3.6 | 0.59 | 3% | 0.36 | 0.00 | 4% | 5.6 | Covoiturage 96% |
 | révisée, sans l'horaire des offres | prudent | 61.4% | 2.7 | 0.81 | 0% | 0.78 | 0.74 | 6% | 7.8 | Deuxième souffle 90% |
-| révisée, sans l'horaire des offres | mixte | 59.5% | 5.6 | 0.67 | 1% | 0.49 | 0.80 | 6% | 5.5 | Covoiturage 90% |
-| révisée, sans l'horaire des offres | ligne | 59.8% | 6.1 | 0.68 | 1% | 0.48 | 0.79 | 7% | 5.4 | Covoiturage 90% |
+| révisée, sans l'horaire des offres | mixte | 59.7% | 5.6 | 0.67 | 1% | 0.50 | 0.80 | 5% | 5.5 | Covoiturage 90% |
+| révisée, sans l'horaire des offres | ligne | 59.5% | 6.1 | 0.68 | 1% | 0.48 | 0.79 | 6% | 5.3 | Covoiturage 90% |
 | révisée, sans l'horaire des offres | hasard | 57.5% | 6.6 | 0.71 | 0% | 0.47 | 0.78 | 3% | 5.9 | Gros porteurs 40% |
+| révisée, sac unique, sans horaire | glouton | 53.0% | 3.7 | 0.54 | 6% | 0.50 | 0.00 | 10% | 6.3 | Covoiturage 91% |
+| révisée, sac unique, sans horaire | prudent | 60.8% | 2.4 | 0.85 | 1% | 0.84 | 0.76 | 9% | 7.0 | Deuxième souffle 87% |
+| révisée, sac unique, sans horaire | mixte | 59.2% | 5.2 | 0.64 | 1% | 0.60 | 0.81 | 8% | 5.8 | Covoiturage 92% |
+| révisée, sac unique, sans horaire | ligne | 58.4% | 5.6 | 0.66 | 1% | 0.61 | 0.84 | 9% | 5.8 | Covoiturage 90% |
+| révisée, sac unique, sans horaire | hasard | 56.3% | 6.6 | 0.73 | 0% | 0.73 | 0.74 | 4% | 6.4 | Navette du personnel 40% |
 | révisée | glouton | 52.3% | 3.5 | 0.58 | 4% | 0.38 | 0.00 | 5% | 5.3 | Covoiturage 97% |
 | révisée | prudent | 61.8% | 2.9 | 0.81 | 2% | 0.74 | 0.79 | 8% | 6.9 | Deuxième souffle 82% |
 | révisée | mixte | 60.2% | 5.7 | 0.67 | 2% | 0.51 | 0.79 | 7% | 5.4 | Covoiturage 89% |
@@ -127,57 +154,67 @@ Modèle, proposition révisée (facteur des conditions 0.5, un point = 4.0 ticke
 | révisée, Billets de groupe hors marge | glouton | 52.3% | 3.5 | 0.58 | 4% | 0.38 | 0.00 | 5% | 5.3 | Covoiturage 97% |
 | révisée, Billets de groupe hors marge | prudent | 64.6% | 3.1 | 0.80 | 1% | 0.73 | 0.76 | 9% | 6.2 | Deuxième souffle 81% |
 | révisée, Billets de groupe hors marge | mixte | 61.7% | 5.9 | 0.67 | 2% | 0.53 | 0.77 | 7% | 5.1 | Covoiturage 88% |
-| révisée, Billets de groupe hors marge | ligne | 62.3% | 6.7 | 0.65 | 2% | 0.46 | 0.78 | 7% | 5.4 | Voyage en famille 87% |
+| révisée, Billets de groupe hors marge | ligne | 62.1% | 6.7 | 0.65 | 2% | 0.46 | 0.78 | 8% | 5.3 | Voyage en famille 86% |
 | révisée, Billets de groupe hors marge | hasard | 59.2% | 6.1 | 0.68 | 1% | 0.55 | 0.80 | 5% | 6.2 | Plan du gardien 41% |
 
-## Sensibilité : m2_c2
+## Sensibilité : m3_c2
 Modèle, proposition révisée (facteur des conditions 0.5, un point = 2.0 tickets, reliques communes plafonnées à 2) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
 
 | Catalogue | Politique | réussite | reliques tenues | V1 | V1 < 0,25 | V1 à décor égal | V1 jeu | V2 | V3 | V6 : la plus prise |
 |---|---|---|---|---|---|---|---|---|---|---|
-| plan | glouton | 52.4% | 3.0 | 0.20 | 40% | 0.18 | 0.00 | 83% | 1.1 | Gros porteurs 95% |
-| plan | prudent | 65.6% | 3.0 | 0.50 | 19% | 0.49 | 0.48 | 55% | 1.4 | Deuxième souffle 97% |
-| plan | mixte | 67.0% | 4.3 | 0.25 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
-| plan | ligne | 67.0% | 4.3 | 0.25 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
+| plan | glouton | 51.8% | 3.8 | 0.09 | 64% | 0.08 | 0.00 | 100% | 1.8 | Gros porteurs 95% |
+| plan | prudent | 67.0% | 3.0 | 0.48 | 20% | 0.49 | 0.46 | 56% | 1.4 | Deuxième souffle 97% |
+| plan | mixte | 68.0% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 87% |
+| plan | ligne | 68.0% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 87% |
 | plan | hasard | 58.8% | 4.9 | 0.24 | 35% | 0.24 | 0.65 | 100% | 2.0 | Covoiturage 42% |
-| révisée, sans l'horaire des offres | glouton | 52.6% | 3.6 | 0.60 | 3% | 0.36 | 0.00 | 4% | 5.9 | Voyage en famille 89% |
+| révisée, sans l'horaire des offres | glouton | 52.7% | 3.6 | 0.60 | 3% | 0.37 | 0.00 | 4% | 5.9 | Covoiturage 89% |
 | révisée, sans l'horaire des offres | prudent | 61.4% | 2.7 | 0.82 | 0% | 0.79 | 0.74 | 6% | 7.8 | Deuxième souffle 89% |
-| révisée, sans l'horaire des offres | mixte | 62.2% | 5.0 | 0.66 | 2% | 0.48 | 0.72 | 5% | 7.1 | Covoiturage 79% |
+| révisée, sans l'horaire des offres | mixte | 62.2% | 5.0 | 0.66 | 2% | 0.49 | 0.72 | 5% | 7.1 | Covoiturage 79% |
 | révisée, sans l'horaire des offres | ligne | 62.1% | 5.8 | 0.68 | 1% | 0.48 | 0.77 | 6% | 6.0 | Voyage en famille 80% |
 | révisée, sans l'horaire des offres | hasard | 57.5% | 6.6 | 0.71 | 0% | 0.47 | 0.78 | 3% | 5.9 | Gros porteurs 40% |
+| révisée, sac unique, sans horaire | glouton | 52.9% | 3.6 | 0.58 | 5% | 0.52 | 0.00 | 7% | 6.4 | Voyage en famille 77% |
+| révisée, sac unique, sans horaire | prudent | 60.8% | 2.4 | 0.86 | 1% | 0.84 | 0.76 | 9% | 6.9 | Deuxième souffle 87% |
+| révisée, sac unique, sans horaire | mixte | 62.2% | 4.7 | 0.64 | 3% | 0.62 | 0.68 | 8% | 6.0 | Deuxième souffle 83% |
+| révisée, sac unique, sans horaire | ligne | 61.7% | 5.1 | 0.66 | 2% | 0.62 | 0.79 | 9% | 6.1 | Deuxième souffle 82% |
+| révisée, sac unique, sans horaire | hasard | 56.3% | 6.6 | 0.73 | 0% | 0.73 | 0.74 | 4% | 6.4 | Navette du personnel 40% |
 | révisée | glouton | 51.5% | 3.5 | 0.59 | 4% | 0.39 | 0.00 | 5% | 5.5 | Voyage en famille 99% |
 | révisée | prudent | 61.9% | 2.9 | 0.82 | 1% | 0.76 | 0.78 | 7% | 7.1 | Deuxième souffle 83% |
-| révisée | mixte | 63.6% | 5.3 | 0.63 | 3% | 0.48 | 0.71 | 6% | 6.2 | Voyage en famille 92% |
+| révisée | mixte | 63.6% | 5.3 | 0.63 | 3% | 0.48 | 0.71 | 6% | 6.2 | Voyage en famille 91% |
 | révisée | ligne | 62.1% | 6.1 | 0.62 | 2% | 0.45 | 0.76 | 6% | 5.7 | Voyage en famille 92% |
 | révisée | hasard | 58.2% | 5.9 | 0.67 | 1% | 0.53 | 0.81 | 5% | 6.0 | Voyage en famille 42% |
 | révisée, Billets de groupe hors marge | glouton | 51.5% | 3.5 | 0.59 | 4% | 0.39 | 0.00 | 5% | 5.5 | Voyage en famille 99% |
 | révisée, Billets de groupe hors marge | prudent | 64.5% | 3.1 | 0.81 | 1% | 0.74 | 0.76 | 8% | 6.3 | Deuxième souffle 83% |
-| révisée, Billets de groupe hors marge | mixte | 66.2% | 5.5 | 0.63 | 3% | 0.47 | 0.70 | 5% | 4.8 | Voyage en famille 90% |
+| révisée, Billets de groupe hors marge | mixte | 66.2% | 5.5 | 0.63 | 3% | 0.47 | 0.69 | 5% | 4.9 | Voyage en famille 90% |
 | révisée, Billets de groupe hors marge | ligne | 65.2% | 6.3 | 0.62 | 2% | 0.45 | 0.73 | 7% | 5.5 | Voyage en famille 91% |
 | révisée, Billets de groupe hors marge | hasard | 59.2% | 6.1 | 0.68 | 1% | 0.55 | 0.80 | 5% | 6.2 | Plan du gardien 41% |
 
-## Sensibilité : m2_c1
+## Sensibilité : m3_c1
 Modèle, proposition révisée (facteur des conditions 0.5, un point = 2.0 tickets, reliques communes plafonnées à 1) : 1000 Tournées par catalogue et par politique, niveaux tirés parmi 160 runs mesurées.
 
 | Catalogue | Politique | réussite | reliques tenues | V1 | V1 < 0,25 | V1 à décor égal | V1 jeu | V2 | V3 | V6 : la plus prise |
 |---|---|---|---|---|---|---|---|---|---|---|
-| plan | glouton | 52.4% | 3.0 | 0.20 | 40% | 0.18 | 0.00 | 83% | 1.1 | Gros porteurs 95% |
-| plan | prudent | 65.6% | 3.0 | 0.50 | 19% | 0.49 | 0.48 | 55% | 1.4 | Deuxième souffle 97% |
-| plan | mixte | 67.0% | 4.3 | 0.25 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
-| plan | ligne | 67.0% | 4.3 | 0.25 | 56% | 0.22 | 0.40 | 100% | 1.1 | Gros porteurs 87% |
+| plan | glouton | 51.8% | 3.8 | 0.09 | 64% | 0.08 | 0.00 | 100% | 1.8 | Gros porteurs 95% |
+| plan | prudent | 67.0% | 3.0 | 0.48 | 20% | 0.49 | 0.46 | 56% | 1.4 | Deuxième souffle 97% |
+| plan | mixte | 68.0% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 87% |
+| plan | ligne | 68.0% | 5.0 | 0.12 | 65% | 0.12 | 0.35 | 100% | 1.6 | Gros porteurs 87% |
 | plan | hasard | 58.8% | 4.9 | 0.24 | 35% | 0.24 | 0.65 | 100% | 2.0 | Covoiturage 42% |
 | révisée, sans l'horaire des offres | glouton | 51.6% | 3.2 | 0.71 | 1% | 0.45 | 0.00 | 3% | 6.8 | Voyage en famille 93% |
 | révisée, sans l'horaire des offres | prudent | 61.4% | 2.7 | 0.83 | 0% | 0.79 | 0.74 | 6% | 7.9 | Deuxième souffle 89% |
-| révisée, sans l'horaire des offres | mixte | 62.1% | 4.6 | 0.73 | 1% | 0.55 | 0.70 | 3% | 6.9 | Voyage en famille 84% |
-| révisée, sans l'horaire des offres | ligne | 62.6% | 5.5 | 0.74 | 1% | 0.54 | 0.78 | 3% | 5.9 | Voyage en famille 87% |
+| révisée, sans l'horaire des offres | mixte | 62.1% | 4.6 | 0.73 | 1% | 0.55 | 0.71 | 3% | 6.9 | Voyage en famille 83% |
+| révisée, sans l'horaire des offres | ligne | 62.8% | 5.5 | 0.74 | 1% | 0.55 | 0.78 | 3% | 6.0 | Voyage en famille 87% |
 | révisée, sans l'horaire des offres | hasard | 57.5% | 6.6 | 0.71 | 0% | 0.47 | 0.78 | 3% | 5.9 | Gros porteurs 40% |
+| révisée, sac unique, sans horaire | glouton | 53.4% | 3.3 | 0.65 | 2% | 0.58 | 0.00 | 6% | 6.5 | Voyage en famille 76% |
+| révisée, sac unique, sans horaire | prudent | 60.8% | 2.4 | 0.86 | 1% | 0.84 | 0.76 | 9% | 6.9 | Deuxième souffle 87% |
+| révisée, sac unique, sans horaire | mixte | 62.0% | 4.5 | 0.68 | 2% | 0.64 | 0.71 | 5% | 5.9 | Deuxième souffle 83% |
+| révisée, sac unique, sans horaire | ligne | 61.9% | 4.9 | 0.71 | 1% | 0.66 | 0.77 | 6% | 6.1 | Deuxième souffle 85% |
+| révisée, sac unique, sans horaire | hasard | 56.3% | 6.6 | 0.73 | 0% | 0.73 | 0.74 | 4% | 6.4 | Navette du personnel 40% |
 | révisée | glouton | 51.9% | 3.4 | 0.68 | 1% | 0.45 | 0.00 | 3% | 5.9 | Voyage en famille 99% |
 | révisée | prudent | 61.4% | 2.9 | 0.85 | 1% | 0.78 | 0.80 | 6% | 7.3 | Deuxième souffle 85% |
 | révisée | mixte | 62.7% | 4.9 | 0.68 | 3% | 0.51 | 0.70 | 5% | 6.3 | Voyage en famille 93% |
-| révisée | ligne | 63.1% | 5.8 | 0.69 | 2% | 0.51 | 0.76 | 5% | 5.6 | Voyage en famille 93% |
+| révisée | ligne | 62.9% | 5.8 | 0.69 | 2% | 0.50 | 0.76 | 5% | 5.6 | Voyage en famille 93% |
 | révisée | hasard | 58.2% | 5.9 | 0.67 | 1% | 0.53 | 0.81 | 5% | 6.0 | Voyage en famille 42% |
 | révisée, Billets de groupe hors marge | glouton | 51.9% | 3.4 | 0.68 | 1% | 0.45 | 0.00 | 3% | 5.9 | Voyage en famille 99% |
 | révisée, Billets de groupe hors marge | prudent | 65.2% | 3.0 | 0.83 | 1% | 0.75 | 0.76 | 6% | 6.3 | Deuxième souffle 85% |
-| révisée, Billets de groupe hors marge | mixte | 65.4% | 5.1 | 0.69 | 2% | 0.52 | 0.67 | 4% | 4.9 | Gros porteurs 92% |
-| révisée, Billets de groupe hors marge | ligne | 64.8% | 6.1 | 0.68 | 1% | 0.51 | 0.73 | 6% | 5.3 | Voyage en famille 92% |
+| révisée, Billets de groupe hors marge | mixte | 65.4% | 5.1 | 0.69 | 2% | 0.53 | 0.67 | 4% | 4.9 | Gros porteurs 92% |
+| révisée, Billets de groupe hors marge | ligne | 65.2% | 6.1 | 0.68 | 1% | 0.51 | 0.73 | 6% | 5.3 | Voyage en famille 92% |
 | révisée, Billets de groupe hors marge | hasard | 59.2% | 6.1 | 0.68 | 1% | 0.55 | 0.80 | 5% | 6.2 | Plan du gardien 41% |

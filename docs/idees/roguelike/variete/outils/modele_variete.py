@@ -129,6 +129,8 @@ relic("Jour de marché", "marche", "gain", tickets=lambda b: b["colors"] if b["c
 relic("Double aimant", "marche", "outil", human=2.0, home="marche")
 
 LINE_FACTOR = 0.5  # v2 : part des événements qui remplissent la condition de jeu [estimation]
+# Deux reliques qui ne peuvent jamais payer le même départ : un bus n'est jamais une voiture de garage.
+NEVER_SAME_DEPARTURE = {frozenset(("Gros porteurs", "Navette du personnel"))}
 
 
 def build_v2():
@@ -153,7 +155,7 @@ def build_v2():
     relic("Ouvreur", "stade", "gain", tickets=lambda b: 4 * b["barriers"] * f(),
           trig=lambda b: f() * b["barriers"] / max(1, veh(b)), home="stade")
     relic("Supporters", "stade", "outil", human=1.0, home="stade")
-    # Zone : un garage vidé avant la mi-file rapporte 3 tickets
+    # Zone : la dernière voiture d'un garage, si elle part avant la mi-file, rapporte 3 tickets
     relic("Navette du personnel", "zone", "gain", tickets=lambda b: 3 * b["garages"] * f(),
           trig=lambda b: f() * b["garages"] / max(1, veh(b)), home="zone")
     relic("Plan du gardien", "zone", "outil", human=1.0, home="zone")
@@ -174,6 +176,8 @@ CATALOGUES_V2 = {
                  decor_bag=False, corresp=False, one_margin_all=True),
     "révisée, sans l'horaire des offres": dict(relics=None, decor_bag=True, corresp=True, one_margin_all=False,
                                                souffle_quartier=True, levee_is_margin=True),
+    "révisée, sac unique, sans horaire": dict(relics=None, decor_bag=False, corresp=True, one_margin_all=False,
+                                              souffle_quartier=True, levee_is_margin=True),
     "révisée": dict(relics=None, decor_bag=True, corresp=True, one_margin_all=False, souffle_quartier=True,
                     levee_is_margin=True, timing=True),
     "révisée, Billets de groupe hors marge": dict(relics=None, decor_bag=True, corresp=True, one_margin_all=False,
@@ -194,7 +198,8 @@ CATALOGUES = {
                                      souffle_quartier=True, levee_is_margin=True),
 }
 LINE_OF_PLAN = {"Gros porteurs": "convoi", "Rotation": "sobre"}
-PLAN_TICKETS = {"Gros porteurs": lambda b: 2 * b["buses"]}  # la règle du plan : 2 tickets par bus  # dans le plan, Gros porteurs est de l'école Convoi
+PLAN_TICKETS = {"Gros porteurs": lambda b: 2 * b["buses"],
+                "Rotation": lambda b: ROTATION_SHARE * veh(b) / 3}  # la règle du plan : 2 tickets par bus  # dans le plan, Gros porteurs est de l'école Convoi
 
 
 GARAGES_ZONE = False  # --garages-zone : les garages réservés à la Zone d'activités (tickets seulement)
@@ -264,6 +269,8 @@ class Tournee:
                 extra = 0.0
                 for h in held:
                     t = R[h]["trig"]
+                    if frozenset((name, h)) in NEVER_SAME_DEPARTURE:
+                        continue
                     if t and (R[h]["home"] or not CORRESP_LINES_ONLY):
                         extra += 2 * veh(b) * r["trig"](b) * t(b)
                 tot += min(6.0, extra)

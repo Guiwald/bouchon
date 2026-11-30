@@ -17,6 +17,13 @@ from collections import defaultdict
 QS = ["ecoles", "vieille_ville", "zone", "gare", "marche", "stade"]
 HOME = {"Gros porteurs": "ecoles", "Voyage en famille": "gare", "Ouvreur": "stade",
         "Navette du personnel": "zone", "Jour de marché": "marche"}
+# Un même départ peut-il faire payer les deux ? Les mécaniques présentes sur un niveau ne suffisent pas.
+SAME = {
+    frozenset(("Gros porteurs", "Navette du personnel")): "non : un bus n'est jamais une voiture de garage",
+    frozenset(("Voyage en famille", "Ouvreur")): "non : jamais sur le même niveau",
+    frozenset(("Navette du personnel", "Jour de marché")): "non : jamais sur le même niveau",
+    frozenset(("Ouvreur", "Jour de marché")): "oui, si la barrière se lève au premier départ de sa couleur (k = 1)",
+}
 PRESENT = {
     "Gros porteurs": lambda b: b["buses"] > 0,
     "Voyage en famille": lambda b: b["groups"] >= 2,
@@ -37,8 +44,8 @@ def main(path):
             base[(r["q"], int(r["run"]))][int(r["level"])] = r
     runs = sorted({k[1] for k in base})
     rng = random.Random(5)
-    print("| Paire | niveaux où les deux mécaniques sont là (Tournées tirées au hasard) | dans quels quartiers |")
-    print("|---|---|---|")
+    print("| Paire | niveaux où les deux mécaniques sont là (Tournées tirées au hasard) | dans quels quartiers | un même départ peut-il payer les deux ? |")
+    print("|---|---|---|---|")
     for a, b in itertools.combinations(PRESENT, 2):
         hits = total = 0
         where = defaultdict(int)
@@ -53,7 +60,8 @@ def main(path):
                     hits += 1
                     where[q] += 1
         qs = ", ".join(f"{q} {n / hits:.0%}" for q, n in sorted(where.items(), key=lambda kv: -kv[1])) if hits else "–"
-        print(f"| {a} + {b} | {hits / total:.1%} | {qs} |")
+        same = SAME.get(frozenset((a, b)), "oui")
+        print(f"| {a} + {b} | {hits / total:.1%} | {qs} | {same} |")
 
 
 if __name__ == "__main__":

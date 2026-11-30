@@ -240,6 +240,8 @@ C'est la Tournée telle qu'elle sera après l'étape 4a du plan (§7). La premi�
 
 Un téléphone, en portrait. Les durées sont des hypothèses (1,5 à 2,5 minutes par niveau). Tout ce qui est décrit existe après l'étape 4, sauf la fiche du bilan, qui vient à l'étape 6.
 
+*Cette visite date d'avant la révision des reliques du 30/11/2026 (§5.13) : Gros porteurs et Rotation y gardent leurs anciennes règles, et sortent hors de leur quartier.*
+
 **Au départ** : 3 points de patience (trois klaxons en haut de l'écran) ; réserve de 2 Annuler, 1 + Place et 1 Grue ; 0 ticket. Quartiers tirés : Gare, Zone d'activités, Écoles. Heure de pointe annoncée : « 4 places ouvertes, une couleur en groupes ».
 
 | Temps | Écran | Ce qu'on voit et ce qu'on fait | La décision |
@@ -527,7 +529,7 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
   | Écoles | **Gros porteurs** : un bus qui part plein dans une cascade rapporte 1 ticket | **Grue à bus** : au début de chaque niveau des Écoles, une Grue offerte, qui ne soulève qu'un bus |
   | Gare | **Voyage en famille** : un véhicule qui part avec deux groupes ou plus à bord rapporte 2 tickets | **Billets de groupe** : dans le quartier en cours ou le suivant, les groupes de 3 voyagent en 2 + 1 ; c'est une marge (§5.14) |
   | Stade | **Ouvreur** : lever une barrière avant que la moitié de la file soit montée rapporte 4 tickets | **Supporters** : lever une barrière recharge 1 Annuler, une fois par quartier, 3 au plus en réserve |
-  | Zone d'activités | **Navette du personnel** : un garage vidé avant la mi-file rapporte 3 tickets | **Plan du gardien** : chaque garage montre ses trois prochaines voitures, au lieu d'une |
+  | Zone d'activités | **Navette du personnel** : la dernière voiture d'un garage, si elle part avant la mi-file, rapporte 3 tickets | **Plan du gardien** : chaque garage montre ses trois prochaines voitures, au lieu d'une |
   | Marché | **Jour de marché** : dans un niveau à 7 couleurs, le premier départ de chaque couleur, avant la mi-file, rapporte 1 ticket | **Double aimant** : au début de chaque niveau du Marché, un Aimant offert, qui fait monter deux couleurs |
   | Vieille ville | **Rotation** : dans la Vieille ville, un véhicule reparti au plus 2 coups après s'être garé rapporte 1 ticket | **Plan de quartier** : une sonde offerte au début de chaque niveau de la Vieille ville |
 
@@ -536,9 +538,9 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
 - **La liaison**, une règle unique (les correspondances de reliques de MB17, en une ligne) : **un départ qui fait payer deux reliques de ligne rapporte 2 tickets de plus**, 6 au plus par niveau. Un bus qui part en cascade et emporte deux groupes, avec Gros porteurs et Voyage en famille, en est une. Elle s'appelle « liaison » pour ne pas se confondre avec le panneau Correspondances (§5.15). Les cartes dorées par paire (MB17) restent à l'étape 7 (question 23).
 - **Les plafonds.** Une relique de ligne paie au plus 5 tickets par niveau, une relique commune au plus 3. Aucune ne vise mieux que le par. Une petite étiquette « +1 Gros porteurs » s'affiche au moment du gain, « Liaison +2 » quand deux reliques paient le même départ. Un repère montre la mi-file.
 - **Pourquoi.**
-  - Les quatre reliques de gain de la première version payaient à peu près la même chose dans chaque run, et comptaient le plateau livré : à la victoire, tous les bus partent. On finissait presque chaque run avec la même main : distance de main 0,24 entre deux runs qui se suivent, 0,22 entre deux runs au même décor, le même ensemble de reliques dans 100 % des runs gagnées (modèle, politique mixte).
+  - Les quatre reliques de gain de la première version payaient à peu près la même chose dans chaque run, et comptaient le plateau livré : à la victoire, tous les bus partent. On finissait presque chaque run avec la même main : distance de main 0,12 entre deux runs qui se suivent, 0,12 aussi entre deux runs au même décor, le même ensemble de reliques dans 100 % des runs gagnées (modèle, politique mixte).
   - Compté sur le plateau livré, une relique de ligne rapporte 2,2 à 3,3 fois plus dans son quartier qu'ailleurs, ou ne paie que là (mesuré ; une borne haute, à cause des conditions de jeu). La main suit donc le décor : distance de main 0,63, 0,48 à décor égal, et le même ensemble de lignes dans 5 % des runs gagnées (modèle). Ces conclusions tiennent quand on change les estimations du modèle.
-  - 8 paires de reliques de ligne sur 10 peuvent se lier sur un même niveau (mesuré + calcul) ; lesquelles dépend du décor.
+  - 7 paires de reliques de ligne sur 10 peuvent payer un même départ, donc se lier (mesuré + calcul pour la présence des mécaniques, les règles pour le départ) ; lesquelles dépend du décor.
   - Le choix évident n'est pas réglé : la relique la plus forte du moment est prise à environ 90 % quand elle est proposée, ici comme avec la première version (modèle). Il se règle sur des tickets comptés dans les parties (étape 3).
 - **Solveur et générateur.** Rien pour les reliques de gain : elles se calculent sur l'historique des coups. Les outils sont de la famille (b) : Billets de groupe coupe les groupes d'un niveau déjà prouvé, et le niveau est prouvé à nouveau (3 669 sur 3 669 l'ont été, mesuré) ; le Plan du gardien et le Plan de quartier ne sont que des informations ; la Grue à bus et le Double aimant reposent sur des bonus dont l'état est à vérifier à l'étape 0 (§4.2). Une levée des barrières a été écartée : elle n'aide pas le bot (−0,015 à 0,000 par niveau, mesuré). Aucune relique ne touche la génération : la Tournée du jour reste la même pour tous.
 - **Étape** : 3.
@@ -790,13 +792,13 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 - **Ce qu'on mesure avec les bots, et la cible.**
   - **Allures.** Sur 200 niveaux par allure, l'anticipateur moyen est bien ordonné (fluide > dense > bouchée), avec au moins 0,07 d'écart entre deux allures voisines. (Sur un niveau, 40 parties donnent une erreur type d'environ 0,08 ; sur 200 niveaux, la moyenne est précise.)
   - **La variété** (`variete/proposition.md`, §2). Sur 1 000 Tournées simulées par politique, niveaux mesurés par l'anticipateur, tickets comptés sur les parties (B10) :
-    - **la distance de main** entre deux Tournées qui se suivent vaut au moins **0,5** en moyenne, et moins de **10 %** des paires sont sous 0,25, pour la politique mixte et la prudente (modèle sur la v0.3.2 : 0,63 et 0,81 ; 0,24 et 0,50 avec les reliques de la première version) ;
-    - **à décor égal**, entre deux Tournées qui ont tiré les mêmes quartiers, elle vaut au moins **0,35** : c'est la part qui vient des choix (modèle : 0,48 et 0,74 ; 0,22 et 0,48) ;
-    - **sur les seuls outils et marges**, elle vaut au moins **0,45** (modèle : 0,72 et 0,78) ;
+    - **la distance de main** entre deux Tournées qui se suivent vaut au moins **0,5** en moyenne, et moins de **10 %** des paires sont sous 0,25, pour la politique mixte et la prudente (modèle sur la v0.3.2 : 0,63 et 0,81 ; 0,12 et 0,48 avec les reliques de la première version) ;
+    - **à décor égal**, entre deux Tournées qui ont tiré les mêmes quartiers, elle vaut au moins **0,35** : c'est la part qui vient des choix (modèle : 0,48 et 0,74 ; 0,12 et 0,48) ;
+    - **sur les seuls outils et marges**, elle vaut au moins **0,45** (modèle : 0,71 et 0,78) ;
     - parmi les Tournées gagnées, **le même ensemble de lignes** revient au plus **25 %** du temps (modèle : 5 % et 8 % ; 100 % et 55 % avec la première version) ;
     - au moins **3 lignes effectives** (modèle : 6,2 et 7,0) ;
     - **chaque relique de ligne rapporte au moins 2 fois plus dans son quartier** qu'ailleurs, compté sur les niveaux livrés (mesuré : 2,2 à 3,3, ou seulement dans son quartier ; une borne haute, à cause des conditions de jeu), et sa condition de jeu est remplie dans une part des événements comptée sur les parties ;
-    - la liaison paie dans au moins une paire de chaque ligne (mesuré : 8 paires sur 10 possibles).
+    - la liaison paie dans au moins une paire de chaque ligne (7 paires sur 10 peuvent payer un même départ).
   - **Choix évidents.** Ni la politique gloutonne, qui maximise les tickets, ni la mixte ne prennent une rue, une relique ou une carte plus de 75 % du temps où elle est proposée, ni une école plus de 75 % du temps. (Le modèle de la v0.3.2 ne le tient pas : la relique la plus forte du moment est prise à environ 90 %, avec la première version comme avec la proposition. Ce sont des prix et des plafonds à régler sur les tickets mesurés, et peut-être des offres composées de reliques de valeur proche.)
   - **Les marges.** La bande est réglée à nouveau, tirage compris : la politique prudente, outils comptés en borne haute, ne gagne pas plus que la cible de la Tournée nue.
   - **Billets de groupe.** 100 % des niveaux aux groupes de 3 coupés en 2 + 1 sont prouvés à nouveau ; sinon, on regénère (mesuré sur la v0.3.2 : 3 669 sur 3 669).
@@ -1057,19 +1059,19 @@ Le détail, les mesures et le modèle sont dans `variete/proposition.md` (§11 p
 22. **Les reliques de l'étape 3 : des lignes, ou le catalogue de la première version du plan ?**
     - (a) **Six lignes de deux reliques, une par quartier, à condition de jeu, et cinq reliques communes ; le sac d'une run suit son décor ; une relique de ligne n'est proposée que pendant son quartier ou celui d'avant.**
     - (b) Les mêmes reliques, dans un sac unique pour toutes les runs.
-    - (c) Le plan : 4 ou 5 reliques de gain en deux écoles, 3 marges.
+    - (c) La première version du plan : 4 ou 5 reliques de gain en deux écoles, 3 marges.
 
-    *Pourquoi (a)* : c'est la seule qui passe V1, V1d et V2 pour la politique mixte (0,63, 0,48 et 5 % ; le plan : 0,24, 0,22 et 100 %, modèle). Le décor annoncé à l'accueil dit ce qu'on pourra construire.
+    *Pourquoi (a)* : (a) et (b) passent V1, V1d et V2 pour la politique mixte (0,63, 0,48 et 5 % ; 0,62, 0,58 et 9 %) ; (c) non (0,12, 0,12 et 100 %, modèle). Je préfère (a) : le décor annoncé à l'accueil dit ce qu'on pourra construire, et l'horaire des offres retire les reliques mortes.
 23. **Les correspondances de reliques, quand et sous quelle forme ?**
     - (a) **À l'étape 3, une règle unique, « la liaison » : un départ qui fait payer deux reliques de ligne rapporte 2 tickets de plus, 6 au plus par niveau.**
     - (b) À l'étape 7, des cartes dorées par paire (MB17), comme prévu.
     - (c) La liaison à l'étape 3, et en plus un effet : la 3ᵉ liaison d'une run rend une charge de bonus (J9).
 
-    *Pourquoi (a)* : une ligne de texte au lieu de six à huit cartes ; 8 paires sur 10 peuvent se lier, et lesquelles dépend du décor. (c) rend la synergie plus visible, au prix d'une règle de plus.
+    *Pourquoi (a)* : une ligne de texte au lieu de six à huit cartes ; 7 paires sur 10 peuvent se lier, et lesquelles dépend du décor. (c) rend la synergie plus visible, au prix d'une règle de plus.
 24. **Les marges, avec les lignes ?**
     - (a) **Une marge à la fois, Billets de groupe compris, chacune avec sa durée ; le Deuxième souffle ne vaut que pour le quartier où on le prend.**
     - (b) Une marge générale, plus Billets de groupe à côté.
-    - (c) Le Deuxième souffle pour toute la run, comme dans le plan.
+    - (c) Le Deuxième souffle pour toute la run, comme dans la première version du plan.
 
     *Pourquoi (a)* : Billets de groupe et une place de plus se renforcent (+21,6 au lieu de +18,1, mesuré + calcul) ; (b) fait monter la réussite de 3 points sans plus de variété (modèle) ; (c) tire un 4ᵉ klaxon dans la run (+16,6, mesuré + calcul).
 25. **Les profils de départ et la Mascotte** (Q18, décidée : les profils à l'étape 4b) :

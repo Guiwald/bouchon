@@ -29,17 +29,17 @@ Tous les chiffres « bot » sont ceux de l'**anticipateur**, qui regarde deux co
 ## 1. En bref
 
 - **La mesure.** « Aucune option prise plus de 75 % du temps » repère un choix évident, pas deux runs qui se ressemblent. Je mesure surtout **la distance de main** entre deux Tournées qui se suivent, et la même **à décor égal**, entre deux runs qui ont tiré les mêmes quartiers : celle-là ne compte que les choix du joueur (§2).
-- **Le diagnostic.** Avec le catalogue du plan, on finit presque chaque run avec la même main. Pour la politique mixte : distance de main **0,24**, **0,22** à décor égal, et le même ensemble de reliques dans **100 %** des runs gagnées (modèle). Ce qu'on combine ne change que ce qui rapporte, et vaut la même chose dans chaque run.
+- **Le diagnostic.** Avec le catalogue du plan, on finit presque chaque run avec la même main. Pour la politique mixte : distance de main **0,12**, **0,12** à décor égal, et le même ensemble de reliques dans **100 %** des runs gagnées (modèle). Ce qu'on combine ne change que ce qui rapporte, et vaut la même chose dans chaque run.
 - **La proposition : une ligne par quartier** (§5).
   - Chaque quartier a deux reliques : une **relique de gain**, qui paie un geste propre au quartier, sous **une condition de jeu** (un bus en cascade, une barrière levée avant la mi-file…), et un **outil**, qui change ce qu'on y fait (un bonus offert, une levée partielle, une information).
   - **Le sac d'une run suit son décor** : 5 reliques communes et les lignes de ses trois quartiers, soit 11 reliques. Une relique de ligne n'est proposée que pendant son quartier ou celui d'avant.
   - **La liaison**, une règle unique, paie un départ qui fait payer deux reliques de ligne.
   - **Les garages sont réservés à la Zone d'activités**, qui garde les groupes et la barrière de la rampe.
-- **Ce que le modèle en dit** (§6). Politique mixte : distance de main **0,63**, **0,48** à décor égal (0,24 et 0,22 avec le plan) ; même ensemble de lignes dans **5 %** des runs gagnées (100 %). Ces conclusions tiennent quand on change les estimations du modèle. **Le choix évident (V6) n'est pas tenu** : la relique la plus forte du moment est prise à environ 90 %, dans le plan comme dans la proposition ; c'est un réglage de prix à faire sur des tickets mesurés.
+- **Ce que le modèle en dit** (§6). Politique mixte : distance de main **0,63**, **0,48** à décor égal (0,12 et 0,12 avec le plan) ; même ensemble de lignes dans **5 %** des runs gagnées (100 %). Ces conclusions tiennent quand on change les estimations du modèle. **Le choix évident (V6) n'est pas tenu** : la relique la plus forte du moment est prise à environ 90 %, dans le plan comme dans la proposition ; c'est un réglage de prix à faire sur des tickets mesurés.
 - **Ce que les bots ont mesuré** (§4) :
   - les quartiers changent ce qu'on voit (7,8 bus par niveau aux Écoles contre 2,7 ; 11 groupes en Gare contre 4,2) ; ils changent aussi un peu la difficulté (de 45,7 % à 59,7 % pour une run d'un seul quartier), d'où **un décalage de bande par quartier** ;
   - **compté sur le plateau livré, une relique de ligne rapporte 2,2 à 3,3 fois plus dans son quartier** qu'ailleurs, ou ne paie que là ; avec les conditions de jeu, c'est une borne haute ;
-  - **8 paires de reliques de ligne sur 10** peuvent se lier sur un même niveau ;
+  - **7 paires de reliques de ligne sur 10** peuvent payer un même départ, donc se lier ;
   - **une place de plus vaut deux fois plus selon le quartier** : +7,8 points de réussite de run sur un quartier de Gare, +16,0 au Stade ;
   - **couper les groupes de 3 en 2 + 1** sur un niveau déjà prouvé le laisse gagnable dans **3 669 cas sur 3 669**, et aide (+0,07 à +0,12 par niveau) ; **lever les barrières** n'aide pas le bot (−0,015 à 0,000) ;
   - **une vraie synergie** : sur un quartier de Gare, la coupe des groupes et une place de plus valent ensemble **+21,6 points**, contre +18,1 pour la somme. D'où **une seule marge à la fois** ;
@@ -266,7 +266,7 @@ Les tickets se comptent sur les niveaux livrés. Une relique qui paie un bus par
 (mesuré, configuration recommandée, tickets par niveau ; `outils/resultats_mesures_gz.txt`)
 
 - **Avec les garages de la rampe partout**, la Navette ne valait que 1,4 fois plus en Zone (mesuré, quartiers du plan) ; dans le modèle, elle devenait le choix évident, prise 97 à 100 % du temps où elle était proposée. D'où les garages réservés à la Zone.
-- **Gros porteurs à 2 tickets par bus**, comme dans le plan, plafonnerait aux Écoles et ailleurs : V4 tomberait à 1,5. D'où 1 ticket.
+- **Gros porteurs à 2 tickets par bus**, comme dans la première version du plan, plafonnerait aux Écoles et ailleurs : V4 tomberait à 1,5. D'où 1 ticket.
 
 ### 4.7 Les quartiers « purs »
 
@@ -286,19 +286,20 @@ Je ne la retiens pas. Elle a montré que l'effet sur les garages suffit.
 - **La difficulté.** Pour une run d'un seul quartier : 54,0 % au témoin (la rampe sans garages), de 45,7 % (Gare) à 59,7 % (Vieille ville). Selon le décor : de **43,5 %** (Marché, Gare, Zone) à **60,6 %** (Écoles, Vieille ville, Stade), écart type 3,5 points (mesuré + calcul). Le décalage de bande reste nécessaire.
 - **Une place de plus** : +7,8 points sur un quartier de Gare, +16,0 au Stade (mesuré + calcul).
 - **Couper les groupes de 3** : 3 669 niveaux sur 3 669 prouvés gagnables ; +10,3 points sur un quartier de Gare ; +21,6 avec une place de plus (§4.4).
-- **Les paires qui peuvent se lier.** La liaison (§5.1) ne joue que sur un niveau où les deux mécaniques sont là :
+- **Les paires qui peuvent se lier.** La liaison (§5.1) demande un départ qui fasse payer les deux reliques. Il faut d'abord un niveau où les deux mécaniques sont là, puis un départ qui remplisse les deux règles :
 
-  | Paire | Part des niveaux d'une Tournée | Où |
-  |---|---|---|
-  | Gros porteurs et Voyage en famille | 38 % | surtout la Gare |
-  | Gros porteurs et Ouvreur | 38 % | surtout le Stade |
-  | Gros porteurs et Navette | 15 % | la Zone |
-  | Gros porteurs et Jour de marché | 13 % | le Marché |
-  | Navette et Voyage en famille ; Navette et Ouvreur | 6 % chacune | la Zone |
-  | Jour de marché et Voyage en famille ; Jour de marché et Ouvreur | 6 % chacune | le Marché |
-  | Voyage en famille et Ouvreur ; Navette et Jour de marché | **0 %** | jamais |
+  | Paire | Niveaux d'une Tournée où les deux mécaniques sont là | Où | Un même départ peut-il payer les deux ? |
+  |---|---|---|---|
+  | Gros porteurs et Voyage en famille | 38 % | surtout la Gare | oui : un bus qui emporte deux groupes |
+  | Gros porteurs et Ouvreur | 38 % | surtout le Stade | oui : un bus qui lève une barrière |
+  | Gros porteurs et Jour de marché | 13 % | le Marché | oui : le premier bus d'une couleur |
+  | Navette et Voyage en famille ; Navette et Ouvreur | 6 % chacune | la Zone | oui : la dernière voiture d'un garage, avec deux groupes, ou qui lève la barrière |
+  | Jour de marché et Voyage en famille | 6 % | le Marché | oui |
+  | Jour de marché et Ouvreur | 6 % | le Marché | oui, si la barrière se lève au premier départ de sa couleur |
+  | Gros porteurs et Navette | 15 % | la Zone | **non** : un bus n'est jamais une voiture de garage |
+  | Voyage en famille et Ouvreur ; Navette et Jour de marché | **0 %** | jamais | **non** |
 
-  (mesuré + calcul, `outils/resultats_paires.txt`) **8 paires sur 10** peuvent se lier. Rotation se lie dans la Vieille ville, avec toute relique dont la mécanique y passe.
+  (mesuré + calcul pour la présence, `outils/resultats_paires.txt` ; les règles pour le même départ) **7 paires sur 10** peuvent se lier. Rotation se lie dans la Vieille ville, avec toute relique dont la mécanique y passe.
 
 ---
 
@@ -320,7 +321,7 @@ Je ne la retiens pas. Elle a montré que l'effet sur les garages suffit.
 | **Écoles** | **Gros porteurs** : un bus qui part plein **dans une cascade** rapporte 1 ticket | **Grue à bus** : au début de chaque niveau des Écoles, une Grue offerte, qui ne soulève qu'un bus ; elle disparaît à la fin du niveau | (b). L'état après la Grue est à vérifier à l'étape 0 (plan, §4.2). |
 | **Gare** | **Voyage en famille** : un véhicule qui part avec **deux groupes ou plus** à bord rapporte 2 tickets | **Billets de groupe** : dans le quartier en cours ou le suivant, les groupes de 3 voyagent en 2 + 1. C'est une marge (§5.4). | Une levée partielle : le niveau est prouvé à nouveau (3 669 sur 3 669, §4.8). |
 | **Stade** | **Ouvreur** : lever une barrière **avant que la moitié de la file soit montée** rapporte 4 tickets | **Supporters** : lever une barrière recharge 1 Annuler, une fois par quartier ; 3 Annuler au plus en réserve | (b), comme le Klaxon d'or (T4). |
-| **Zone d'activités** | **Navette du personnel** : un garage vidé **avant la mi-file** rapporte 3 tickets | **Plan du gardien** : chaque garage montre ses trois prochaines voitures, au lieu d'une | Une information. Aujourd'hui, un garage ne montre que la couleur de sa prochaine voiture (`src/play.rs:1862`). |
+| **Zone d'activités** | **Navette du personnel** : la dernière voiture d'un garage, si elle part **avant la mi-file**, rapporte 3 tickets | **Plan du gardien** : chaque garage montre ses trois prochaines voitures, au lieu d'une | Une information. Aujourd'hui, un garage ne montre que la couleur de sa prochaine voiture (`src/play.rs:1862`). |
 | **Marché** | **Jour de marché** : dans un niveau à 7 couleurs, le premier départ de chaque couleur, **avant la mi-file**, rapporte 1 ticket | **Double aimant** : au début de chaque niveau du Marché, un Aimant offert, qui fait monter deux couleurs ; il disparaît à la fin du niveau | (b) : deux Aimants de suite, un état que le modèle représente (`queue_order`). |
 | **Vieille ville** | **Rotation** : dans la Vieille ville, un véhicule reparti au plus 2 coups après s'être garé rapporte 1 ticket | **Plan de quartier** : une sonde offerte au début de chaque niveau de la Vieille ville | Une information (la sonde du kiosque, §5.7 du plan). |
 
@@ -359,7 +360,7 @@ Je ne la retiens pas. Elle a montré que l'effet sur les garages suffit.
 | Billets de groupe et une place de plus, en Gare | +21,6 au lieu de +18,1 | **mesuré + calcul** ; c'est pourquoi la règle les sépare |
 | Gros porteurs et Voyage en famille | un bus qui part en cascade avec deux groupes à bord : liaison | possible sur 38 % des niveaux (mesuré + calcul) ; le gain, modèle |
 | Gros porteurs et l'Ouvreur | un bus en cascade qui lève une barrière avant la mi-file | 38 % des niveaux ; modèle |
-| La Navette et l'Ouvreur, ou Voyage en famille | dans la Zone, un garage vidé tôt par le départ qui lève la barrière, ou qui emporte deux groupes | 6 % des niveaux ; modèle |
+| La Navette et l'Ouvreur, ou Voyage en famille | dans la Zone, la dernière voiture d'un garage qui part tôt en levant la barrière, ou avec deux groupes à bord | 6 % des niveaux ; modèle |
 | Jour de marché et Gros porteurs | au Marché, la première couleur partie en bus, en cascade | 13 % des niveaux ; modèle |
 | Grue à bus et Gros porteurs | sortir le bus enfoui pour le faire partir en cascade | [estimation] |
 | Plan du gardien et la Navette | ordonner les sorties de garage trois voitures à l'avance | [estimation] |
@@ -399,28 +400,29 @@ Aucune relique commune : la distance de main vaut 1. Avec le catalogue du plan, 
 
 | Catalogue | Politique | Réussite | Reliques tenues | V1 | V1 sous 0,25 | V1d | V1j | V2 | V3 | V6 : la plus prise quand proposée |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **Le plan** | glouton | 52,2 % | 3,0 | 0,20 | 41 % | 0,18 | – | 82 % | 1,1 | Gros porteurs 95 % |
-| | **mixte** | 66,5 % | 4,3 | **0,24** | 56 % | **0,22** | 0,40 | **100 %** | 1,1 | Gros porteurs 87 % |
-| | **prudent** | 65,7 % | 3,0 | **0,50** | 19 % | **0,48** | 0,46 | **55 %** | 1,4 | Deuxième souffle 97 % |
+| **Le plan** | glouton | 51,9 % | 3,8 | 0,09 | 64 % | 0,09 | – | 100 % | 1,7 | Gros porteurs 95 % |
+| | **mixte** | 67,7 % | 5,0 | **0,12** | 65 % | **0,12** | 0,35 | **100 %** | 1,6 | Gros porteurs 88 % |
+| | **prudent** | 66,5 % | 3,0 | **0,48** | 20 % | **0,48** | 0,46 | **55 %** | 1,4 | Deuxième souffle 97 % |
 | | hasard | 59,6 % | 4,9 | 0,24 | 34 % | 0,24 | 0,66 | 100 % | 2,0 | Rotation 41 % |
 | **La proposition** | glouton | 52,5 % | 3,6 | 0,58 | 4 % | 0,37 | – | 5 % | 5,3 | Covoiturage 97 % |
-| | **mixte** | 62,8 % | 5,3 | **0,63** | 3 % | **0,48** | 0,72 | **5 %** | 6,2 | Covoiturage 90 % |
+| | **mixte** | 62,9 % | 5,3 | **0,63** | 3 % | **0,48** | 0,71 | **5 %** | 6,2 | Covoiturage 90 % |
 | | **prudent** | 61,7 % | 2,9 | **0,81** | 1 % | **0,74** | 0,78 | **8 %** | 7,0 | Deuxième souffle 82 % |
 | | hasard | 57,5 % | 5,9 | 0,67 | 1 % | 0,52 | 0,81 | 5 % | 6,2 | Voyage en famille 42 % |
 
 (modèle, sur des niveaux mesurés ; « – » : le glouton ne prend aucun outil ni marge)
 
-- **V1, V1d, V1j et V2 passent** pour les deux politiques visées. Le plan échoue sur V1 et V2 pour la mixte, et sur V2 pour la prudente.
-- **À décor égal, le choix compte** (J1). Deux runs qui tirent les mêmes quartiers finissent à 0,48 l'une de l'autre pour la mixte ; avec le plan, à 0,22. La proposition ne fait pas que recopier le décor.
-- **V6 n'est tenu ni par le plan ni par la proposition.** Avec deux reliques par offre, la plus forte du moment gagne presque toujours. En baissant le plafond des communes à 2 puis à 1 ticket, la dominance passe de Covoiturage à Voyage en famille (92 % puis 93 %), sans changer la variété (modèle). C'est la tension que relève Gemini entre V4 et V6 (J3) : une relique qui vaut trois fois plus dans son quartier gagne son offre. Elle se règle sur des tickets mesurés, pas estimés, et peut-être en composant les offres (deux reliques de lignes différentes, de valeur proche).
-- **La réussite baisse un peu** (62,8 % au lieu de 66,5 % pour la mixte) : le Deuxième souffle limité et la marge unique. La bande se règle de toute façon tirage compris.
+- **V1, V1d, V1j et V2 passent** pour les deux politiques visées. Le plan échoue sur V1, V1d, V1j et V2 pour la mixte, et sur V1 et V2 pour la prudente.
+- **À décor égal, le choix compte** (J1). Deux runs qui tirent les mêmes quartiers finissent à 0,48 l'une de l'autre pour la mixte ; avec le plan, à 0,12. La proposition ne fait pas que recopier le décor.
+- **V6 n'est tenu ni par le plan ni par la proposition.** Avec deux reliques par offre, la plus forte du moment gagne presque toujours. En baissant le plafond des communes à 2 puis à 1 ticket, la dominance passe de Covoiturage à Voyage en famille (91 à 93 %), sans changer la variété (modèle). C'est la tension que relève Gemini entre V4 et V6 (J3) : une relique qui vaut trois fois plus dans son quartier gagne son offre. Elle se règle sur des tickets mesurés, pas estimés, et peut-être en composant les offres (deux reliques de lignes différentes, de valeur proche).
+- **La réussite baisse un peu** (62,9 % au lieu de 67,7 % pour la mixte) : le Deuxième souffle limité et la marge unique. La bande se règle de toute façon tirage compris.
 
 ### 6.2 Les autres versions essayées
 
 | Version (politique mixte) | V1 | V1d | V2 | V6 | Ce qu'elle montre |
 |---|---|---|---|---|---|
 | La proposition, **sans l'horaire des offres** | 0,65 | 0,47 | 6 % | Covoiturage 91 % | L'horaire (règle 4) ne coûte rien en variété, et retire les reliques mortes. |
-| La proposition, **Billets de groupe hors du compte des marges** | 0,62 | 0,47 | 6 % | Covoiturage 89 % | La même variété ; la réussite monte de 62,8 % à 65,9 %. |
+| La proposition, **dans un sac unique, sans horaire** (l'option b de la question 22) | 0,62 | 0,58 | 9 % | Covoiturage 91 % | Elle passe aussi, avec plus de variété à décor égal : les offres y sont plus au hasard. Mais une relique sort hors de son quartier, souvent morte. |
+| La proposition, **Billets de groupe hors du compte des marges** | 0,62 | 0,47 | 6 % | Covoiturage 89 % | La même variété ; la réussite monte de 62,9 % à 65,9 %. |
 | **La première version** (`f668d69`), sur les quartiers du plan | 0,55 | – | 10 % | Gros porteurs 85 % | Sans conditions de jeu ni horaire ; le modèle de l'époque (`outils/resultats_modele.txt`). |
 | La première version, **avec les garages de la rampe partout** | 0,54 | – | 8 % | Navette 97 % | La Navette devient le choix évident (§4.6). |
 
@@ -428,12 +430,12 @@ Aucune relique commune : la distance de main vaut 1. Avec le catalogue du plan, 
 
 | Réglage (politique mixte) | V1 | V1d | V1j | V2 |
 |---|---|---|---|---|
-| Référence : la moitié des événements remplissent leur condition ; un point de réussite vaut 2 tickets | 0,63 | 0,48 | 0,72 | 5 % |
+| Référence : la moitié des événements remplissent leur condition ; un point de réussite vaut 2 tickets | 0,63 | 0,48 | 0,71 | 5 % |
 | 30 % des événements remplissent leur condition | 0,62 | 0,50 | 0,67 | 8 % |
 | 80 % | 0,62 | 0,45 | 0,70 | 6 % |
 | Un point de réussite vaut 1 ticket | 0,58 | 0,43 | 0,68 | 7 % |
 | Un point de réussite vaut 4 tickets | 0,67 | 0,51 | 0,79 | 7 % |
-| Le plan, dans les mêmes réglages | 0,24 à 0,30 | 0,21 à 0,27 | 0,39 à 0,57 | 100 % |
+| Le plan, dans les mêmes réglages | 0,12 à 0,16 | 0,12 à 0,16 | 0,35 à 0,48 | 100 % |
 
 (modèle, 1 000 Tournées par réglage, `outils/resultats_modele_v2.txt`) **La conclusion ne dépend pas de ces estimations.**
 
@@ -551,11 +553,11 @@ Gemini a relu la version commitée dans `f668d69` (`gemini/v2_critique.md`, poin
 
 | Point | Ce qu'il dit | Verdict | Ce qui change |
 |---|---|---|---|
-| **J1** | V1 et V2 sont achetées par le tirage du décor : un automate qui recevrait les lignes de ses quartiers ferait aussi bien. | **Juste** | Une mesure de plus : **V1d**, à décor égal (§2.3). La proposition y passe (0,48), le plan non (0,22). |
+| **J1** | V1 et V2 sont achetées par le tirage du décor : un automate qui recevrait les lignes de ses quartiers ferait aussi bien. | **Juste** | Une mesure de plus : **V1d**, à décor égal (§2.3). La proposition y passe (0,48), le plan non (0,12). |
 | **J2** | V1 mêle les objets de jeu et les compteurs de tickets. | **Juste** | **V1j**, sur les outils et les marges (§2.3). |
 | **J3** | V3 est un artefact de la taille de la main ; V6 est en tension avec V4. | **Juste en partie** | V3 reste, avec sa limite écrite. La tension V4–V6 est réelle, et dite (§6.1). |
 | **J4** | V4 ne mesure pas la valeur au moment de l'offre. | **Juste** | L'horaire des offres (J16) ; V4 reste une mesure du décor. |
-| **J5** | La liaison est impossible pour plusieurs paires, dont les deux exemples du texte. | **Juste** | La Zone garde les groupes et la barrière de la rampe : 8 paires sur 10 peuvent se lier (mesuré, §4.8). Les exemples faux sont retirés. |
+| **J5** | La liaison est impossible pour plusieurs paires, dont les deux exemples du texte. | **Juste** | La Zone garde les groupes et la barrière de la rampe : 7 paires sur 10 peuvent payer un même départ (§4.8). Les exemples faux sont retirés, et la Navette paie un départ : celui de la dernière voiture d'un garage. |
 | **J6** | La ligne de la Gare s'annule ; « le quartier suivant » tombe mal. | **Juste** | **Billets de groupe** (3 en 2 + 1) : les groupes restent, plus nombreux ; quartier en cours ou suivant. Mesuré (§4.8). |
 | **J7** | Gros porteurs domine ; la Grue à bus meurt ; l'Ouvreur est faible ; le Double aimant est mort sans Aimant ; la Vieille ville laisse un trou. | **Juste** | Les outils donnent leur bonus dans leur quartier ; l'Ouvreur passe à 4 ; Gros porteurs à 1 ticket par bus en cascade ; **la Vieille ville a une ligne**. |
 | **J8** | Le sac du décor est trop étroit. | **Juste en partie** | Le sac compte toujours 11 reliques. Pas de reliques transversales : celles qui paient partout deviennent le choix évident (§6.1). Les missions de l'étape 4b l'élargissent. |
@@ -585,19 +587,19 @@ Elles prennent la suite des questions du plan : 21 à 25. Ma recommandation est 
 22. **Les reliques de l'étape 3 : des lignes, ou le catalogue de la première version du plan ?**
     - (a) **Six lignes de deux reliques, une par quartier, à condition de jeu, et cinq reliques communes ; le sac d'une run suit son décor ; une relique de ligne n'est proposée que pendant son quartier ou celui d'avant.**
     - (b) Les mêmes reliques, dans un sac unique pour toutes les runs.
-    - (c) Le plan : 4 ou 5 reliques de gain en deux écoles, 3 marges.
+    - (c) La première version du plan : 4 ou 5 reliques de gain en deux écoles, 3 marges.
 
-    *Pourquoi (a)* : c'est la seule qui passe V1, V1d et V2 pour la politique mixte (0,63, 0,48 et 5 % ; le plan : 0,24, 0,22 et 100 %, modèle). Le décor annoncé à l'accueil dit ce qu'on pourra construire.
+    *Pourquoi (a)* : (a) et (b) passent V1, V1d et V2 pour la politique mixte (0,63, 0,48 et 5 % ; 0,62, 0,58 et 9 %) ; (c) non (0,12, 0,12 et 100 %, modèle). Je préfère (a) : le décor annoncé à l'accueil dit ce qu'on pourra construire, et l'horaire des offres retire les reliques mortes.
 23. **Les correspondances de reliques, quand et sous quelle forme ?**
     - (a) **À l'étape 3, une règle unique, « la liaison » : un départ qui fait payer deux reliques de ligne rapporte 2 tickets de plus, 6 au plus par niveau.**
     - (b) À l'étape 7, des cartes dorées par paire (MB17), comme prévu.
     - (c) La liaison à l'étape 3, et en plus un effet : la 3ᵉ liaison d'une run rend une charge de bonus (J9).
 
-    *Pourquoi (a)* : une ligne de texte au lieu de six à huit cartes ; 8 paires sur 10 peuvent se lier, et lesquelles dépend du décor. (c) rend la synergie plus visible, au prix d'une règle de plus.
+    *Pourquoi (a)* : une ligne de texte au lieu de six à huit cartes ; 7 paires sur 10 peuvent se lier, et lesquelles dépend du décor. (c) rend la synergie plus visible, au prix d'une règle de plus.
 24. **Les marges, avec les lignes ?**
     - (a) **Une marge à la fois, Billets de groupe compris, chacune avec sa durée ; le Deuxième souffle ne vaut que pour le quartier où on le prend.**
     - (b) Une marge générale, plus Billets de groupe à côté.
-    - (c) Le Deuxième souffle pour toute la run, comme dans le plan.
+    - (c) Le Deuxième souffle pour toute la run, comme dans la première version du plan.
 
     *Pourquoi (a)* : Billets de groupe et une place de plus se renforcent (+21,6 au lieu de +18,1, mesuré + calcul) ; (b) fait monter la réussite de 3 points sans plus de variété (modèle) ; (c) tire un 4ᵉ klaxon dans la run (+16,6, mesuré + calcul).
 25. **Les profils de départ et la Mascotte** (Q18, décidée : les profils à l'étape 4b) :

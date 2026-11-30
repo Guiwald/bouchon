@@ -1,14 +1,14 @@
 # Les paires de reliques de ligne qui peuvent se lier (niveaux livrés, garages réservés à la Zone)
 
-| Paire | niveaux où les deux mécaniques sont là (Tournées tirées au hasard) | dans quels quartiers |
-|---|---|---|
-| Gros porteurs + Voyage en famille | 38.4% | gare 40%, ecoles 16%, zone 15%, vieille_ville 15%, marche 14% |
-| Gros porteurs + Ouvreur | 38.0% | stade 40%, ecoles 17%, zone 16%, vieille_ville 15%, marche 13% |
-| Gros porteurs + Navette du personnel | 15.2% | zone 100% |
-| Gros porteurs + Jour de marché | 12.7% | marche 100% |
-| Voyage en famille + Ouvreur | 0.0% | – |
-| Voyage en famille + Navette du personnel | 6.2% | zone 100% |
-| Voyage en famille + Jour de marché | 6.1% | marche 100% |
-| Ouvreur + Navette du personnel | 6.2% | zone 100% |
-| Ouvreur + Jour de marché | 6.4% | marche 100% |
-| Navette du personnel + Jour de marché | 0.0% | – |
+| Paire | niveaux où les deux mécaniques sont là (Tournées tirées au hasard) | dans quels quartiers | un même départ peut-il payer les deux ? |
+|---|---|---|---|
+| Gros porteurs + Voyage en famille | 38.4% | gare 40%, ecoles 16%, zone 15%, vieille_ville 15%, marche 14% | oui |
+| Gros porteurs + Ouvreur | 38.0% | stade 40%, ecoles 17%, zone 16%, vieille_ville 15%, marche 13% | oui |
+| Gros porteurs + Navette du personnel | 15.2% | zone 100% | non : un bus n'est jamais une voiture de garage |
+| Gros porteurs + Jour de marché | 12.7% | marche 100% | oui |
+| Voyage en famille + Ouvreur | 0.0% | – | non : jamais sur le même niveau |
+| Voyage en famille + Navette du personnel | 6.2% | zone 100% | oui |
+| Voyage en famille + Jour de marché | 6.1% | marche 100% | oui |
+| Ouvreur + Navette du personnel | 6.2% | zone 100% | oui |
+| Ouvreur + Jour de marché | 6.4% | marche 100% | oui, si la barrière se lève au premier départ de sa couleur (k = 1) |
+| Navette du personnel + Jour de marché | 0.0% | – | non : jamais sur le même niveau |
