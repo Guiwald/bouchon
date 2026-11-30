@@ -3,15 +3,16 @@
 //! [`LevelDef`] produits par `cargo run --release --example genlevels`.
 //!
 //! Les quatre campagnes ont le même nombre de niveaux et le même ordre d'apparition des mécaniques ;
-//! les niveaux 41 et 46, qui présentent les groupes et les barrières ([`chapter2_intro_levels`]), sont
-//! identiques.
+//! les niveaux 41 et 46, qui présentent les groupes et les barrières ([`chapter2_intro_levels`]), et le
+//! niveau 61, qui présente le banc ([`bench_intro_level`]), sont identiques.
 //!
 //! Le tutoriel ([`tutorial_levels`]) se joue à part, au premier lancement (v0.4.1). Avant, il formait les
 //! niveaux 1 à 3 de chaque campagne ; ceux-ci sont désormais générés pour chaque difficulté ([`OPENERS`]).
 //!
-//! Le chapitre 1 compte les niveaux 1 à 40 ([`CHAPTER1_LEN`]), le chapitre 2 les niveaux 41 à 60. Les
-//! niveaux 4 à 40 n'ont pas changé depuis la v0.2.3 : la progression des joueurs reste valable. Celle des
-//! niveaux 1 à 3 aussi : ils ont changé, mais un joueur qui les avait gagnés garde sa victoire et ses
+//! Le chapitre 1 compte les niveaux 1 à 40 ([`CHAPTER1_LEN`]), le chapitre 2 les niveaux 41 à 60, le
+//! chapitre 3 (v0.5, le banc) les niveaux 61 à 80. Les niveaux 4 à 40 n'ont pas changé depuis la v0.2.3,
+//! les niveaux 1 à 60 depuis la v0.4.1 : la progression des joueurs reste valable. Celle des niveaux 1 à
+//! 3 aussi : ils ont changé en v0.4.1, mais un joueur qui les avait gagnés garde sa victoire et ses
 //! étoiles (`CAMPAIGN_VERSION` ne bouge pas).
 
 use nanoserde::DeJson;
@@ -20,9 +21,15 @@ use crate::logic::{BarrierDef, Dir, Kind, LevelDef, VehicleDef};
 use crate::skill::Skill;
 
 /// Nombre de niveaux de chaque campagne.
-pub const CAMPAIGN_LEN: usize = 60;
-/// Nombre de niveaux du chapitre 1 (le chapitre 2 suit, jusqu'à [`CAMPAIGN_LEN`]).
+pub const CAMPAIGN_LEN: usize = 80;
+/// Nombre de niveaux du chapitre 1 (le chapitre 2 suit).
 pub const CHAPTER1_LEN: usize = 40;
+/// Dernier niveau du chapitre 2 (le chapitre 3 suit, jusqu'à [`CAMPAIGN_LEN`]).
+pub const CHAPTER2_END: usize = 60;
+/// Début de chaque chapitre (index du premier niveau), et la fin de la campagne.
+pub const CHAPTER_STARTS: [usize; 4] = [0, CHAPTER1_LEN, CHAPTER2_END, CAMPAIGN_LEN];
+/// Niveau (numéroté à partir de 1) qui présente le banc.
+pub const BENCH_INTRO: usize = 61;
 /// Niveaux qui ouvrent chaque campagne (v0.4.1). Ils remplacent les trois tutoriels, qui se jouent
 /// désormais à part ([`tutorial_levels`]).
 pub const OPENERS: usize = 3;
@@ -125,13 +132,39 @@ pub fn chapter2_intro_levels() -> [LevelDef; 2] {
     [groups, barriers]
 }
 
-/// Niveau fait main de numéro `n` (à partir de 1), s'il y en a un : les niveaux 41 et 46.
+/// Le niveau 61 ([`BENCH_INTRO`]), qui présente le banc, commun aux quatre campagnes : une grille 4×5,
+/// trois voitures libres (rouge, bleue, verte), 2 places ouvertes et aucune cadenassée. La file : rouge,
+/// bleu, vert, puis 3 bleus, 3 verts, 3 rouges. Sans banc, il faudrait trois places ; avec, deux
+/// suffisent. Le jeu le plus naturel le montre : on gare la rouge, puis la bleue ; le vert arrive, les
+/// places sont pleines, on l'assoit.
+pub fn bench_intro_level() -> LevelDef {
+    let run = |c: u8, n: usize| std::iter::repeat(c).take(n);
+    let (red, blue, green) = (0, 1, 3);
+    LevelDef {
+        w: 4,
+        h: 5,
+        vehicles: vec![car(0, 1, Dir::Left, red), car(3, 3, Dir::Right, blue), car(2, 4, Dir::Down, green)],
+        slots: 2,
+        locked: 0,
+        queue: [red, blue, green].into_iter().chain(run(blue, 3)).chain(run(green, 3)).chain(run(red, 3)).collect(),
+        bench: true,
+        ..Default::default()
+    }
+}
+
+/// Niveau fait main de numéro `n` (à partir de 1), s'il y en a un : les niveaux 41, 46 et 61.
 pub fn handmade_level(n: usize) -> Option<LevelDef> {
     match n {
         GROUPS_INTRO => Some(chapter2_intro_levels()[0].clone()),
         BARRIERS_INTRO => Some(chapter2_intro_levels()[1].clone()),
+        BENCH_INTRO => Some(bench_intro_level()),
         _ => None,
     }
+}
+
+/// Chapitre (0, 1 ou 2) du niveau d'index `i`.
+pub fn chapter_of(i: usize) -> usize {
+    (1..CHAPTER_STARTS.len()).find(|&c| i < CHAPTER_STARTS[c]).map_or(CHAPTER_STARTS.len() - 2, |c| c - 1)
 }
 
 #[cfg(test)]
@@ -139,12 +172,12 @@ mod tests {
     use super::*;
     use crate::solver::{self, Move, Solve};
 
-    use crate::gen::{chapter2_mechanics, grouped_mask};
-    use crate::logic::{Blocker, Defeat, GameState, TapResult};
+    use crate::gen::{bench_counts, chapter2_mechanics, chapter3_mechanics, grouped_mask};
+    use crate::logic::{Blocker, Defeat, GameState, SitRefusal, TapResult};
 
     #[test]
     fn tutorials_are_valid_and_solvable() {
-        for l in tutorial_levels().iter().chain(chapter2_intro_levels().iter()) {
+        for l in tutorial_levels().iter().chain(chapter2_intro_levels().iter()).chain(std::iter::once(&bench_intro_level())) {
             l.validate().unwrap();
             assert!(matches!(solver::solve(&l, 10_000), Solve::Solved(_)));
         }
@@ -173,6 +206,33 @@ mod tests {
         assert_eq!(crate::gen::barred_decoys(l), 1);
     }
 
+    /// Niveau 61 : sans banc, trois places ; avec, deux suffisent. Le jeu naturel (la rouge, puis la
+    /// bleue) remplit les places devant le vert : on l'assoit et on gagne ; sans banc, on perd.
+    #[test]
+    fn bench_intro_teaches_the_bench() {
+        let l = bench_intro_level();
+        match solver::solve(&l, 10_000) {
+            Solve::Solved(p) => assert!(p.contains(&Move::Sit)),
+            r => panic!("{r:?}"),
+        }
+        let without = LevelDef { bench: false, ..l.clone() };
+        assert_eq!(solver::solve(&without, 10_000), Solve::Unsolvable);
+        assert!(matches!(solver::solve(&LevelDef { slots: 3, ..without.clone() }, 10_000), Solve::Solved(_)));
+        assert!(bench_counts(&l, 10_000));
+        let natural = [Move::Tap(0), Move::Tap(1), Move::Sit, Move::Tap(2)];
+        assert!(solver::replay(&l, &natural));
+        assert!(!solver::replay(&without, &natural));
+        let mut s = GameState::new(&without);
+        s.tap(0);
+        s.board_all();
+        s.tap(1);
+        s.board_all();
+        assert_eq!(s.defeat(), Some(Defeat::SlotsFull));
+        assert_eq!(s.sit(), Err(SitRefusal::NoBench));
+        assert_eq!(chapter_of(BENCH_INTRO - 1), 2);
+        assert_eq!((chapter_of(0), chapter_of(39), chapter_of(40), chapter_of(59), chapter_of(79)), (0, 0, 1, 1, 2));
+    }
+
     /// Empreinte d'une suite de niveaux, sans les champs des mécaniques (vides au chapitre 1, et le
     /// banc de la v0.5 n'existait pas).
     fn fingerprint(levels: &[LevelDef]) -> u64 {
@@ -185,6 +245,22 @@ mod tests {
             }
         }
         h
+    }
+
+    /// Les niveaux 1 à 60 sont ceux de la v0.4.2, au bit près (groupes, barrières et par compris) : le
+    /// chapitre 3 s'ajoute à la suite. L'empreinte est prise sur le JSON sans le champ `bench` de la v0.5.
+    #[test]
+    fn chapters_1_and_2_are_unchanged() {
+        for skill in Skill::ALL {
+            let mut h = 0xCBF2_9CE4_8422_2325u64;
+            for l in &campaign(skill)[..CHAPTER2_END] {
+                assert!(!l.bench);
+                for b in l.to_json().replace(r#","bench":false}"#, "}").bytes() {
+                    h = (h ^ b as u64).wrapping_mul(0x0100_0000_01B3);
+                }
+            }
+            assert_eq!(h, LEVELS_1_60_V042[skill.index()], "{skill:?}");
+        }
     }
 
     /// Les niveaux 4 à 40 sont ceux de la v0.2.3, au bit près : `CAMPAIGN_VERSION` n'a pas bougé et la
@@ -218,6 +294,7 @@ mod tests {
             assert!(sizes.windows(2).all(|w| w[0] <= w[1]), "{skill:?} : {sizes:?}");
             assert_eq!(unpar(&levels[GROUPS_INTRO - 1]), intros[0], "{skill:?}");
             assert_eq!(unpar(&levels[BARRIERS_INTRO - 1]), intros[1], "{skill:?}");
+            assert_eq!(unpar(&levels[BENCH_INTRO - 1]), bench_intro_level(), "{skill:?}");
             assert!(levels.iter().all(|l| l.par >= 1 && l.par <= l.slots), "{skill:?} : par manquant");
             let mut greedy = 0.0;
             for (i, l) in levels.iter().enumerate() {
@@ -230,7 +307,12 @@ mod tests {
                 assert!(l.w <= 7 && l.h <= 9 && l.color_count() <= 7, "{skill:?} {n}");
                 assert!(l.garages.iter().all(|g| g.cars.len() <= 4), "{skill:?} {n}");
                 let later = if skill == Skill::Expert && n as usize != GROUPS_INTRO && n as usize != BARRIERS_INTRO { (4, 3) } else { (5, 2) };
-                assert_eq!((l.slots, l.locked), if n < 8 { (4, 0) } else { later }, "{skill:?} {n}");
+                let slots = match n as usize {
+                    BENCH_INTRO => (2, 0),
+                    _ if n < 8 => (4, 0),
+                    _ => later,
+                };
+                assert_eq!((l.slots, l.locked), slots, "{skill:?} {n}");
                 assert!(n >= 6 || l.vehicles.iter().all(|v| v.kind == 0), "{skill:?} {n}");
                 assert!(n >= 11 || l.garages.is_empty(), "{skill:?} {n}");
                 assert_eq!(l.tier > 0, n % 5 == 0, "{skill:?} {n}");
@@ -238,17 +320,23 @@ mod tests {
                     let (m, st) = solver::Model::from_level(l).unwrap();
                     greedy += m.playouts(&st, 40, &mut crate::rng::Rng::new(n as u64)).1 as f32 / 40.0;
                 }
-                // Chapitre 2 : les mécaniques prévues, au plus 2 par niveau (garages compris).
+                // Chapitres 2 et 3 : les mécaniques prévues, au plus 2 par niveau (garages compris) ; au
+                // chapitre 3, le banc fait gagner au moins une place sur le par.
+                assert_eq!(l.bench, n as usize > CHAPTER2_END, "{skill:?} {n}");
                 if n as usize > CHAPTER1_LEN {
-                    let want = chapter2_mechanics(n, skill);
+                    let want = if n as usize > CHAPTER2_END { chapter3_mechanics(n, skill) } else { chapter2_mechanics(n, skill) };
                     let groups = grouped_mask(l).count_ones() as u8;
                     assert_eq!(groups, want.grouped, "{skill:?} {n}");
                     assert_eq!(l.barriers.len(), want.barriers as usize, "{skill:?} {n}");
                     assert!(l.barriers.iter().all(|b| b.k == want.barrier_k), "{skill:?} {n}");
                     assert!(want.barriers == 0 || crate::gen::barred_decoys(l) > 0, "{skill:?} {n}");
-                    let mechanics = (!l.garages.is_empty()) as u8 + (groups > 0) as u8 + (!l.barriers.is_empty()) as u8;
+                    let mechanics = (!l.garages.is_empty()) as u8 + (groups > 0) as u8 + (!l.barriers.is_empty()) as u8 + l.bench as u8;
                     assert!(mechanics <= 2, "{skill:?} {n}");
-                    if want.practice && n as usize != GROUPS_INTRO && n as usize != BARRIERS_INTRO {
+                    if l.bench {
+                        let without = LevelDef { bench: false, slots: l.par, ..l.clone() };
+                        assert!(!matches!(solver::solve(&without, 300_000), Solve::Solved(_)), "{skill:?} {n} : le banc ne gagne aucune place");
+                    }
+                    if want.practice && handmade_level(n as usize).is_none() {
                         // Une marge d'au moins 2 places : le niveau se gagne avec 2 places de moins.
                         let tight = LevelDef { slots: l.slots - 2, ..l.clone() };
                         assert!(matches!(solver::solve(&tight, 300_000), Solve::Solved(_)), "{skill:?} {n} : marge");
@@ -271,6 +359,11 @@ mod tests {
         }
     }
 }
+
+/// Empreintes des niveaux 1 à 60 de la v0.4.2 (Facile, Normal, Difficile, Expert), JSON complet de chaque
+/// niveau à la suite, prises le 30/11/2026 avant le banc.
+#[cfg(test)]
+const LEVELS_1_60_V042: [u64; Skill::COUNT] = [0x6CFF_384B_333C_5092, 0x8BA2_15D7_2F5E_91B8, 0x1F57_0C56_BCC1_F33D, 0xA905_FEE2_4B73_9203];
 
 /// Empreintes des niveaux 4 à 40 de la v0.2.3 (Facile, Normal, Difficile, Expert), prises en v0.4.0. Celles
 /// des niveaux 1 à 40, avant le remplacement des tutoriels : 0xEC66_C056_CC09_5B14, 0xB0C9_5CB2_A171_5384,

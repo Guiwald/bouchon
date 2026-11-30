@@ -80,6 +80,7 @@ pub enum T {
     Expert,
     LevelN,
     Chapter2Locked,
+    Chapter3Locked,
     ChapterN,
     EndlessN,
     CampaignDone,
@@ -99,6 +100,9 @@ pub enum T {
     LoseLostSeat,
     BarriersIntro,
     GroupsIntro,
+    BenchIntro,
+    BenchTaken,
+    BenchGroup,
     Retry,
     Replay,
     RescueUndo,
@@ -149,11 +153,12 @@ pub enum T {
     HintHelp,
     HintFirst,
     HintGoal,
+    HintSit,
 }
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 87] = [
+    pub const ALL: [T; 92] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -172,6 +177,7 @@ impl T {
         T::Expert,
         T::LevelN,
         T::Chapter2Locked,
+        T::Chapter3Locked,
         T::ChapterN,
         T::EndlessN,
         T::CampaignDone,
@@ -191,6 +197,9 @@ impl T {
         T::LoseLostSeat,
         T::BarriersIntro,
         T::GroupsIntro,
+        T::BenchIntro,
+        T::BenchTaken,
+        T::BenchGroup,
         T::Retry,
         T::Replay,
         T::RescueUndo,
@@ -241,6 +250,7 @@ impl T {
         T::HintHelp,
         T::HintFirst,
         T::HintGoal,
+        T::HintSit,
     ];
 }
 
@@ -380,6 +390,41 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (LevelN, Es) => "Nivel {}",
         (LevelN, Va) => "Nivell {}",
         (LevelN, Ga) => "Leibhéal {}",
+
+        (Chapter3Locked, Fr) => "Finis le niveau 60, ou gagne {} étoiles dans le chapitre 2 (tu en as {}).",
+        (Chapter3Locked, En) => "Finish level 60, or earn {} stars in chapter 2 (you have {}).",
+        (Chapter3Locked, It) => "Finisci il livello 60, o guadagna {} stelle nel capitolo 2 (ne hai {}).",
+        (Chapter3Locked, Es) => "Termina el nivel 60, o consigue {} estrellas en el capítulo 2 (tienes {}).",
+        (Chapter3Locked, Va) => "Acaba el nivell 60, o aconseguix {} estreles en el capítol 2 (en tens {}).",
+        (Chapter3Locked, Ga) => "Críochnaigh leibhéal 60, nó tuill {} réalta i gcaibidil 2 (tá {} agat).",
+
+        (BenchIntro, Fr) => "Nouveau : le banc ! Touche la personne en tête de file pour l'asseoir. La file avance, et elle montera la première dès qu'un véhicule de sa couleur sera garé.",
+        (BenchIntro, En) => "New: the bench! Tap the person at the front of the queue to sit them down. The queue moves on, and they board first as soon as a vehicle of their colour is parked.",
+        (BenchIntro, It) => "Novità: la panchina! Tocca la persona in testa alla fila per farla sedere. La fila avanza, e lei salirà per prima appena un veicolo del suo colore sarà parcheggiato.",
+        (BenchIntro, Es) => "Novedad: ¡el banco! Toca a la persona que encabeza la cola para sentarla. La cola avanza, y subirá la primera en cuanto haya aparcado un vehículo de su color.",
+        (BenchIntro, Va) => "Novetat: el banc! Toca la persona que encapçala la cua per a asseure-la. La cua avança, i pujarà la primera tan prompte com hi haja aparcat un vehicle del seu color.",
+        (BenchIntro, Ga) => "Nua: an binse! Tapáil an duine ag tosach na scuaine chun suí síos. Bogann an scuaine ar aghaidh, agus rachaidh sé isteach ar dtús chomh luath is a pháirceálfar feithicil dá dhath.",
+
+        (BenchTaken, Fr) => "Le banc est pris.",
+        (BenchTaken, En) => "The bench is taken.",
+        (BenchTaken, It) => "La panchina è occupata.",
+        (BenchTaken, Es) => "El banco está ocupado.",
+        (BenchTaken, Va) => "El banc està ocupat.",
+        (BenchTaken, Ga) => "Tá an binse tógtha.",
+
+        (BenchGroup, Fr) => "Un groupe ne tient pas sur le banc.",
+        (BenchGroup, En) => "A group doesn't fit on the bench.",
+        (BenchGroup, It) => "Un gruppo non entra sulla panchina.",
+        (BenchGroup, Es) => "Un grupo no cabe en el banco.",
+        (BenchGroup, Va) => "Un grup no cap al banc.",
+        (BenchGroup, Ga) => "Ní luíonn grúpa ar an mbinse.",
+
+        (HintSit, Fr) => "Coup de pouce : commence par asseoir la personne de tête sur le banc.",
+        (HintSit, En) => "A little help: start by sitting the person at the front on the bench.",
+        (HintSit, It) => "Un aiutino: comincia facendo sedere sulla panchina la persona in testa.",
+        (HintSit, Es) => "Una ayudita: empieza por sentar en el banco a la persona de delante.",
+        (HintSit, Va) => "Una ajudeta: comença per asseure al banc la persona del davant.",
+        (HintSit, Ga) => "Cúnamh beag: tosaigh trí shuí an duine chun tosaigh ar an mbinse.",
 
         (ChapterN, Fr) => "Chapitre {}",
         (ChapterN, En) => "Chapter {}",

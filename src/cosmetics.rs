@@ -7,14 +7,14 @@ use bouchon::skill::Skill;
 
 use crate::gfx::{set_look, Look};
 use crate::i18n::{Lang, T};
-use crate::save::{SaveData, CHAPTER_LEN};
+use crate::save::{SaveData, CHAPTER2_END};
 
 /// Prouesse qui fait apparaître un article de prestige (au lieu d'un nombre de victoires).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Feat {
     /// Un niveau Expert à 3 étoiles.
     ExpertPerfect,
-    /// Un chapitre 2 fini (dernier niveau d'une campagne de plus de 40 niveaux).
+    /// Un chapitre 2 fini (niveau 60 d'une campagne).
     Chapter2Done,
     /// 10 niveaux Difficile à 3 étoiles.
     HardPerfect10,
@@ -37,7 +37,7 @@ impl Feat {
         match self {
             Feat::ExpertPerfect => perfect(Skill::Expert.index()) > 0,
             Feat::HardPerfect10 => perfect(Skill::Hard.index()) >= 10,
-            Feat::Chapter2Done => campaigns.iter().enumerate().any(|(sk, c)| c.len() > CHAPTER_LEN && save.done.get(sk).and_then(|d| d.get(c.len() - 1)).copied().unwrap_or(false)),
+            Feat::Chapter2Done => campaigns.iter().enumerate().any(|(sk, c)| c.len() >= CHAPTER2_END && save.done.get(sk).and_then(|d| d.get(CHAPTER2_END - 1)).copied().unwrap_or(false)),
             Feat::VeryHardPerfect => campaigns.iter().enumerate().any(|(sk, c)| {
                 save.stars.get(sk).is_some_and(|st| st.iter().enumerate().any(|(i, &s)| s >= 3 && c.get(i).is_some_and(|l| l.tier >= 2)))
             }),
@@ -187,6 +187,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Le prestige du chapitre 2 se gagne toujours au niveau 60, même avec le chapitre 3 (v0.5) : une
+    /// sauvegarde de la v0.4.2 qui l'avait gagné sans l'acheter le garde.
+    #[test]
+    fn chapter2_prestige_survives_chapter3() {
+        use nanoserde::DeJson;
+        let s = SaveData::deserialize_json(include_str!("../testdata/save_v0.4.2.json")).unwrap();
+        let camps: Vec<_> = bouchon::skill::Skill::ALL.iter().map(|&k| bouchon::campaign::campaign(k)).collect();
+        assert!(camps.iter().all(|c| c.len() == bouchon::campaign::CAMPAIGN_LEN));
+        let candy = ITEMS.iter().find(|i| i.id == "lot_candy").unwrap();
+        assert!(!owns(&s, candy) && available(&s, &camps, candy));
+        assert!(!available(&SaveData::default(), &camps, candy));
     }
 
     #[test]

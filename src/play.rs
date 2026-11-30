@@ -2,10 +2,10 @@
 
 use macroquad::prelude::*;
 
-use bouchon::logic::{Blocker, Cell, Defeat, Dir, GameState, LevelDef, TapResult, VState};
+use bouchon::logic::{Blocker, Cell, Defeat, Dir, GameState, LevelDef, SitRefusal, TapResult, VState};
 use bouchon::music::{beat_secs, Scene};
 use bouchon::skill::Skill;
-use bouchon::solver::{solve_state, Solve};
+use bouchon::solver::{solve_state, Move, Solve};
 
 use crate::gfx::*;
 use crate::i18n::{fill, tr, T};
@@ -350,6 +350,17 @@ struct Hold {
 
 /// Durée d'appui avant d'afficher l'aperçu.
 const PREVIEW_DELAY: f32 = 0.15;
+/// Un appui plus court sur la tête de file (ou le banc) l'assoit ; plus long, il repère sa couleur.
+const SIT_TAP: f32 = 0.3;
+/// Le banc, par rapport à la tête de file (à sa droite, après sa bulle).
+const BENCH_OFFSET: Vec2 = vec2(132.0, 6.0);
+
+/// Une personne qui va s'asseoir sur le banc.
+struct SitHop {
+    from: Vec2,
+    color: u8,
+    t: f32,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayKind {
@@ -399,7 +410,7 @@ pub struct Play {
     outcome_t: f32,
     pub fails: u32,
     banner: Option<(String, f32)>,
-    hint_seq: Vec<usize>,
+    hint_seq: Vec<Move>,
     hint_i: usize,
     /// Premier temps du coup de pouce : le véhicule qu'il faudra atteindre.
     hint_goal: Option<usize>,
@@ -441,6 +452,11 @@ pub struct Play {
     danger: bool,
     /// Depuis quand l'alerte est allumée (le panneau apparaît en douceur).
     danger_t: f32,
+    /// Banc : la personne qui s'y assoit, secousse quand on ne peut pas s'asseoir, et appui en cours
+    /// sur la tête de file (depuis quand).
+    sit_hop: Option<SitHop>,
+    bench_shake: f32,
+    head_press: Option<f32>,
 }
 
 impl Play {
@@ -492,6 +508,9 @@ impl Play {
             focus: None,
             danger: false,
             danger_t: 0.0,
+            sit_hop: None,
+            bench_shake: 0.0,
+            head_press: None,
         };
         let bs = p.st.barrier_states();
         p.barrier_shake = vec![0.0; bs.len()];
@@ -511,6 +530,7 @@ impl Play {
             p.compute_hint(stage);
             let text = match stage {
                 0 if p.hint_goal.is_some() => Some(T::HintGoal),
+                1 if p.hint_seq.first() == Some(&Move::Sit) => Some(T::HintSit),
                 1 if !p.hint_seq.is_empty() => Some(T::HintFirst),
                 _ if !p.hint_seq.is_empty() => Some(T::HintHelp),
                 _ => None,
@@ -556,26 +576,32 @@ impl Play {
         }
     }
 
-    /// Présente les groupes et les barrières : toujours aux niveaux 41 et 46 de la campagne, sinon au
-    /// premier niveau qui les montre. Au niveau 41, le véhicule à prendre en premier brille.
+    /// Présente les groupes, les barrières et le banc : toujours aux niveaux 41, 46 et 61 de la
+    /// campagne, sinon au premier niveau qui les montre (mode infini). Au niveau 41, le véhicule à
+    /// prendre en premier brille.
     fn mechanic_hints(&mut self, ctx: &mut Ctx) {
         let intro = match self.kind {
-            PlayKind::Campaign(i) if i + 1 == bouchon::campaign::GROUPS_INTRO as usize => Some("groups"),
-            PlayKind::Campaign(i) if i + 1 == bouchon::campaign::BARRIERS_INTRO as usize => Some("barriers"),
+            PlayKind::Campaign(i) if i + 1 == bouchon::campaign::GROUPS_INTRO => Some("groups"),
+            PlayKind::Campaign(i) if i + 1 == bouchon::campaign::BARRIERS_INTRO => Some("barriers"),
+            PlayKind::Campaign(i) if i + 1 == bouchon::campaign::BENCH_INTRO => Some("bench"),
             _ => None,
         };
-        let checks = [("groups", self.st.is_grouped(), T::GroupsIntro), ("barriers", !self.level.barriers.is_empty(), T::BarriersIntro)];
+        let checks = [
+            ("bench", self.st.has_bench, T::BenchIntro),
+            ("groups", self.st.is_grouped(), T::GroupsIntro),
+            ("barriers", !self.level.barriers.is_empty(), T::BarriersIntro),
+        ];
         for (key, present, text) in checks {
             if present && (intro == Some(key) || !ctx.save.seen(key)) {
                 ctx.save.mark_seen(key);
                 ctx.save.store();
-                self.banner = Some((tr(ctx.lang, text).into(), 10.0));
+                self.banner = Some((tr(ctx.lang, text).into(), if key == "bench" { 14.0 } else { 10.0 }));
                 if key == "groups" && intro == Some(key) {
                     // Le plus grand véhicule libre de la couleur de tête.
                     let head = self.st.head_color();
                     let pick = self.st.exitable().into_iter().filter(|&v| Some(self.st.vehicles[v].color) == head).max_by_key(|&v| self.st.vehicles[v].kind.capacity());
                     if let Some(v) = pick {
-                        self.hint_seq = vec![v];
+                        self.hint_seq = vec![Move::Tap(v)];
                         self.hint_i = 0;
                     }
                 }
@@ -607,7 +633,8 @@ impl Play {
             if stage == 0 {
                 // Le premier véhicule de la couleur de tête que la solution fait sortir.
                 let head = self.st.head_color();
-                self.hint_goal = seq.iter().copied().find(|&v| Some(self.st.vehicles[v].color) == head).or(seq.first().copied());
+                let taps: Vec<usize> = seq.iter().filter_map(|m| m.vehicle()).collect();
+                self.hint_goal = taps.iter().copied().find(|&v| Some(self.st.vehicles[v].color) == head).or(taps.first().copied());
                 return;
             }
             seq.truncate(if stage == 1 { 1 } else { 3 });
@@ -636,10 +663,12 @@ impl Play {
             .collect();
         self.hops.clear();
         self.queue_shift = 0.0;
+        self.sit_hop = None;
     }
 
     fn settled(&self) -> bool {
         self.hops.is_empty()
+            && self.sit_hop.is_none()
             && self.cars.iter().all(|c| matches!(c.mode, Mode::Hidden | Mode::Lot | Mode::Parked { .. } | Mode::Gone | Mode::Bump { .. } | Mode::Wiggle { .. }))
     }
 
@@ -666,6 +695,7 @@ impl Play {
         for s in &mut self.barrier_shake {
             *s = (*s - dt).max(0.0);
         }
+        self.bench_shake = (self.bench_shake - dt).max(0.0);
         for (i, b) in self.st.barrier_states().iter().enumerate() {
             if b.open && !self.barrier_was_open[i] {
                 // La barrière se lève : « clac » et petit nuage.
@@ -695,6 +725,20 @@ impl Play {
         if let Some(m) = mouse {
             if let Some(a) = self.click(ctx, m) {
                 return a;
+            }
+        }
+        // Tête de file tenue : un appui court l'assoit sur le banc (un appui long repère sa couleur).
+        if let Some(t) = &mut self.head_press {
+            if !input.pressed {
+                *t += dt;
+            }
+            let t = *t;
+            if input.released || !input.down {
+                self.head_press = None;
+                if input.released && t < SIT_TAP && self.head_hit(input.pos) {
+                    self.focus = None;
+                    self.sit(ctx);
+                }
             }
         }
         // Couleur tenue (appui long sur la file ou sur une place)
@@ -876,6 +920,14 @@ impl Play {
                 return None;
             }
         }
+        // Tête de file ou banc : on tient ; un appui court assoit la tête (voir `update`).
+        if self.st.has_bench && self.head_hit(m) {
+            self.head_press = Some(0.0);
+            if let Some(c) = self.st.head_color() {
+                self.focus = Some((c, 0.0));
+            }
+            return None;
+        }
         // File ou places : appui long pour repérer une couleur.
         if let Some(c) = self.color_at(m) {
             self.focus = Some((c, 0.0));
@@ -935,6 +987,71 @@ impl Play {
             }
         }
         best
+    }
+
+    /// Position de la tête de file à l'écran.
+    fn head_pos(&self) -> Vec2 {
+        self.lay.crowd.at(self.queue_shift * PERSON_STEP).0
+    }
+
+    /// Centre du banc (à droite de la tête de file, après sa bulle).
+    fn bench_pos(&self) -> Vec2 {
+        self.lay.crowd.at(0.0).0 + BENCH_OFFSET
+    }
+
+    /// Où s'assoit la personne du banc.
+    fn bench_seat(&self) -> Vec2 {
+        self.bench_pos() + vec2(-14.0, -7.0)
+    }
+
+    /// Le doigt est-il sur la tête de file, sa bulle ou le banc ?
+    fn head_hit(&self, m: Vec2) -> bool {
+        let h = self.head_pos();
+        let bubble = Rect::new(h.x + 20.0, h.y - 50.0, 56.0, 48.0);
+        let b = self.bench_pos();
+        let bench = Rect::new(b.x - 56.0, b.y - 34.0, 112.0, 58.0);
+        m.distance(h) < 26.0 || bubble.contains(m) || bench.contains(m)
+    }
+
+    /// Assoit la personne de tête sur le banc, ou dit pourquoi ce n'est pas possible.
+    fn sit(&mut self, ctx: &mut Ctx) {
+        if self.outcome.is_some() || self.intro_card.is_some() {
+            return;
+        }
+        let before = self.st.clone();
+        let from = self.head_pos();
+        match self.st.sit() {
+            Ok(person) => {
+                self.undo.push(before);
+                if self.undo.len() > 60 {
+                    self.undo.remove(0);
+                }
+                self.sit_hop = Some(SitHop { from, color: self.st.queue[person], t: 0.0 });
+                self.queue_shift += 1.0;
+                ctx.audio.play_vol(Sfx::Spawn, 0.8);
+                ctx.save.buzz(15);
+                if self.hint_i < self.hint_seq.len() {
+                    if self.hint_seq[self.hint_i] == Move::Sit {
+                        self.hint_i += 1;
+                    } else {
+                        self.hint_seq.clear();
+                        self.hint_goal = None;
+                    }
+                }
+            }
+            Err(why) => {
+                self.bench_shake = 0.4;
+                ctx.audio.play(Sfx::NoSlot);
+                let text = match why {
+                    SitRefusal::Taken => Some(T::BenchTaken),
+                    SitRefusal::Group => Some(T::BenchGroup),
+                    _ => None,
+                };
+                if let Some(t) = text {
+                    self.banner = Some((tr(ctx.lang, t).into(), 2.5));
+                }
+            }
+        }
     }
 
     /// Véhicule du parking sous le doigt (avec la tolérance de `nearest_vehicle`).
@@ -1081,7 +1198,7 @@ impl Play {
                     self.banner = Some((tr(ctx.lang, T::Tuto1b).into(), 6.0));
                 }
                 if self.hint_i < self.hint_seq.len() {
-                    if self.hint_seq[self.hint_i] == id {
+                    if self.hint_seq[self.hint_i] == Move::Tap(id) {
                         self.hint_i += 1;
                     } else {
                         self.hint_seq.clear();
@@ -1433,11 +1550,23 @@ impl Play {
                 break;
             };
             self.board_timer += rate;
+            if b.from_bench {
+                // La personne du banc monte la première.
+                let from = self.sit_hop.take().map_or(self.bench_seat(), |h| h.from);
+                self.hops.push(Hop { from, vehicle: b.vehicle, color: b.color, t: 0.0 });
+                continue;
+            }
             let lateral = lateral_of(b.person);
             let (p, tan) = self.lay.crowd.at(self.queue_shift * PERSON_STEP);
             let from = p + vec2(-tan.y, tan.x) * lateral;
             self.hops.push(Hop { from, vehicle: b.vehicle, color: b.color, t: 0.0 });
             self.queue_shift += 1.0;
+        }
+        if let Some(h) = &mut self.sit_hop {
+            h.t += dt;
+            if h.t >= HOP_TIME {
+                self.sit_hop = None;
+            }
         }
         let mut landed = Vec::new();
         self.hops.retain_mut(|h| {
@@ -1528,7 +1657,8 @@ impl Play {
         self.draw_bays(ctx);
         self.draw_lot(ctx);
         // Voitures : parking, puis garées, puis en mouvement par-dessus.
-        let hint_target = self.hint_seq.get(self.hint_i).copied();
+        let hint_move = self.hint_seq.get(self.hint_i).copied();
+        let hint_target = hint_move.and_then(|m| m.vehicle());
         let tut_target = if self.tutorial { self.st.exitable().first().copied() } else { None };
         for pass in 0..3 {
             for (id, car) in self.cars.iter().enumerate() {
@@ -1613,6 +1743,15 @@ impl Play {
             if h.t >= PREVIEW_DELAY && self.outcome.is_none() {
                 self.draw_preview(ctx, h.id);
             }
+        }
+        // Indice « asseoir » : la tête et le banc brillent.
+        if hint_move == Some(Move::Sit) && self.outcome.is_none() {
+            let pulse = 0.5 + 0.5 * (self.time * 6.0).sin();
+            let glow = Color::new(1.0, 0.95, 0.4, 0.55 + 0.3 * pulse);
+            let h = self.head_pos();
+            draw_circle_lines(h.x, h.y, 17.0 + 4.0 * pulse, 5.0, glow);
+            let b = self.bench_pos();
+            rrect_ring(b.x - 50.0 - 3.0 * pulse, b.y - 30.0 - 3.0 * pulse, 100.0 + 6.0 * pulse, 54.0 + 6.0 * pulse, 16.0, 5.0, glow);
         }
         self.draw_hud(ctx, mouse_pos);
         if let Some((text, t)) = &self.banner {
@@ -1809,13 +1948,62 @@ impl Play {
                 text_c(font, "?", q.x, q.y, 19.0, INK);
             }
         }
+        if self.st.has_bench {
+            self.draw_bench(ctx);
+        }
         // Compteur
-        let left = self.st.queue_len();
+        let left = self.st.people_left();
         if left > 0 {
             let txt = format!("{left}");
             rrect(V_W - 104.0, CROWD_TOP - 4.0, 92.0, 40.0, 20.0, Color::new(1.0, 1.0, 1.0, 0.85));
             draw_person(vec2(V_W - 82.0, CROWD_TOP + 16.0), INK, 0.8);
             text_c(font, &txt, V_W - 46.0, CROWD_TOP + 16.0, 24.0, INK);
+        }
+    }
+
+    /// Le banc, à droite de la tête de file : un banc de jardin (il se lit sans la couleur), la personne
+    /// assise et sa bulle (couleur et, avec le réglage Formes, sa forme). Un trait relie la personne au
+    /// véhicule qu'elle vise pendant qu'il se gare.
+    fn draw_bench(&self, ctx: &Ctx) {
+        let sh = self.bench_shake;
+        let b = self.bench_pos() + vec2((sh * 60.0).sin() * 5.0 * (sh / 0.4), 0.0);
+        let wood = rgb(176, 112, 64);
+        let dark = shade(wood, 0.62);
+        // Ombre, pieds, dossier, assise.
+        rrect(b.x - 44.0, b.y + 8.0, 88.0, 10.0, 5.0, Color::new(0.0, 0.0, 0.1, 0.15));
+        for dx in [-34.0f32, 30.0] {
+            rrect(b.x + dx, b.y - 2.0, 5.0, 16.0, 2.0, Color::new(0.2, 0.22, 0.3, 1.0));
+        }
+        rrect(b.x - 42.0, b.y - 26.0, 84.0, 9.0, 4.0, dark);
+        rrect(b.x - 42.0, b.y - 27.0, 84.0, 6.0, 3.0, wood);
+        rrect(b.x - 44.0, b.y - 9.0, 88.0, 12.0, 4.0, dark);
+        rrect(b.x - 44.0, b.y - 10.0, 88.0, 8.0, 4.0, shade(wood, 1.12));
+        let seat = self.bench_seat() + (b - self.bench_pos());
+        if let Some(h) = &self.sit_hop {
+            // En chemin vers le banc.
+            let k = (h.t / HOP_TIME).clamp(0.0, 1.0);
+            let p = h.from + (seat - h.from) * k + vec2(0.0, -40.0 * 4.0 * k * (1.0 - k));
+            draw_person(p, palette(h.color), 1.0);
+            return;
+        }
+        let Some(c) = self.st.bench_color() else { return };
+        draw_person(seat, palette(c), 1.0);
+        // Bulle de couleur, à droite du banc.
+        let q = b + vec2(62.0, -12.0);
+        draw_circle(q.x, q.y + 2.0, 17.0, Color::new(0.0, 0.0, 0.1, 0.2));
+        draw_circle(q.x, q.y, 17.0, WHITE);
+        draw_circle(q.x, q.y, 12.0, palette(c));
+        if ctx.save.symbols {
+            symbol(q, 6.0, c, WHITE, 0.0);
+        }
+        // Le véhicule qu'elle vise (il roule encore vers sa place) : pointillés.
+        if let Some(v) = self.st.bench_target() {
+            let to = self.cars[v].pos;
+            let n = ((to - seat).length() / 14.0) as i32;
+            for i in 1..n {
+                let p = seat + (to - seat) * (i as f32 / n as f32);
+                draw_circle(p.x, p.y, 2.5, Color::new(1.0, 1.0, 1.0, 0.75));
+            }
         }
     }
 
@@ -2065,6 +2253,11 @@ impl Play {
                 }
                 let (hp, _) = self.lay.crowd.at(self.queue_shift * PERSON_STEP);
                 draw_circle_lines(hp.x, hp.y, 18.0 + 4.0 * pulse, 4.0, Color::new(1.0, 0.3, 0.25, 0.9));
+                // Le banc, pris : on ne pouvait plus asseoir personne.
+                if self.st.bench.is_some() {
+                    let b = self.bench_pos();
+                    rrect_ring(b.x - 50.0, b.y - 32.0, 100.0, 56.0, 16.0, 4.0, red);
+                }
                 T::LoseReason
             }
         };

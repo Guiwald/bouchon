@@ -12,7 +12,7 @@ mod shop;
 use macroquad::experimental::coroutines::start_coroutine;
 use macroquad::prelude::*;
 
-use bouchon::campaign::{campaign, tutorial_levels};
+use bouchon::campaign::{campaign, chapter_of, tutorial_levels, CHAPTER_STARTS};
 use bouchon::gen::{endless_params, generate};
 use bouchon::logic::{Dir, GarageDef, Kind, LevelDef, VehicleDef};
 use bouchon::skill::Skill;
@@ -535,7 +535,7 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     }
     if levels_r.contains(m) {
         ctx.audio.play(Sfx::Click);
-        return Some(Screen::Levels { page: next_level / LEVELS_PER_PAGE });
+        return Some(Screen::Levels { page: chapter_of(next_level) });
     }
     if shop_r.contains(m) {
         ctx.audio.play(Sfx::Click);
@@ -624,7 +624,7 @@ fn langs(ctx: &mut Ctx, view: Rect, mouse: Vec2, click: Option<Vec2>) -> Option<
 // Choix du niveau
 // ---------------------------------------------------------------------------------------------------
 
-/// Toute une campagne (40 niveaux) tient sur une page.
+/// Une page par chapitre (40, 20 et 20 niveaux) ; la plus remplie fixe la hauteur du cadre.
 const LEVELS_PER_PAGE: usize = 40;
 const LEVEL_COLS: usize = 5;
 const LEVELS_TOP: f32 = 150.0;
@@ -646,15 +646,21 @@ fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Optio
     text_c(font, skill_name, V_W * 0.5, 102.0, 22.0, WHITE);
     let camp = ctx.campaign();
     let n = camp.len();
-    let pages = n.div_ceil(LEVELS_PER_PAGE).max(1);
+    let pages = (1..CHAPTER_STARTS.len()).filter(|&c| CHAPTER_STARTS[c - 1] < n).count().max(1);
     *page = (*page).min(pages - 1);
-    // Une page par chapitre : son numéro, et ce qui ouvre le chapitre 2 s'il est fermé.
+    let start = CHAPTER_STARTS[*page];
+    let end = CHAPTER_STARTS[*page + 1].min(n);
+    // Une page par chapitre : son numéro, et ce qui ouvre le chapitre s'il est fermé.
     if pages > 1 {
         let t = fill(tr(lang, T::ChapterN), &[&(*page + 1).to_string()]);
         text_c(font, &t, V_W * 0.5, 134.0, 22.0, shade(INK, 1.3));
-        if *page == 1 && !ctx.save.chapter2_open() {
-            let t = fill(tr(lang, T::Chapter2Locked), &[&save::CHAPTER2_STARS.to_string(), &ctx.save.chapter1_stars().to_string()]);
-            let rows2 = (n - LEVELS_PER_PAGE).div_ceil(LEVEL_COLS) as f32;
+        let locked = match *page {
+            1 if !ctx.save.chapter2_open() => Some(fill(tr(lang, T::Chapter2Locked), &[&save::CHAPTER2_STARS.to_string(), &ctx.save.chapter1_stars().to_string()])),
+            2 if !ctx.save.chapter3_open() => Some(fill(tr(lang, T::Chapter3Locked), &[&save::CHAPTER3_STARS.to_string(), &ctx.save.chapter2_stars().to_string()])),
+            _ => None,
+        };
+        if let Some(t) = locked {
+            let rows2 = (end - start).div_ceil(LEVEL_COLS) as f32;
             text_wrap_c(font, &t, V_W * 0.5, LEVELS_TOP + rows2 * (bh + gap) + 10.0, 24.0, 560.0, INK);
         }
     }
@@ -662,10 +668,9 @@ fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Optio
     let x0 = V_W * 0.5 - (cols as f32 * bw + (cols - 1) as f32 * gap) * 0.5;
     let y0 = LEVELS_TOP;
     let mut chosen = None;
-    let start = *page * LEVELS_PER_PAGE;
     for k in 0..LEVELS_PER_PAGE {
         let i = start + k;
-        if i >= n {
+        if i >= end {
             break;
         }
         let r = Rect::new(x0 + (k % cols) as f32 * (bw + gap), y0 + (k / cols) as f32 * (bh + gap), bw, bh);

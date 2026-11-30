@@ -68,12 +68,20 @@ pub struct SaveData {
     /// Faux dans les sauvegardes d'avant la musique (voir `upgrade`).
     #[nserde(default)]
     pub music_init: bool,
+    /// Par difficulté : progression dans le chapitre 3 (v0.5 ; index du niveau suivant, 60 au départ).
+    #[nserde(default)]
+    pub unlocked3: Vec<u32>,
 }
 
 /// Niveaux du chapitre 1 ; le chapitre 2 suit.
 pub const CHAPTER_LEN: usize = 40;
+/// Fin du chapitre 2 ; le chapitre 3 suit (v0.5).
+pub const CHAPTER2_END: usize = 60;
 /// Étoiles du chapitre 1 qui ouvrent le chapitre 2 sans finir le niveau 40.
 pub const CHAPTER2_STARS: u32 = 60;
+/// Étoiles du chapitre 2 qui ouvrent le chapitre 3 sans finir le niveau 60 : la moitié des 60 possibles,
+/// comme pour le chapitre 2.
+pub const CHAPTER3_STARS: u32 = 30;
 
 /// Conseil « vu » quand le tutoriel a été joué ou passé.
 pub const TUTORIAL: &str = "tuto";
@@ -129,6 +137,7 @@ impl Default for SaveData {
             no_vibrate: false,
             music: true,
             music_init: true,
+            unlocked3: vec![CHAPTER2_END as u32; SKILLS],
         }
     }
 }
@@ -159,6 +168,8 @@ impl SaveData {
         s.boosters.resize(BOOSTERS, 0);
         s.stars.resize(SKILLS, Vec::new());
         s.unlocked2.resize(SKILLS, CHAPTER_LEN as u32);
+        // v0.5 : le chapitre 3 commence au niveau 61.
+        s.unlocked3.resize(SKILLS, CHAPTER2_END as u32);
         // Sauvegarde d'avant les étoiles : ses victoires passées valent des étoiles.
         let mut changed = false;
         if !s.stars_init {
@@ -194,6 +205,7 @@ impl SaveData {
                 s.done[sk].clear();
                 s.stars[sk].clear();
                 s.unlocked2[sk] = CHAPTER_LEN as u32;
+                s.unlocked3[sk] = CHAPTER2_END as u32;
                 s.campaign_ver[sk] = CAMPAIGN_VERSION[sk];
                 changed = true;
             }
@@ -220,12 +232,14 @@ impl SaveData {
             d.resize(i + 1, false);
         }
         d[i] = true;
-        // Chaque chapitre a sa propre progression : gagner un niveau du chapitre 2 atteint par les
-        // étoiles n'ouvre pas les niveaux sautés du chapitre 1.
+        // Chaque chapitre a sa propre progression : gagner un niveau d'un chapitre atteint par les
+        // étoiles n'ouvre pas les niveaux sautés du chapitre d'avant.
         if i < CHAPTER_LEN {
             self.unlocked[sk] = self.unlocked[sk].max(i as u32 + 1);
-        } else {
+        } else if i < CHAPTER2_END {
             self.unlocked2[sk] = self.unlocked2[sk].max(i as u32 + 1);
+        } else {
+            self.unlocked3[sk] = self.unlocked3[sk].max(i as u32 + 1);
         }
     }
 
@@ -234,28 +248,46 @@ impl SaveData {
         (0..CHAPTER_LEN).map(|i| self.level_stars(i) as u32).sum()
     }
 
+    /// Étoiles des niveaux du chapitre 2, pour la difficulté choisie.
+    pub fn chapter2_stars(&self) -> u32 {
+        (CHAPTER_LEN..CHAPTER2_END).map(|i| self.level_stars(i) as u32).sum()
+    }
+
     /// Le chapitre 2 s'ouvre au niveau 40 fini, ou avec assez d'étoiles dans le chapitre 1.
     pub fn chapter2_open(&self) -> bool {
         self.is_done(CHAPTER_LEN - 1) || self.chapter1_stars() >= CHAPTER2_STARS
+    }
+
+    /// Le chapitre 3 s'ouvre au niveau 60 fini, ou avec assez d'étoiles dans le chapitre 2 (qu'il faut
+    /// donc avoir ouvert).
+    pub fn chapter3_open(&self) -> bool {
+        self.is_done(CHAPTER2_END - 1) || (self.chapter2_open() && self.chapter2_stars() >= CHAPTER3_STARS)
     }
 
     /// Un niveau de campagne est-il ouvert ?
     pub fn level_open(&self, i: usize) -> bool {
         if i < CHAPTER_LEN {
             i as u32 <= self.unlocked[self.sk()]
-        } else {
+        } else if i < CHAPTER2_END {
             self.chapter2_open() && i as u32 <= self.unlocked2[self.sk()].max(CHAPTER_LEN as u32)
+        } else {
+            self.chapter3_open() && i as u32 <= self.unlocked3[self.sk()].max(CHAPTER2_END as u32)
         }
     }
 
-    /// Prochain niveau à jouer dans une campagne de `len` niveaux (`None` : tout est fini).
+    /// Prochain niveau à jouer dans une campagne de `len` niveaux (`None` : tout est fini) : la suite du
+    /// chapitre 1, puis du 2, puis du 3, chacun s'il est ouvert.
     pub fn next_level(&self, len: usize) -> Option<usize> {
         let u1 = self.unlocked[self.sk()] as usize;
         if u1 < CHAPTER_LEN.min(len) {
             return Some(u1);
         }
         let u2 = (self.unlocked2[self.sk()] as usize).max(CHAPTER_LEN);
-        (len > CHAPTER_LEN && self.chapter2_open() && u2 < len).then_some(u2)
+        if len > CHAPTER_LEN && self.chapter2_open() && u2 < CHAPTER2_END.min(len) {
+            return Some(u2);
+        }
+        let u3 = (self.unlocked3[self.sk()] as usize).max(CHAPTER2_END);
+        (len > CHAPTER2_END && self.chapter3_open() && u3 < len).then_some(u3)
     }
 
     pub fn unlocked(&self) -> u32 {
@@ -516,7 +548,8 @@ mod tests {
     }
 
     /// Une sauvegarde de la v0.3.2 (produite par le code de la v0.3.2) se charge sans rien perdre : la
-    /// sauvegarde à jour est la même, avec le réglage Musique ajouté à la fin, pris sur le réglage Son.
+    /// sauvegarde à jour est la même, avec le réglage Musique ajouté à la fin, pris sur le réglage Son, et
+    /// la progression du chapitre 3 (v0.5).
     #[test]
     fn v032_save_loads_without_loss() {
         let v032 = r#"{"skill":2,"lang":"va","unlocked":[0,5,12,0],"done":[[],[true,true,true,true,true],[true,true,true,true,true,true,true,true,true,true,true,true],[]],"endless":[1,1,3,1],"endless_best":[0,0,2,0],"boosters":[5,5,4],"sound":false,"symbols":false,"hints":["tap","bonus_undo"],"campaign_ver":[1,2,2,1],"wins":14,"stars":[[],[1,1,1,1,1],[2,3,3,2,3,3,2,3,3,2,3,3],[]],"star_wallet":39,"stars_earned":42,"stars_init":true,"owned":["paint_stripes","hat_cap"],"equipped":["hat_cap"],"unlocked2":[40,40,40,40],"fast":true,"no_vibrate":true}"#;
@@ -527,7 +560,7 @@ mod tests {
             assert_eq!((s.music, s.music_init), (sound, true));
             // Elle a joué : le tutoriel est marqué comme vu (v0.4.1).
             let base = old.strip_suffix('}').unwrap().replace(r#"["tap","bonus_undo"]"#, r#"["tap","bonus_undo","tuto"]"#);
-            assert_eq!(s.serialize_json(), format!(r#"{base},"music":{sound},"music_init":true}}"#));
+            assert_eq!(s.serialize_json(), format!(r#"{base},"music":{sound},"music_init":true,"unlocked3":[60,60,60,60]}}"#));
             // Ce qui compte, lu par le jeu.
             assert_eq!((s.sk(), s.unlocked(), s.endless(), s.wins, s.star_wallet, s.stars_earned), (2, 12, 3, 14, 39, 42));
             assert_eq!((s.level_stars(1), s.boosters.clone(), s.owned.len()), (3, vec![5, 5, 4], 2));
@@ -536,6 +569,69 @@ mod tests {
             assert!(!again.upgrade());
             assert_eq!(again.serialize_json(), s.serialize_json());
         }
+    }
+
+    /// Une sauvegarde de la v0.4.2, produite par son code (`testdata/README.md`), se charge sans rien
+    /// perdre : la sauvegarde à jour est la même, avec la progression du chapitre 3 ajoutée à la fin. Le
+    /// chapitre 3 s'ouvre là où le niveau 60 est fini (Normal) ou par les étoiles du chapitre 2 (Facile),
+    /// pas ailleurs.
+    #[test]
+    fn v042_save_loads_without_loss() {
+        let v042 = include_str!("../testdata/save_v0.4.2.json").trim();
+        let mut s = SaveData::deserialize_json(v042).expect("sauvegarde v0.4.2 illisible");
+        s.upgrade();
+        let base = v042.strip_suffix('}').unwrap();
+        assert_eq!(s.serialize_json(), format!(r#"{base},"unlocked3":[60,60,60,60]}}"#));
+        let old = SaveData::deserialize_json(v042).unwrap();
+        // Réglages, porte-monnaie, bonus, cosmétiques, conseils.
+        assert_eq!((s.sk(), s.lang.as_str(), s.sound, s.symbols, s.fast, s.music, s.no_vibrate), (1, "fr", true, false, true, false, false));
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned, s.boosters.clone()), (143, 450, 339, vec![5, 5, 4]));
+        assert_eq!((s.owned.clone(), s.equipped.clone(), s.hints.len()), (old.owned.clone(), old.equipped.clone(), 10));
+        assert!(s.seen(TUTORIAL) && s.skill_open(Skill::Expert.index()));
+        // Progression : chaque niveau, chaque étoile, le mode infini.
+        for sk in 0..SKILLS {
+            s.skill = sk as u8;
+            for i in 0..60 {
+                assert_eq!((s.is_done(i), s.level_stars(i)), (old.done[sk].get(i) == Some(&true), old.stars[sk].get(i).copied().unwrap_or(0)), "{sk} {i}");
+            }
+            assert_eq!((s.endless(), s.unlocked()), (old.endless[sk], old.unlocked[sk]));
+        }
+        // Normal : les deux chapitres finis, le chapitre 3 ouvert au niveau 61.
+        s.skill = 1;
+        assert!(s.chapter3_open() && s.level_open(60) && !s.level_open(61));
+        assert_eq!(s.next_level(80), Some(60));
+        assert_eq!(s.next_level(60), None);
+        // Facile : 32 étoiles dans le chapitre 2 ouvrent le chapitre 3 ; on continue le chapitre 1.
+        s.skill = 0;
+        assert_eq!(s.chapter2_stars(), 32);
+        assert!(s.chapter3_open() && s.level_open(60) && s.level_open(52) && !s.level_open(53));
+        assert_eq!(s.next_level(80), Some(20));
+        // Difficile et Expert : fermé.
+        for sk in [2, 3] {
+            s.skill = sk;
+            assert!(!s.chapter3_open() && !s.level_open(60));
+        }
+        // Enregistrée puis relue : plus rien ne bouge.
+        let mut again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
+        assert!(!again.upgrade());
+        assert_eq!(again.serialize_json(), s.serialize_json());
+    }
+
+    /// Le chapitre 3 a sa propre progression : un niveau gagné n'ouvre que le suivant du chapitre 3.
+    #[test]
+    fn chapter3_progress() {
+        let mut s = SaveData::default();
+        for i in 0..60 {
+            s.campaign_won(i, 1);
+        }
+        assert_eq!(s.next_level(80), Some(60));
+        s.campaign_won(60, 3);
+        assert!(s.level_open(61) && !s.level_open(62));
+        assert_eq!((s.unlocked3[1], s.next_level(80)), (61, Some(61)));
+        for i in 61..80 {
+            s.campaign_won(i, 2);
+        }
+        assert_eq!(s.next_level(80), None);
     }
 
     #[test]
