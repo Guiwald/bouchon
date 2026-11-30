@@ -18,6 +18,9 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   véhicule qui a assez de places libres pour tous. Un siège qui ne peut plus être rempli fait perdre.
 - **Barrières de couleur** (chapitre 2) : une barrière coupe une voie jusqu'à ce que assez de véhicules de sa
   couleur soient partis pleins (le chiffre affiché).
+- **Le banc** (chapitre 3) : touche la personne en tête de file (ou le banc) pour l'asseoir à côté. La file
+  avance, et elle monte la première dès qu'un véhicule garé de sa couleur a un siège libre. Le banc n'a
+  qu'une place et reste pris jusque-là ; un groupe ne s'assoit pas.
 - Voiture : 4 passagers. Camionnette (2 cases) : 6. Bus (3 cases) : 10.
 - **Garages** : ils font sortir leurs voitures une à une, quand la case devant eux est libre. On voit la couleur
   de la prochaine voiture et le nombre restant.
@@ -46,9 +49,11 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   un panneau « ! » s'allume et la musique passe en mineur, avec un tic-tac. Elle retombe dès qu'une place se
   libère.
 - Une forme par couleur (rond, triangle, carré…) aide à distinguer les couleurs ; désactivable dans le menu.
-- **Quatre difficultés** (Facile, Normal, Difficile, Expert), chacune avec sa campagne de 60 niveaux en deux
+- **Quatre difficultés** (Facile, Normal, Difficile, Expert), chacune avec sa campagne de 80 niveaux en trois
   chapitres et sa progression ; plus un mode infini procédural par difficulté. En Expert, 4 places ouvertes au
-  lieu de 5. Le chapitre 2 (niveaux 41 à 60) s'ouvre au niveau 40, ou avec 60 étoiles dans le chapitre 1.
+  lieu de 5. Le chapitre 2 (niveaux 41 à 60) s'ouvre au niveau 40, ou avec 60 étoiles dans le chapitre 1 ; le
+  chapitre 3 (niveaux 61 à 80, le banc) au niveau 60, ou avec 30 étoiles dans le chapitre 2. En mode infini,
+  le banc arrive au niveau 31 (36 en Facile, 11 en Expert), un niveau sur trois.
 - **Six langues** : français, anglais, italien, castillan, valencien et irlandais (gaeilge). La langue du
   navigateur est choisie au premier lancement ; on la change depuis le menu.
 
@@ -66,8 +71,9 @@ python3 -m http.server -d dist 8795
 ```
 
 - `src/logic.rs` : les règles, sans rendu (testées).
-- `src/solver.rs`, `src/gen.rs`, `src/campaign.rs` : solveur, générateur procédural, campagne
-  (`assets/levels.json`, regénérée par `cargo run --release --example genlevels`, voir `docs/levels.md`).
+- `src/solver.rs`, `src/gen.rs`, `src/campaign.rs` : solveur, générateur procédural, campagnes
+  (`assets/levels_*.json`, régénérées par `cargo run --release --example genlevels`, voir `docs/levels.md`).
+- `testdata/` : sauvegardes témoins produites par le code d'une version publiée (chargées par les tests).
 - `src/music.rs` : la musique, synthétisée par le code, et son mélange (sans macroquad, testée). Les choix sont
   dans `docs/idees/musique.md`.
 - `src/main.rs`, `src/play.rs`, `src/gfx.rs`, `src/sfx.rs`, `src/save.rs`, `src/i18n.rs` : application macroquad

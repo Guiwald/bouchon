@@ -49,6 +49,24 @@ disposition à rebours, il reste toujours un véhicule libre.
 
 Les anciens fichiers de niveaux se lisent toujours : les deux champs sont `#[nserde(default)]`.
 
+## Le banc (chapitre 3, v0.5)
+
+Spécification : `docs/idees/banc.md`. Le banc est une propriété du niveau (`LevelDef::bench`, faux par
+défaut, `#[nserde(default)]`) ; les niveaux 1 à 60 n'en ont pas.
+
+- **Asseoir** (`GameState::sit`) : la personne de tête va sur le banc, la file avance. C'est un coup. Il
+  faut un banc libre, une tête qui voyage seule (un groupe ne s'assoit pas) et qui n'a pas déjà un véhicule
+  (`sit_status` dit pourquoi sinon : `SitRefusal::Taken`, `Group`, `Boarding`).
+- **Priorité** : la personne assise monte avant la tête de file, dans le plus ancien véhicule garé de sa
+  couleur qui a un siège libre (`bench_target`), mais jamais au milieu d'un groupe qui monte. Tant que ce
+  véhicule roule encore vers sa place, la tête attend aussi : la priorité est stricte, comme dans le
+  solveur. `Boarding::from_bench` dit d'où vient le passager.
+- **Le reste des règles** : la personne assise compte pour le siège perdu (un voyageur seul de plus de sa
+  couleur) ; l'aimant lui garde son siège ; tant qu'on peut asseoir la tête, la partie n'est pas perdue.
+- **Ce que l'interface lit** : `bench`, `bench_color()`, `bench_target()`, `can_sit()`, `people_left()`.
+
+Le banc ne coûte pas de place : le par et l'occupation se comptent sur les places, banc à part.
+
 Ce que l'interface peut lire dans `GameState` :
 - `queue_groups()` : les groupes restants, dans l'ordre, (couleur, taille) ; `head_group_len()`,
   `group_id[p]` et `group_len[g]` pour savoir quels passagers se tiennent la main ;
@@ -93,10 +111,23 @@ C'est une recherche en profondeur, avec trois accélérations :
 - **Ordre des coups.** D'abord les véhicules libres de la couleur de tête, puis les bloqueurs du
   véhicule X le moins enfoui, puis les autres, dans l'ordre où leur couleur sera demandée.
 
+**Le banc.** Un coup est `Move::Tap(id)` ou `Move::Sit`. L'état garde la couleur assise, qui entre dans
+la clé (après les places) ; l'embarquement fait monter la personne assise d'abord. L'élagage teste deux
+couleurs au lieu d'une : banc pris par B, il faut garer un véhicule de la tête X ou de B ; banc libre et
+tête seule, on peut l'asseoir, la suivante (Y) devient la tête, et il faut un véhicule X ou Y, sauf si un
+véhicule garé attend déjà Y (asseoir fait alors monter quelqu'un tout de suite). Dans les deux cas, avant la
+première montée, le banc est pris et les places ne font que se remplir : l'élagage reste exact. Asseoir
+passe en premier dans l'ordre des coups quand le véhicule visé n'est pas de la couleur de tête. Sans banc,
+le solveur cherche exactement comme avant (mêmes coups, même ordre, mêmes clés). Les deux tests
+différentiels (modèle contre moteur, solveur contre l'oracle naïf, qui sait asseoir) tournent aussi sur des
+niveaux à banc.
+
 La clé n'a pas changé : la tête désigne un élément, et l'état des barrières se déduit des véhicules
 restants et garés. Sur les niveaux générés, une solution sort en général en à peine plus de nœuds
 qu'il n'y a de véhicules. Les trois joueurs simulés jouent avec les nouvelles règles sans
-changement ; l'anticipateur reconnaît un siège perdu comme une impasse.
+changement ; l'anticipateur reconnaît un siège perdu comme une impasse. Avec le banc : le joueur au hasard
+tire aussi « asseoir » ; le glouton assoit la tête quand aucun véhicule libre n'est de sa couleur ;
+l'anticipateur essaie « asseoir » comme un coup, un banc pris comptant une demi-place.
 
 ## Le générateur
 
@@ -129,6 +160,10 @@ Une tentative se déroule ainsi :
    tête, rarement 2 × 5), écrites comme des groupes. Chacun vise le plus ancien véhicule garé de sa
    couleur qui a de la place : il lui reste une somme de parts, donc assez de sièges, et le moteur
    fait le même choix. Sans 3, aucun siège ne se perdrait (toutes les capacités sont paires).
+   Avec un **banc**, le plan écrit parfois (probabilité `0,15 + 0,25 t`) une personne d'une couleur qui a
+   encore des véhicules mais aucun de garé, de préférence une couleur sans véhicule libre : elle ne peut
+   que s'asseoir, et le témoin note « asseoir ». Elle monte la première dans le prochain véhicule de sa
+   couleur que le plan gare, comme dans le moteur.
    Les **barrières** se posent après le plan, sans toucher ni la disposition ni la file. On rejoue
    le témoin : t(C, k) est le coup après lequel a lieu le k-ième départ de C. Une case vide reçoit
    une barrière (C, k) si tous les véhicules dont la voie la traverse sortent après t(C, k), si elle
@@ -151,7 +186,10 @@ Une tentative se déroule ainsi :
    - Les mécaniques doivent compter : au moins 1 **piège de remplissage** (2 sur un pic) le long de
      la solution, c'est-à-dire un état où un véhicule libre d'une couleur groupée, autre que le coup
      joué, mène à un siège perdu dans les embarquements qui suivent (`gen::fill_traps`) ; pour les
-     barrières, le leurre (`gen::barred_decoys`).
+     barrières, le leurre (`gen::barred_decoys`) ; pour le banc, **au moins une place de par gagnée** :
+     sans banc, le niveau ne se gagne pas avec le par du niveau avec banc (`gen::bench_counts`). Une
+     tentative qui ne la gagne pas est lourdement pénalisée ; si le niveau retenu ne la gagne toujours
+     pas, il sort **sans banc** (un banc inutile ne sert à rien).
 
    Hors cible, on corrige les réglages et on recommence : au plus 12 tentatives, dans une limite de
    travail comptée en nœuds de solveur. Si aucune tentative n'est prouvée, on assouplit les
@@ -243,8 +281,8 @@ de recherche sur le genre conseillait plutôt 25 à 50 %. Facile reste entre 30 
 
 ## Les campagnes
 
-Chaque campagne compte 60 niveaux (`campaign::CAMPAIGN_LEN`) en deux chapitres : 1 à 40
-(`CHAPTER1_LEN`), puis 41 à 60. Elles sont stockées dans `assets/levels_easy.json`,
+Chaque campagne compte 80 niveaux (`campaign::CAMPAIGN_LEN`) en trois chapitres : 1 à 40
+(`CHAPTER1_LEN`), 41 à 60 (`CHAPTER2_END`), puis 61 à 80 (v0.5). Elles sont stockées dans `assets/levels_easy.json`,
 `levels_normal.json`, `levels_hard.json` et `levels_expert.json`, des tableaux JSON de `LevelDef`
 (nanoserde) embarqués avec `include_str!`. `campaign(skill)` les charge.
 
@@ -265,7 +303,8 @@ Les mécaniques arrivent dans le même ordre dans les quatre campagnes :
 - niveau 11 : premier garage, avec 2 voitures ; jamais plus de 4 voitures par garage ;
 - tous les 5 niveaux : un niveau difficile (`tier` 1), et `tier` 2 aux gros pics ; le niveau suivant
   est une respiration ;
-- niveaux 41 à 60 : le chapitre 2, avec les groupes et les barrières.
+- niveaux 41 à 60 : le chapitre 2, avec les groupes et les barrières ;
+- niveaux 61 à 80 : le chapitre 3, avec le banc.
 
 ### Le chapitre 2
 
@@ -321,18 +360,72 @@ En mode infini, où les pièges ne sont qu'une pénalité, les niveaux à groupe
 Facile (6 sur 22), où le plan sert vite chaque véhicule et laisse rarement une voiture de la couleur
 groupée libre au mauvais moment.
 
+### Le chapitre 3
+
+Les niveaux 1 à 60 n'ont pas changé (un test compare leur empreinte complète à celle de la v0.4.2), si bien
+que `CAMPAIGN_VERSION` n'a pas bougé et que personne ne perd sa progression. Le chapitre 3 s'ouvre au niveau
+60 fini, ou avec 30 étoiles dans le chapitre 2 ; il a sa propre progression (`SaveData::unlocked3`).
+
+Le niveau 61 est fait main et identique dans les quatre campagnes (`campaign::bench_intro_level()`) : une
+grille 4×5, trois voitures libres, **2 places ouvertes et aucune cadenassée**, et la file rouge, bleu, vert,
+puis 3 bleus, 3 verts, 3 rouges. Sans banc, il faut trois places ; avec, deux suffisent. Les niveaux 62 à 80
+viennent de `gen::campaign_params(62..=80)`, sur une progression de 0,7 à 1,0, avec les mêmes dents de scie
+(pics au 65 et au 75, gros pics au 70 et au 80, simples en Facile). Le banc est partout, avec au plus une autre
+mécanique, garages compris (`gen::chapter3_mechanics`) :
+
+| Niveaux | Rôle | Contenu |
+|---|---|---|
+| 61 | respiration, fait main | le banc seul |
+| 62–64 | pratique (Expert : 62 seulement) | le banc seul, une marge d'au moins 2 places |
+| 65, 66, 71, 76 | | le banc, garages permis |
+| 67, 69, 72, 74, 78 | | banc et une couleur groupée |
+| 70, 75 | gros pic, pic | banc et deux couleurs groupées |
+| 68, 73, 77 | | banc et une barrière (k = 1 ; Expert, 73 et 77 : k = 2) |
+| 79, 80 | | banc et une barrière, k = 2 (Expert, 80 : k = 3) |
+
+L'outil de campagne exige en plus, pour chaque niveau du chapitre 3, que le banc fasse gagner au moins une
+place sur le par (exigence ferme, vérifiée aussi par les tests avec un budget de 300 000 nœuds), et les
+exigences des groupes et des barrières du chapitre 2. Places de par gagnées grâce au banc, niveaux 61 à 80 :
+
+| Campagne | Gain moyen | Détail |
+|---|---|---|
+| Facile | 1,15 | 1 partout, sauf 68 (3) et 75 (2) |
+| Normal | 1,1 | 1 partout, sauf 67 (3) |
+| Difficile | 1,25 | 1 ou 2, et 3 au 78 |
+| Expert | 1,6 | de 1 à 4 (62 : 4) |
+
+Mesures du chapitre 3 par tier (120 parties par joueur ; les niveaux de pratique sont dans le tier 0) :
+
+| Campagne | Niveaux | Hasard | Glouton | Anticipateur | Places minimales |
+|---|---|---|---|---|---|
+| Facile | normaux (15) | 0,44 | 0,84 | 0,94 | 1,5 |
+| Facile | difficiles (4) | 0,05 | 0,56 | 0,90 | 2,0 |
+| Normal | normaux (15) | 0,01 | 0,32 | 0,84 | 3,3 |
+| Normal | difficiles (2) | 0,00 | 0,05 | 0,59 | 4,0 |
+| Normal | très difficiles (2) | 0,00 | 0,01 | 0,40 | 4,5 |
+| Difficile | normaux (15) | 0,01 | 0,20 | 0,63 | 3,9 |
+| Difficile | difficiles (2) | 0,00 | 0,01 | 0,38 | 4,5 |
+| Difficile | très difficiles (2) | 0,00 | 0,01 | 0,26 | 5,0 |
+| Expert | normaux (15) | 0,01 | 0,09 | 0,43 | 3,4 (sur 4) |
+| Expert | difficiles (2) | 0,00 | 0,00 | 0,21 | 4,0 (sur 4) |
+| Expert | très difficiles (2) | 0,00 | 0,00 | 0,10 | 4,0 (sur 4) |
+
+Le chapitre 3 tient les bandes du chapitre 2 aux mêmes rôles (l'anticipateur joue avec le banc). Les places
+minimales y sont mesurées avec le banc : la même pression sur les places demande donc un niveau plus serré.
+
 ### Régénérer les campagnes
 
 ```sh
-cargo run --release --example genlevels -- --chapter2
+cargo run --release --example genlevels -- --chapter3
 ```
 
-`--chapter2` garde tels quels les niveaux 1 à 40 du fichier existant (par compris) et ne génère que
-les niveaux 41 à 60. C'est le mode à utiliser. Sans option, l'outil régénère tout : les niveaux 1 à
+`--chapter3` garde tels quels les niveaux 1 à 60 du fichier existant (par compris) et ne génère que
+les niveaux 61 à 80. C'est le mode à utiliser. `--chapter2` garde les niveaux 1 à 40 et régénère les
+chapitres 2 et 3. Sans option, l'outil régénère tout : les niveaux 1 à
 40 sortent identiques tant que le générateur n'a pas changé pour eux (les mécaniques tirent leurs
 hasards d'un flux à part), mais il faut alors vérifier le test `chapter1_is_unchanged`, et monter la
 version de la campagne s'il échoue. On peut ne régénérer qu'une partie :
-`cargo run --release --example genlevels -- normal hard --chapter2`.
+`cargo run --release --example genlevels -- normal hard --chapter3`.
 
 Pour chaque niveau, l'outil génère des candidats avec des graines fixes, ce qui rend les fichiers
 reproductibles : 12 en Facile (64 au chapitre 2), 160 en Normal et en Difficile, 240 en Expert,
@@ -342,8 +435,9 @@ sans ses barrières) et garde le plus proche des cibles. En Facile : note au cen
 anticipateur dans sa bande (`GenParams::look`) et près de son centre, puis `min_slots` assez haut.
 Il réécrit ensuite les fichiers demandés et affiche un tableau par niveau : paramètres,
 voitures/camionnettes/bus, garages, places, passagers, densité, mesures avec la bande visée, puis
-couleurs groupées, barrières (k), pièges, leurres, et l'anticipateur sans groupes / sans barrières.
-Il faut un peu plus d'une minute.
+couleurs groupées, barrières (k), pièges, leurres, le par avec et sans banc, et l'anticipateur sans
+groupes / sans barrières / sans banc. Il faut quelques minutes (le chapitre 3 : environ 5 minutes sur un
+Mac chargé).
 
 Pour changer la progression du chapitre 1, modifier `campaign_params` ou les courbes (`curve`,
 `look_band`) dans `src/gen.rs`, relancer l'outil, puis `cargo test --lib`. **Monter ensuite la
@@ -376,9 +470,27 @@ Difficile, 20 en Expert. Son niveau 1 ressemble ainsi au niveau 9, 16 ou 24 de l
 - au plus 2 mécaniques par niveau, garages compris : un niveau à groupes et à barrière n'a pas de
   garage ;
 - en Facile, un niveau à mécanique demande un anticipateur à au moins 0,6 ;
-- les niveaux sans mécanique sont exactement ceux de la v0.2.3.
+- les niveaux sans mécanique sont exactement ceux de la v0.2.3 ;
+- **le banc** (v0.5) à partir du niveau 30 (35 en Facile, 10 en Expert), un niveau sur trois. Comme les seuils
+  tombent sur des pics, le premier niveau à banc est le 31, le 36 ou le 11 : il présente le banc seul, sans
+  garage. Un niveau à banc garde au plus une autre mécanique (les groupes plutôt que les barrières), sans
+  garage. Les niveaux sans banc sont exactement ceux de la v0.4.2 (un test compare l'empreinte des 194
+  niveaux sans banc, graines de test, niveaux 1 à 60), et chaque niveau à banc y gagne au moins une place
+  de par (46 niveaux sur 240).
 
-Mesures du mode infini (graines du jeu, 200 parties par joueur), glouton / anticipateur :
+Mesures du mode infini en v0.5 (graines du jeu, 200 parties par joueur, `report_endless_bench`), glouton /
+anticipateur :
+
+| | Niveaux 1–10 | 11–20 | 21–40 | 41–60 |
+|---|---|---|---|---|
+| Facile | 1,00 / 1,00 | 0,82 / 1,00 | 0,92 / 1,00 | 0,76 / 0,99 |
+| Normal | 0,69 / 0,99 | 0,37 / 0,96 | 0,19 / 0,73 | 0,14 / 0,68 |
+| Difficile | 0,36 / 0,80 | 0,10 / 0,59 | 0,08 / 0,50 | 0,04 / 0,49 |
+| Expert | 0,06 / 0,43 | 0,03 / 0,37 | 0,02 / 0,39 | 0,01 / 0,22 |
+
+Les niveaux sans banc sont ceux de la v0.4.2 au bit près, et les joueurs simulés y jouent comme avant : les
+écarts avec l'ancien tableau (ci-dessous) viennent de la mesure (graine des parties simulées), sauf en Expert
+au-delà du niveau 11, où les niveaux à banc sont plus serrés. L'ancien tableau, pour comparer :
 
 | | Niveaux 1–10 | 11–20 | 21–40 | 41–60 |
 |---|---|---|---|---|
@@ -410,6 +522,12 @@ retirées) :
 | Chapitre 2, niveaux à barrières (11 ; 12 en Expert) | 0,91 / 0,94 | 0,78 / 0,82 | 0,59 / 0,66 | 0,35 / 0,45 |
 | Mode infini, niveaux à groupes | 0,98 / 1,00 | 0,69 / 0,85 | 0,51 / 0,73 | 0,33 / 0,43 |
 | Mode infini, niveaux à barrières | 0,98 / 0,97 | 0,68 / 0,67 | 0,46 / 0,50 | 0,29 / 0,25 |
+| Chapitre 3, niveaux à banc (19, sans le 61) | 0,93 / 0,91 | 0,76 / 0,47 | 0,57 / 0,27 | 0,37 / 0,01 |
+| Mode infini, niveaux à banc (9 ; 10 ; 10 ; 17 sur 60) | 1,00 / 0,97 | 0,72 / 0,33 | 0,54 / 0,23 | 0,28 / 0,04 |
+
+- **Le banc compte beaucoup** : sans lui, à places égales, l'anticipateur perd 0,3 en Normal et en
+  Difficile, et ne gagne presque plus en Expert. C'est voulu : chaque niveau à banc a été choisi pour y
+  gagner au moins une place de par. En Facile, où les niveaux ont de la marge, il ne sert qu'au par.
 
 - **Les groupes comptent vraiment** : ils retirent 0,1 à 0,25 à l'anticipateur. Le glouton, qui prend
   un véhicule libre de la couleur de tête, tombe dans les pièges de remplissage ; l'anticipateur
@@ -459,7 +577,11 @@ cargo test --release --lib timing_sweep -- --ignored --nocapture   # temps sur 2
 ```
 
 Les tests des mécaniques : règles du moteur (groupes, siège perdu, barrière, défaite sans coup,
-aimant par groupes entiers, lecture des anciens JSON) ; modèle compact contre moteur et solveur
-contre l'oracle naïf, sur des niveaux avec groupes et barrières ; témoin avec mécaniques ; calendrier
-du mode infini ; niveaux 41 et 46 (la leçon de chacun) ; chapitre 1 inchangé (empreinte) ;
-mécaniques, leurres et marges du chapitre 2.
+aimant par groupes entiers, banc et sa priorité, lecture des anciens JSON) ; modèle compact contre moteur et
+solveur contre l'oracle naïf, sur des niveaux avec groupes, barrières et banc ; témoin avec mécaniques et
+banc ; calendrier du mode infini ; niveaux 41, 46 et 61 (la leçon de chacun) ; chapitre 1 et niveaux 1 à 60
+inchangés (empreintes) ; niveaux infinis sans banc inchangés (empreinte) ; mécaniques, leurres, marges et
+gain du banc des chapitres 2 et 3.
+
+`cargo test --release --lib report_endless_bench -- --ignored --nocapture` mesure le mode infini avec le
+banc ; `probe_bench` sonde le générateur sur des paramètres du chapitre 3.

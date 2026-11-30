@@ -1978,6 +1978,40 @@ mod calibrate {
         }
     }
 
+    /// Mesures du mode infini (graines du jeu, 200 parties par joueur) : glouton et anticipateur par
+    /// tranche de niveaux, et, sur les niveaux à banc, l'anticipateur sans le banc.
+    /// `cargo test --release --lib report_endless_bench -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn report_endless_bench() {
+        for skill in Skill::ALL {
+            let ranges = [(1u32, 10u32), (11, 20), (21, 40), (41, 60)];
+            let mut line = format!("{skill:?}");
+            let (mut nb, mut with, mut without, mut gain) = (0, 0.0, 0.0, 0);
+            for (a, b) in ranges {
+                let (mut g, mut l) = (0.0, 0.0);
+                for n in a..=b {
+                    let seed = (0xB0C4_0000 + skill.index() as u64 * 0x1_0000_0000) ^ (n as u64).wrapping_mul(0x9E37_79B9);
+                    let lv = generate(&endless_params(n, skill), seed);
+                    let d = solver::difficulty(&lv, 200, 1);
+                    g += d.greedy_win;
+                    l += d.lookahead_win;
+                    if lv.bench {
+                        nb += 1;
+                        with += d.lookahead_win;
+                        without += solver::difficulty(&LevelDef { bench: false, ..lv.clone() }, 200, 1).lookahead_win;
+                        let (w, wo) = bench_pars(&lv, 100_000);
+                        gain += wo.map_or(3, |x| x as i32 - w as i32);
+                    }
+                }
+                let k = (b - a + 1) as f32;
+                line += &format!(" | {a}-{b} : {:.2} / {:.2}", g / k, l / k);
+            }
+            let k = nb.max(1) as f32;
+            println!("{line} || banc ({nb} niveaux) : anticipateur {:.2} avec, {:.2} sans ; places de par gagnées en moyenne {:.2}", with / k, without / k, gain as f32 / k);
+        }
+    }
+
     /// Sonde du banc : sur des paramètres du chapitre 3, combien de niveaux gardent leur banc, ce qu'il
     /// fait gagner sur le par, et ce qu'il change pour l'anticipateur.
     /// `cargo test --release --lib probe_bench -- --ignored --nocapture`.
