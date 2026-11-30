@@ -1,5 +1,7 @@
 # Plan : *Bouchon !* en mode roguelike
 
+Révisé le 30/11/2026 : méta verticale (voir meta/proposition.md).
+
 Ce document dit vers où emmener *Bouchon !* après la 1.0, et dans quel ordre. Il tranche entre les deux recherches et s'appuie sur l'étude de faisabilité. Il est écrit pour Guillaume, qui décide.
 
 **Comment lire les renvois.**
@@ -7,6 +9,7 @@ Ce document dit vers où emmener *Bouchon !* après la 1.0, et dans quel ordre. 
 - Attention : `docs/v1.0.md` cite aussi « C1 » et « C16 ». Ce sont les numéros d'une recherche plus ancienne (`docs/idees/recherche_claude.md`). Ici, C et G renvoient toujours aux fichiers du dossier `roguelike/`.
 - **B1 à B16** sont les briques de code de `faisabilite.md`, §7.
 - **[1], [2]…** renvoient aux sources du §11.
+- **T1 à T23** sont les éléments de la méta, détaillés dans `meta/proposition.md`. Les mesures de la méta sont dans `meta/mesures.md`, son économie dans `meta/economie.md`.
 - **Les chiffres mesurés** viennent de `faisabilite.md`. Ils ont été pris sur la **v0.3.1**, sur un Mac M1 Max. La 1.0 ajoutera le banc et deux bonus : il faudra les remesurer (étape 0, §7).
 - **(calcul)** signale un chiffre que j'ai calculé moi-même. Les durées de jeu sont des **hypothèses** : rien dans le dépôt ne les mesure.
 
@@ -29,12 +32,16 @@ Ce document dit vers où emmener *Bouchon !* après la 1.0, et dans quel ordre. 
   - La run est un mode à part. Elle ne touche ni la campagne, ni le mode infini, ni le défi du jour.
   - La promesse « gagnable sans rien » reste la règle. Seul un « passage obligé », bien plus tard, la change, et il le dit à l'écran.
   - La difficulté se règle par la **bande visée** du générateur, c'est-à-dire le taux de victoire qu'il vise pour son joueur simulé. Elle ne se règle pas par les modificateurs (§4.3).
-  - La **méta-progression**, ce qui reste d'une run à l'autre, élargit le choix. Elle ne rend pas le joueur plus fort.
+  - La **méta-progression**, ce qui reste d'une run à l'autre, **rend le joueur plus fort, dans sa poche**. Chaque run rapporte des kilomètres, même perdue. Au **Dépôt**, ils achètent 8 pièces à prix fixes. Le **car** en emporte deux, plus une par panneau d'affluence posé. Le détail est dans `meta/proposition.md` (§5.16).
   - La run a sa propre sauvegarde, sous une clé à part.
+- **Ce que Guillaume a décidé le 29/11/2026** (§9) :
+  1. une seule Tournée, réglée sur lui, que les panneaux d'affluence durcissent ;
+  2. environ deux runs gagnées sur trois ;
+  3. après une défaite, on paie un point et on rejoue le niveau ; « Reprendre là » devient un ticket du kiosque.
 - **Ce qui reste à décider** (§9). Les trois questions les plus importantes :
-  1. une seule Tournée, réglée sur Guillaume, ou une Tournée par difficulté ;
-  2. la réussite visée pour la Tournée de base (une run sur deux, ou deux sur trois) ;
-  3. après une défaite : rejouer le niveau depuis le début, ou « Reprendre là » contre le même point.
+  1. avec une méta qui rend plus fort, les deux runs sur trois valent-elles « là où je joue », c'est-à-dire au front d'affluence ? C'est Q2, à reposer sous cette forme ;
+  2. une méta resserrée (15 runs pour tout avoir) ou longue (31 à 39 runs) ;
+  3. des profils de départ dès la deuxième version de la méta.
 
 ---
 
@@ -143,7 +150,7 @@ Quelques mots propres à *Bouchon !* reviennent souvent :
 | La solution bloquée derrière un tirage | *Blue Prince* [4] | Aucun tirage dans un niveau. |
 | Devoir deviner | *Let's! Revolution!* a chassé les situations à pile ou face [14]. | L'information reste parfaite. |
 | Un boss qui change les règles | Le boss final de *FTL* apportait trop de mécaniques nouvelles. *Into the Breach* a voulu une fin qui demande des compétences déjà pratiquées [19]. | L'heure de pointe est annoncée et n'utilise que des mécaniques connues (§5.9). |
-| La puissance qui remplace l'adresse | Critique répandue de la méta-progression (surtout des forums : pas une source). | La méta est horizontale (§5.16). |
+| La puissance qui remplace l'adresse | Critique répandue de la méta-progression (surtout des forums : pas une source). | La méta rend plus fort, mais le car la plafonne, et la moitié des pièces paie le beau jeu (§5.16). |
 | Une run trop longue pour le téléphone | Une salle d'*Archero* dure moins d'une minute [11]. | 8 niveaux, une pause possible à tout moment. |
 | Un mot qui ment | Dans *Word Play*, « vies » est devenu « coups » : perdre une vie pour un mot juste n'avait pas de sens [20]. | Des noms qui disent ce qu'ils font : patience, tickets, rues. |
 | Des règles peu claires | Justin Ma (*Into the Breach*) sacrifie une bonne idée si elle n'est pas claire, et préfère l'animation au texte [21]. | Une icône et une ligne par règle. |
@@ -183,7 +190,7 @@ Il lui manque trois choses : **une conséquence qui dure, des choix entre les ni
 
 ### 3.2 Les règles de la Tournée, sous sa forme complète
 
-C'est la Tournée telle qu'elle sera après l'étape 4 du plan (§7). La première étape n'en garde qu'une partie.
+C'est la Tournée telle qu'elle sera après l'étape 4a du plan (§7). La première étape n'en garde qu'une partie.
 
 - **Longueur.** 8 niveaux en trois quartiers : 3, 3, puis 2 niveaux. Le 3ᵉ et le 6ᵉ niveau sont des **pics**. Le 8ᵉ est l'**heure de pointe**, annoncée dès l'accueil (C3).
 - **Patience.** 3 points pour toute la run (C10, G9). Une défaite ou un abandon en coûte un. À zéro, la run s'arrête.
@@ -196,7 +203,8 @@ C'est la Tournée telle qu'elle sera après l'étape 4 du plan (§7). La premiè
 - **Les tickets** (C5) se dépensent au **kiosque**, entre deux quartiers (C6, G7) : bonus, relique, point de patience, sonde (C14). On peut y revendre un bonus.
 - **Les quartiers** ont chacun une règle lisible : beaucoup de bus, une couleur en groupes, deux garages… (C15, G12).
 - **Les panneaux d'affluence** durcissent la run, au choix du joueur (C19).
-- **Le bilan** réunit les huit relevés et donne 1 à 3 étoiles pour le porte-monnaie de la Boutique (C20, G17).
+- **Le car**, à l'accueil, emporte des pièces achetées au Dépôt : 2 places, plus une par panneau posé, deux au plus (T11, §5.16).
+- **Le bilan** réunit les huit relevés et fait tourner le compteur de kilomètres, la monnaie du Dépôt (T10). Les étoiles de la Boutique sont une question ouverte (§9, question 6).
 
 ### 3.3 Pourquoi cette direction
 
@@ -213,16 +221,18 @@ C'est la Tournée telle qu'elle sera après l'étape 4 du plan (§7). La premiè
   | Le pari sur soi | C12 | G10 |
   | Une monnaie et une boutique de run | C5, C6 | G7 |
   | Des paliers choisis | C19 | G15 |
-  | Une méta-progression horizontale | C20 | G16 |
+  | Une méta-progression qui reste d'une run à l'autre | C20 | G16 |
   | La courbe d'occupation après le niveau | C21 | G20 |
   | La run du jour | C16 | G14 |
+
+  Les deux chercheurs proposaient une méta **horizontale** : plus de choix, pas plus de force. Guillaume a demandé l'inverse, le 29/11/2026 : récupérer des choses qui permettent d'aller plus loin. La méta devient donc **verticale et bornée** : le Dépôt et le car, puis des options (les profils, les missions). Onze recherches de plus ont été menées pour la concevoir (`meta/`).
 
 - **La faisabilité est bonne.** Presque tout tient dans les deux familles de modificateurs qui ne coûtent rien à la preuve (§4.2). Le gros du travail est dans l'application, pas dans le moteur.
 - **Elle répond au joueur.** Il trouve le jeu facile et n'utilise jamais ses bonus. Dans la Tournée, perdre coûte ; les bonus n'appartiennent qu'à la run ; aucune étoile n'est perdue en s'en servant ; et il choisit lui-même sa difficulté.
 - **Ce que j'ai pris à chacun.**
   - À Claude : la structure, le tableau des promesses de résolubilité, la sonde, les reliques de gain, l'axe instructif sourcé.
   - À Gemini : les contrats à risque, la trousse fermée, l'autopsie de la défaite, et une remarque juste. Aujourd'hui, le jeu *punit* l'usage des bonus : + Place et l'Aimant font perdre ★★ et ★★★.
-- **Ce que j'ai laissé.** Le concept B de Gemini ajoute au concept A des profils (G16), une marge reportée (G4), des synergies qui changent la physique du plateau (G8) et des prolongations (G3). Il apporte plus de règles, et plusieurs sortent du modèle du solveur (§4.5). J'en garde la feuille de route à deux voies (G2) et l'atelier (G7). Le reste viendra en partie plus tard.
+- **Ce que j'ai laissé.** Le concept B de Gemini ajoute au concept A des profils (G16), une marge reportée (G4), des synergies qui changent la physique du plateau (G8) et des prolongations (G3). Il apporte plus de règles, et plusieurs sortent du modèle du solveur (§4.5). J'en garde la feuille de route à deux voies (G2) et l'atelier (G7). Les profils (G16) et les prolongations (G3) reviennent avec la méta, à l'étape 4b, sous la forme des profils de départ (T19) et du Service de nuit (T22).
 
 ### 3.4 Une Tournée, minute par minute
 
@@ -232,13 +242,13 @@ Un téléphone, en portrait. Les durées sont des hypothèses (1,5 à 2,5 minute
 
 | Temps | Écran | Ce qu'on voit et ce qu'on fait | La décision |
 |---|---|---|---|
-| 0:00–0:40 | Accueil | En haut, la règle de l'heure de pointe. Dessous, les klaxons et la réserve. On pose un panneau d'affluence : **Travaux** (une place fermée sur chaque niveau, si la marge le permet). | Quel panneau, et combien ? |
-| 0:40–2:20 | Niveau 1, Gare, fluide | Pas de carrefour au premier niveau. Une couleur voyage en groupes. Après les Travaux, le bandeau affiche une marge de 2. On parie une place. On gagne sans dépasser le par. | Parier ? |
+| 0:00–0:40 | Accueil | En haut, la règle de l'heure de pointe. Dessous, les klaxons et la réserve. On pose un panneau d'affluence : **Embouteillage** (les rues prennent une allure de plus). Le car passe de 2 à 3 places : on y met la Dépanneuse, le Sursis de pointe et le Klaxon d'or (§5.16). | Quel panneau ? Quelles pièces ? |
+| 0:40–2:20 | Niveau 1, Gare, fluide | Pas de carrefour au premier niveau. Une couleur voyage en groupes. Le bandeau affiche une marge de 2. On parie une place. On gagne sans dépasser le par. | Parier ? |
 | 2:20–2:40 | Relevé, récompense | La courbe reste sous la ligne dorée du par. 3 de base, +2 pour le par, +1 sans annulation, +3 pour le pari : 9 tickets. Trois cartes en colonne : la relique **Gros porteurs**, 1 Annuler, ou 5 tickets. On prend Gros porteurs. | Une relique, un bonus, ou des tickets ? |
 | 2:40–2:55 | Carrefour | Deux rues, l'une au-dessus de l'autre : 6×7 fluide (+3 tickets) ; 6×8 dense, riche en bus (+6). Avec Gros porteurs, on prend la dense. | La synergie, ou la sécurité ? |
 | 2:55–5:00 | Niveau 2, dense | Un faux pas à 4 places sur 5. On annule : il reste 1 Annuler. Victoire, sans tenir le par. | Annuler tout de suite, ou chercher une issue ? |
 | 5:00–5:20 | Récompense | On prend 5 tickets. Pas de carrefour : le niveau suivant est le pic du quartier. | |
-| 5:20–7:40 | Niveau 3, pic | Bouchon : −1 patience. La frise montre que la partie était encore gagnable trois coups plus tôt. On rejoue le niveau et on gagne. | Où ai-je raté ? La frise le montre. |
+| 5:20–7:40 | Niveau 3, pic | Bouchon : −1 patience. La frise montre que la partie était encore gagnable trois coups plus tôt. La Dépanneuse ouvre une place pour le second essai. On rejoue le niveau et on gagne. | Où ai-je raté ? La frise le montre. |
 | 7:40–8:30 | Kiosque | Une vingtaine de tickets (les montants sont à régler). Un point de patience ou la relique **Rotation** ? On reprend le point. | Patience, ou relique ? |
 | 8:30–10:20 | Niveau 4, Zone d'activités | Deux garages. La marge vaut 1 : pas de pari. Victoire au par. | |
 | 10:20–12:20 | Niveau 5, bouchée | On a choisi la rue bouchée pour ses 8 tickets. Victoire de justesse, sans bonus. | Risquer la rue bouchée ? |
@@ -246,7 +256,7 @@ Un téléphone, en portrait. Les durées sont des hypothèses (1,5 à 2,5 minute
 | 14:40–15:20 | Kiosque | On achète une **sonde**. | |
 | 15:20–16:50 | Niveau 7, Écoles, fluide | Beaucoup de bus : Gros porteurs paie. | |
 | 16:50–19:20 | Niveau 8, heure de pointe | 4 places, une couleur en groupes, 7×9. À mi-partie, un doute : la sonde répond « encore gagnable ». Un bus enfoui bloque la couleur de tête : la Grue le sort. Victoire. | Sonder maintenant, ou plus tard ? |
-| 19:20–20:00 | Bilan | Huit courbes, un point perdu puis racheté. 2 étoiles pour la Boutique. Une relique entre au catalogue. Une fiche facultative : « La marge d'un tampon ». | |
+| 19:20–20:00 | Bilan | Huit courbes, un point perdu puis racheté. Le compteur tourne : 120 km (100 km, multipliés par 1,2 pour l'affluence 2). Première victoire à cette affluence : un galon, et 100 km de prime. Une fiche facultative : « La marge d'un tampon ». | Que lui acheter au Dépôt ? |
 
 **Ce que le joueur a fait de ses bonus.** Il a annulé une fois, ouvert sa + Place au moment critique, sorti un bus avec la Grue, et acheté une sonde. Chaque bonus a été une décision. C'est le comportement qui manque aujourd'hui.
 
@@ -335,9 +345,13 @@ Pour 8 niveaux à 2 échecs permis : une run sur deux demande p ≈ 0,74 ; deux 
 **Le joueur n'est pas l'anticipateur.** Avec la v0.1, des niveaux où l'anticipateur gagnait 0,9 à 1,0 ont été jugés « très faciles » par Guillaume (`docs/levels.md`). Les bots donnent donc **un ordre** entre les réglages, pas une prédiction. La conséquence pour le plan :
 - la bande de 0,70 à 0,80 n'est qu'un **point de départ** pour les bots ;
 - le levier est `look` ;
-- l'étape 1 mesure le **taux de victoire de Guillaume par niveau**, au premier essai, sur son téléphone, puis règle la bande sur lui.
+- l'étape 1 mesure le **taux de victoire de Guillaume par niveau**, au premier et au second essai, sur son téléphone, puis règle la bande sur lui.
 
-**Si « Reprendre là » coûte un point** au lieu de faire rejouer le niveau, un second essai part du dernier état gagnable. Il réussit bien plus souvent. Le tableau ne s'applique plus tel quel : il faut simuler l'anticipateur depuis la frise (brique B10). C'est une raison de commencer par « rejouer le niveau » (§9, question 3).
+**Pourquoi le taux par niveau, et pas la part de runs gagnées.** Sur 10 runs, la part de runs gagnées a un écart type de 15 points ; à 95 %, l'intervalle fait ±29 points (calcul). Les mêmes 10 runs donnent plus de 80 premiers essais : le taux par niveau se connaît alors à ±9 points à 95 % (calcul). Pour repasser du niveau à la run, on calcule niveau par niveau : la formule à taux unique du tableau ci-dessus surestime la run de 6 à 8 points, parce que les niveaux ne sont pas tous aussi durs (`meta/mesures.md`, §2.2).
+
+**La cible, avec une méta qui rend plus fort.** Les deux runs sur trois valent **au front** : l'affluence la plus haute où Guillaume les tient. À l'affluence 0, la Tournée part vers 60 % et finit vers 70 % quand le car est plein. La bande ne lit jamais le Dépôt. Voir `meta/proposition.md`, §4, et la question 1 du §9.
+
+**« Reprendre là » coûte un point et un ticket** (Q3, décidée le 29/11/2026). Après une défaite, on paie un point et on rejoue le niveau depuis le début ; le tableau s'applique tel quel. Avec un ticket de reprise, acheté au kiosque, un second essai part du dernier état gagnable et réussit bien plus souvent : il faut simuler l'anticipateur depuis la frise pour le chiffrer (brique B10).
 
 **Pourquoi les bonus serviraient enfin.** Quatre conditions, réunies seulement dans une run :
 1. **Perdre coûte** un point de patience. Aujourd'hui, Recommencer est gratuit.
@@ -355,7 +369,8 @@ Et on **mesure** l'usage : nombre de bonus utilisés par run, part de la réserv
 | **Mode infini** | Intact. Ses paramètres (`endless_params`) sont figés par ses tests. La run a sa propre fonction de paramètres et ses propres graines. | §6 |
 | **Défi du jour** (1.0) | Intact. La Tournée du jour réutilise sa graine de date et sa version figée du générateur. | §4 |
 | **Banc** (1.0) | Une mécanique de niveau. La Tournée l'utilise comme genre de rue, si la 1.0 le met aussi dans le mode infini (§5.17). | |
-| **Étoiles** | Aucune étoile par niveau : `endless_won` en crédite à chaque victoire, il ne faut pas l'appeler. 1 à 3 étoiles en fin de run, par une nouvelle fonction publique (`add_stars` est privée). Elles vont au porte-monnaie seulement, pas au total qui ouvre l'Expert et les chapitres. | §6 |
+| **Étoiles** | Aucune étoile par niveau : `endless_won` en crédite à chaque victoire, il ne faut pas l'appeler. En fin de run, deux options (§9, question 6) : 1 à 3 étoiles au porte-monnaie seulement, par une nouvelle fonction publique (`add_stars` est privée), ou aucune étoile, les kilomètres étant la monnaie de la Tournée. Jamais au total qui ouvre l'Expert et les chapitres. | §6 |
+| **Méta de la Tournée** | Une clé de sauvegarde à part, `bouchon_meta_v1` : kilomètres, pièces achetées, galons, records. Les kilomètres s'écrivent avec la clôture de la run, dans la même écriture. | §4 |
 | **Boutique** | Inchangée. Des prouesses de run (`Feat`) peuvent ouvrir des cosmétiques. Le kiosque est autre chose : il vend contre des tickets, qui ne sortent pas de la run. | §5, §6 |
 | **Bonus** | La réserve de la campagne n'entre pas dans la run. `record_win` n'est pas appelé : pas de bonus global gagné, pas de seuil de déblocage avancé. | §6 |
 | **Aides** | Recommencer et abandonner coûtent un point. L'indice disparaît ; la sonde le remplace. « Reprendre là » devient une ressource. Le bouton de secours puise dans la réserve de run. Le compteur d'échecs ne passe pas d'un essai à l'autre. | §6 |
@@ -401,7 +416,9 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
 
 - **Règle.** Une Tournée compte 8 niveaux : un quartier de 3, un de 3, puis un de 2. Les niveaux 3 et 6 sont des pics ; le niveau 8 est l'heure de pointe. Le kiosque ouvre entre deux quartiers. La Tournée se met en pause à tout moment.
 - **Pourquoi 8.** Le calcul de `faisabilite.md` couvre 8 niveaux. Claude en proposait 9, Gemini 7. Avec 8 niveaux et 1,5 à 2,5 minutes par niveau, une Tournée dure 15 à 20 minutes, choix compris (hypothèse).
-- **La forme des niveaux.** Elle suit la rampe du mode infini Difficile, avec 5 places ouvertes et 2 cadenassées, comme le défi du jour de la 1.0. Par exemple, le niveau i de la Tournée prend la grille, les couleurs et les véhicules du niveau 6 + 5i de cette rampe, soit du 6ᵉ au 41ᵉ. (`faisabilite.md` a simulé 10 niveaux avec 6 + 4i.) La difficulté, elle, ne vient pas de la rampe : c'est la bande visée de la run.
+- **La forme des niveaux.** Elle suit la rampe du mode infini Difficile, avec 5 places ouvertes et 2 cadenassées, comme le défi du jour de la 1.0. Le niveau i de la Tournée (i de 1 à 8) prend la grille, les couleurs et les véhicules du niveau **7 + 5(i − 1)** de cette rampe, soit du 7ᵉ au 42ᵉ.
+  - **Pourquoi pas 6 + 5i**, la première version de ce plan. Dans la rampe, tout niveau 6, 11, 16… est une **respiration** : une couleur de moins, une densité et une tension plus basses. Avec 6 + 5i, les 8 niveaux seraient des respirations. À bande égale, la run se gagne alors 67,9 % du temps au lieu de 48,4 % (mesuré, `meta/mesures.md`, §2.4).
+  - **La bande seule ne fixe donc pas la difficulté** : elle se choisit avec la rampe. La difficulté vient surtout de la bande visée de la run.
 - **Solveur et générateur.** Chaque profondeur reçoit ses paramètres, avec une bande visée fixée par la run. Le pic a `tier` 1, l'heure de pointe `tier` 2. Une fonction publique construit ces paramètres, sans toucher à `endless_params` (B2). La graine d'un niveau dérive de la graine de run et de son index. Rien ne change dans le solveur.
 - **Étape** : 1.
 
@@ -435,8 +452,10 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
 
 ### 5.6 Le kiosque (C6, G7)
 
-- **Règle.** Entre deux quartiers, un kiosque propose cinq articles au plus : des bonus, une relique parmi deux, un point de patience, une sonde, un ticket de reprise. On peut y **revendre** un bonus inutilisé, pour quelques tickets. Le stock vient de la graine. Une place ouverte pour toute la run n'est proposée qu'une fois par run, et cher.
+- **Règle.** Entre deux quartiers, un kiosque propose cinq articles au plus : des bonus, une relique parmi deux, un point de patience, une sonde, un ticket de reprise. On peut y **revendre** un bonus inutilisé, pour quelques tickets. Le stock vient de la graine. Au dernier kiosque seulement, il peut proposer, une fois et cher, une place ouverte pour le dernier quartier.
 - **Pourquoi.** La boutique entre les niveaux crée la rareté [14]. La revente chiffre le prix de la thésaurisation.
+- **Pourquoi pas une place pour toute la run**, comme le disait la première version. Achetée au départ, elle porte la run de 60 % à 93 % ; au premier kiosque, à 82 % ; pour le dernier quartier seulement, à 69 % (calcul, `meta/economie.md`, §2.4). Elle achetait la run.
+- **Le ticket de reprise reste ici, et seulement ici** (Q3, décidée) : le Dépôt n'en vend pas.
 - **Solveur et générateur.** Rien. L'écran de la Boutique se réutilise, à condition de lui passer le porte-monnaie à lire (`faisabilite.md`, §5).
 - **Étape** : 2.
 
@@ -491,6 +510,7 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
 ### 5.13 Les reliques de gain (C8, G8)
 
 - **Règle.** Ces reliques changent ce qui rapporte, pas ce qui est possible. Exemples : **Covoiturage** (+1 ticket par départ en cascade), **Gros porteurs** (un bus parti plein rapporte 2 tickets), **Sobriété** (la prime du par passe de 2 à 4), **Rotation** (+1 ticket par véhicule reparti au plus 2 coups après s'être garé). Une petite étiquette « +1 Covoiturage » s'affiche au moment du gain. Des consignes de G8 ne restent que celles qui paient en tickets.
+- **Deux écoles** (MB15, `meta/proposition.md`). Les **Sobres** paient quand on garde peu de places occupées (Sobriété, Rotation) ; les **Convois** quand plusieurs véhicules partent ensemble (Covoiturage, Gros porteurs). Tenir le par demande peu de véhicules garés ; une cascade en demande plusieurs. Une **prime de convoi** s'y ajoute : dans une même cascade, chaque véhicule après le premier rapporte 1 ticket, 3 au plus par cascade et 6 au plus par niveau.
 - **Pourquoi.** La profondeur sans toucher aux règles. Elles créent des synergies avec les rues et les quartiers : avec Gros porteurs, on choisit la rue riche en bus.
 - **Solveur et générateur.** Rien : les gains se calculent sur l'historique des coups. Une relique ne doit jamais viser mieux que le par.
 - **Étape** : 3.
@@ -502,7 +522,7 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
   - **Annulation offerte** : la première annulation de chaque niveau ne prend pas de charge ;
   - **Deuxième souffle** : une défaite ne coûte pas de patience, une fois par run.
 
-  Une seule relique de marge active à la fois.
+  Une seule relique de marge active à la fois. Deuxième souffle quitte le sac si le car emporte un Sursis du Dépôt : deux pardons ne se cumulent pas (MD16).
 - **Pourquoi.** La monotonie protège la preuve : un niveau gagnable sans elle reste gagnable avec elle. Mais +1 place pèse énormément (§4.3) : elle doit être rare et limitée.
 - **Solveur et générateur.** Rien : la place s'ouvre après la génération, et le modèle connaît les places ouvertes en cours de partie.
 - **Étape** : 1 (Place de secours, comme carte), 2 (les autres).
@@ -510,29 +530,43 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
 ### 5.15 Les panneaux d'affluence (C19, G15)
 
 - **Règle.** Avant une run, on pose des panneaux qui la durcissent. Chacun vaut des points ; leur somme donne l'**affluence**. Cinq panneaux pour commencer :
-  - **Travaux** (3) : une place fermée après la génération sur chaque niveau, si la marge le permet ;
+  - **Travaux** (3) : une place fermée après la génération, sur **3 rues seulement**, une par quartier (les niveaux 2, 5 et 7). Si la marge y manque, on regénère avec la graine suivante, comme pour un garage perdu (B2). Avec le pari, les places fermées ne descendent jamais sous le par ;
   - **Embouteillage** (2) : toutes les rues prennent une allure de plus ;
-  - **Patience courte** (2) : 2 points au lieu de 3 ;
-  - **Kiosque cher** (1) : chaque article coûte 2 tickets de plus ;
-  - **Correspondances** (1) : une couleur groupée de plus partout.
+  - **Patience courte** (3) : 2 points au lieu de 3 ;
+  - **Kiosque cher** (1) : chaque article coûte 3 tickets de plus, et la revente est fermée ;
+  - **Correspondances** (1) : deux couleurs groupées de plus partout.
 
-  Le record se garde par affluence. L'affluence est plafonnée.
+  L'affluence va de 0 à 10. Le record se garde par affluence. **Chaque panneau posé ajoute une place au car**, deux au plus (§5.16).
+- **Pourquoi ces corrections.**
+  - **Travaux sur chaque niveau** retirait environ 35 points de réussite de run (calcul, `meta/economie.md`, §2.5), loin des 5 à 20 visés. Sur 3 rues, environ 20 [estimation].
+  - **Patience courte** retire 19,9 points (mesuré + calcul, `meta/proposition.md`, §4.4) : c'est plus que ses 2 points ne valaient.
+  - **Kiosque cher et Correspondances**, à 1 point, retiraient 2 à 4 points [estimation] : moins qu'une place de car. Renforcés, environ 6,6 et 4,9 [estimation].
+  - **La règle** : un panneau doit toujours coûter plus que la place qu'il ouvre. Vérifié pour Embouteillage et Patience courte sur les parties mesurées ; à mesurer pour les trois autres (étape 4a).
 - **Pourquoi.** Le joueur qui trouve le jeu facile choisit lui-même où il souffre, comme avec le Pacte de *Hades* [16]. Je préfère ces panneaux à l'échelle de 12 paliers de G15 : celle-ci reprend une échelle numérotée connue, et ses cibles (0,25 à 0,35) ne sont pas tenables (§4.5).
 - **Solveur et générateur.** Travaux est une morsure jusqu'au par. Embouteillage déplace la bande. Correspondances change le genre : le générateur recale, d'où son petit poids. Il faut relire chaque niveau livré et simuler les combinaisons avec les bots (5 panneaux : 32 combinaisons).
-- **Étape** : 4.
+- **Étape** : 4a.
 
-### 5.16 Ce qui reste d'une run à l'autre (C20, G17, G16)
+### 5.16 Ce qui reste d'une run à l'autre : la méta verticale (C20, G17, G16)
 
-- **Règle.** Rien ne rend le joueur plus fort de façon permanente. Ce qui reste :
-  - des reliques, quartiers et panneaux nouveaux entrent au catalogue, au fil des prouesses ;
-  - 1 à 3 étoiles par run finie, pour le porte-monnaie de la Boutique ;
-  - un record par affluence ;
-  - des cosmétiques ouverts par des prouesses de run.
+La première version de ce plan disait : « rien ne rend le joueur plus fort de façon permanente ». Guillaume a demandé l'inverse le 29/11/2026. Voici la méta retenue, en bref ; le détail, les chiffres et les sources sont dans `meta/proposition.md`.
 
-  Les **profils de départ** de G16 (des réserves et des règles de départ différentes) viendront plus tard, une fois les panneaux réglés.
-- **Pourquoi.** La variété plutôt que la puissance. Le savoir du joueur est la vraie progression [26].
-- **Solveur et générateur.** Rien. Des drapeaux dans l'état de méta (B13).
-- **Étape** : 4.
+- **La monnaie : les kilomètres** (T10). Chaque run en rapporte, même perdue : 5, 10 puis 15 km par niveau gagné selon le quartier, 25 au terminus. Une run gagnée en rapporte 100, une run perdue environ 30 (calcul). L'affluence multiplie le gain par 1 + 0,1 × A. Rien ne se convertit : les tickets et les bonus restants meurent avec la run.
+- **Le Dépôt : 8 pièces à prix fixes**, 1 320 km en tout, complet vers la 15ᵉ run, soit environ 4 heures (modèle de `meta/proposition.md`).
+  - **Des filets** : la Dépanneuse (après une défaite, une place s'ouvre pour rejouer le niveau, une fois par run ; +5,3 points de réussite, mesuré) et le Sursis de pointe (la première défaite à l'heure de pointe ne coûte pas de klaxon ; +5,1, mesuré + calcul).
+  - **Des pièces qui paient le beau jeu** : la Feuille de route (tenir le par recharge un Annuler), le Klaxon d'or (une cascade de trois départs recharge un Aimant), la Mascotte (une relique de départ au choix).
+  - **Un choix** : le Détour, une relance par run des cartes, des rues ou du kiosque.
+  - **Le matériel lourd**, ouvert par les galons : le Sursis du dernier quartier (à partir de l'affluence 4) et la seconde Dépanneuse (à partir de l'affluence 6).
+- **Le car : 2 places, plus une par panneau posé**, deux au plus (T11). Chaque pièce prend une place. Avec deux places, la Tournée de base ne dépasse pas 69,5 % pour le bot (modèle). Trois places porteraient la base vers 75 % : trois pièces valent +14,9 points (mesuré + calcul). La méta pleine du test, elle, gagne 99 % des runs (mesuré).
+- **Les galons** (T15) : la première victoire à une affluence coud un galon et paie 50 km par point gagné sur son record. Les galons A3 et A5 ouvrent le matériel lourd.
+- **Le rodage des bonus** (T9) : au 5ᵉ usage utile, un bonus change pour de bon. Annuler défait 2 coups, l'Aimant fait monter un groupe, la + Place ne fait plus perdre la prime du par.
+- **Le Rétroviseur** (T17) : la position où l'on a perdu se rejoue hors run, sans enjeu.
+- **La Tournée nue** (T13) : tout se décroche ; un record nu. La Tournée du jour est toujours nue.
+- **La V2, à l'étape 4b** : deux profils de départ en plus de l'Omnibus (la Navette des écoles, le Car du marché), des missions qui ajoutent des reliques au tirage, la boîte à gants (une relique gardée pour la run suivante), un Album simple, le Service de nuit (4 arrêts après la victoire).
+- **Ce qui reste aussi** : un record par affluence ; des reliques et des quartiers qui entrent au tirage, au fil des missions.
+- **Pourquoi.** Guillaume veut récupérer de quoi aller plus loin. La force vit dans la poche du joueur, après la génération : la preuve reste gratuite, et le générateur ne la recale pas. Le car la plafonne, pour tenir les deux runs sur trois. Et la moitié des pièces paie le beau jeu : un joueur qui trouve le jeu facile y gagne autre chose qu'une assurance.
+- **Ce qu'il ressentira.** Les premières runs, la Tournée devient plus facile : de 60 % vers 2/3. Puis elle ne bouge plus à l'affluence 0 ; les pièces nouvelles ne servent ensemble que s'il pose des panneaux. Il va donc plus loin en affluence : le front du bot passe d'A0 à A2, celui d'un joueur qui apprend de ses défaites vers A4 (modèle). Au-delà, c'est l'adresse.
+- **Solveur et générateur.** Rien : tout est de la famille (b) ou de l'économie de run. La bande ne lit jamais le Dépôt. Un état de méta sous sa propre clé (B13).
+- **Étape** : 2 (les kilomètres, le car à 2 places, cinq pièces, le rodage, le Rétroviseur), 3 (la Mascotte), 4a (les panneaux, les places en plus, les galons, le matériel lourd), 4b (la V2).
 
 ### 5.17 Le banc dans la Tournée (C9, G5, G16, G21 réinterprétés)
 
@@ -550,6 +584,7 @@ Les chercheurs ont écrit avant `docs/v1.0.md`. Ils faisaient du banc une reliqu
 - **Pas de carte à nœuds**, ni de noms ou de visuels repris d'un jeu existant. Les mots sont ceux du jeu : patience, tickets, rues, quartiers, kiosque, heure de pointe.
 - **Pas de verbe nouveau joué par le solveur** avant l'étape 7.
 - **Pas de monétisation**, de publicité, de vies qui reviennent avec le temps, ni d'attente forcée.
+- **Pas de grind obligatoire.** Le Dépôt est fini et court ; rien n'oblige à l'acheter ; aucune mission ne paie la simple présence.
 
 ---
 
@@ -620,13 +655,14 @@ Cinq dispositifs, du plus léger au plus riche :
 | Étape | Contenu | Taille | Dépend de | Cible principale des bots | Pour passer à la suite |
 |---|---|---|---|---|---|
 | **0. Remesurer** | Les mesures de `faisabilite.md` refaites sur la 1.0, et le temps de génération sur le téléphone de Guillaume | S | 1.0 publiée | preuve 100 %, 0 niveau de secours | tableaux refaits ; temps sur téléphone connu |
-| **1. La Tournée nue** | 8 niveaux, patience, carte parmi trois, sauvegarde entre niveaux, bilan | M | 0 | réussite de run de l'anticipateur entre 40 % et 60 % | sa durée mesurée ; la bande réglée sur la part de runs qu'il perd |
-| **2. Les bonus comptent** | Réserve de run, tickets, kiosque, sonde, ticket de reprise, relevé, reprise au coup près | M | 1 | la réserve ajoute 10 à 25 points de réussite, pas plus | Guillaume utilise au moins 2 bonus par run |
-| **3. Les choix** | Carrefour et allures, heure de pointe, quartiers, pari et contrats, reliques de gain, banc en genre de rue | M | 2 | allures bien séparées ; aucune option prise plus de 75 % du temps | il parie une run sur deux ; il prend des allures différentes |
-| **4. L'affluence et la méta** | Panneaux, records, catalogue, étoiles de run | M | 3 | chaque panneau retire 5 à 20 points ; au plafond, au moins 2 % de réussite | il joue avec au moins 2 panneaux |
+| **1. La Tournée nue** | 8 niveaux, patience, carte parmi trois, sauvegarde entre niveaux, bilan ; le compteur de kilomètres, rien à acheter | M | 0 | réussite de run de l'anticipateur entre 45 % et 55 % (mesuré : 49,6 %) | sa durée mesurée ; son taux par niveau, au premier et au second essai |
+| **2. Les bonus comptent** | Réserve de run, tickets, kiosque, sonde, ticket de reprise, relevé, reprise au coup près ; le Dépôt, première moitié : car à 2 places, cinq pièces, rodage, Rétroviseur | M–L | 1 | la réserve ajoute 10 à 25 points ; deux places de car, 12 points au plus ; réserve et pièces simulées ensemble | Guillaume utilise au moins 2 bonus par run |
+| **3. Les choix** | Carrefour et allures, heure de pointe, quartiers, pari et contrats, reliques de gain (deux écoles), prime de convoi, banc en genre de rue ; la Mascotte | M | 2 | allures bien séparées ; aucune option prise plus de 75 % du temps | il parie une run sur deux ; il prend des allures différentes |
+| **4a. L'affluence et la méta, V1** | Panneaux corrigés, une place de car par panneau, galons, prime de record, multiplicateur, matériel lourd, Tournée nue | M–L | 3 | chaque marche d'affluence fait baisser la réussite, à chaque état du Dépôt ; la base équipée ne dépasse pas 72 % | il joue avec au moins 2 panneaux |
+| **4b. La méta, V2** | Deux profils de départ, missions, boîte à gants, Album, Service de nuit | L | 4a | chaque profil à moins de 5 points de l'Omnibus ; 100 % des arrêts de nuit prouvés | il change de profil d'une run à l'autre |
 | **5. La Tournée du jour** | 5 niveaux à graine du jour, premier essai officiel, partage | S–M | 3 et le défi du jour de la 1.0 | même niveau en natif et en WASM, quels que soient les choix | joué sur 5 jours |
 | **6. L'instructif** | Autopsie, techniques nommées, carnet, auto-école, fiches | M | 2 et 3 | zéro technique nommée à tort ; chaque technique vue au moins une fois sur 20 runs | il ouvre le carnet sans y être poussé |
-| **7. Plus tard** | Verbes nouveaux, passage obligé, annonces, raccourci, prolongations, profils | L | 2 | bandes remesurées avec chaque verbe | au cas par cas |
+| **7. Plus tard** | Verbes nouveaux, passage obligé, annonces, raccourci ; pour la méta : sens interdit, + Place de réserve, nouveaux panneaux, hub dessiné | L | 2 | bandes remesurées avec chaque verbe | au cas par cas |
 
 Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semaines ; L, plus.
 
@@ -653,7 +689,8 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - 8 niveaux en trois quartiers, sans règle de quartier (C1, G1).
   - 3 points de patience ; une défaite ou un abandon coûte un point et fait rejouer le niveau (C10, G9).
   - Une carte parmi trois entre deux niveaux, tirée de quatre : Place de secours, Une couleur de moins, Un point de patience, Rue chargée (§5.8).
-  - Une bande visée imposée par la run, de 0,70 à 0,80 au départ.
+  - Une bande visée imposée par la run, de 0,70 à 0,80 au départ, avec la rampe 7 + 5i (§5.1).
+  - Le compteur de kilomètres au bilan (T10) : rien à acheter encore. Le stockage des positions perdues, pour le Rétroviseur (T17).
   - Pendant la run : bonus masqués, indice retiré, « Reprendre là » retiré, « Rejouer » masqué.
   - Une sauvegarde entre deux niveaux, sous sa propre clé, avec le niveau en cours et les cartes proposées.
   - Un bilan : une frise par niveau (celle de la défaite, réutilisée), le score de la Rue chargée.
@@ -663,14 +700,14 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 - **Ce qu'elle teste.** La structure, la durée, la difficulté ressentie et le poids de la patience. **Pas** l'usage des bonus, qui sont masqués : c'est l'étape 2.
 - **Dépend de** : l'étape 0.
 - **Ce qu'on mesure avec les bots, et la cible.** Un exemple jetable, avec `difficulty()` tel quel, sur 1 000 runs :
-  - sans carte, la réussite de run de l'anticipateur est entre 40 % et 60 % (le calcul donne 50 % pour 0,74 par niveau) : c'est la seule cible chiffrée de l'étape ;
+  - sans carte, la réussite de run de l'anticipateur est entre 45 % et 55 % (mesuré sur la v0.3.2 : 49,6 %, `meta/mesures.md`) : c'est la seule cible chiffrée de l'étape ;
   - avec des cartes tirées au hasard, la réussite est **à mesurer**. Elle montera : une carte de patience vaut un échec permis de plus, soit environ 69 % à 0,74 par niveau avant toute Place de secours (calcul) ;
   - on vérifie le signe de chaque carte : la Place de secours et le point de patience augmentent la réussite, la Rue chargée la baisse ;
   - 100 % des niveaux prouvés, 0 niveau de secours, et chaque niveau livré a ce que sa carte annonce.
 - **Pour passer à l'étape 2** (les parties de Guillaume : au moins 10 Tournées sur son téléphone, sur au moins 3 jours) :
   - la durée médiane d'une Tournée est entre 12 et 22 minutes ;
-  - son taux de victoire au premier essai, par niveau, est mesuré ; c'est un repère pour régler la bande (environ 0,80 pour deux runs sur trois, d'après le calcul) ;
-  - **le critère qui tranche est la part de Tournées perdues**, proche de la cible choisie (§9, question 2) : une sur trois pour deux runs sur trois. Il en perd au moins une sur quatre ; sinon, on baisse la bande et on rejoue ;
+  - **le critère qui règle la bande est son taux de victoire par niveau**, au premier et au second essai. 10 Tournées en donnent plus de 80 : environ ±9 points à 95 % (calcul). On en tire sa réussite de run par le calcul niveau par niveau ;
+  - **la part de Tournées perdues ne juge qu'un réglage grossier** : sur 10 runs, elle a ±29 points à 95 % (calcul). S'il gagne presque toutes ses runs, ou presque aucune, on corrige la bande tout de suite. Le réglage fin se fait sur environ 30 runs, cumulées entre les étapes 1 et 2 ;
   - il a envie d'en refaire une.
 
 ### 7.4 Étape 2 : les bonus comptent (M)
@@ -685,13 +722,16 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - Le relevé après chaque niveau (C21, G20).
   - La reprise au coup près : journal d'actions, écrit après chaque coup (B8).
   - L'outil `genruns` et une fonction de mesure légère, l'anticipateur seul (B10).
-  - Briques : B5, B8, B10, B12.
+  - **La méta, première moitié** (§5.16) : les kilomètres et le Dépôt ; le car à 2 places ; la Dépanneuse, le Détour, la Feuille de route, le Klaxon d'or, le Sursis de pointe ; le rodage des bonus ; la Tournée nue ; le Rétroviseur jouable ; une clé de sauvegarde à part pour la méta.
+  - Briques : B5, B8, B10, B12, B13.
 - **Dépend de** : l'étape 1.
 - **Ce qu'on mesure avec les bots, et la cible.**
   - Les bots ne jouent aucun bonus. + Place se simule en ouvrant une place sur un niveau, ce qui donne une borne haute.
   - Cible : la réserve de départ ajoute **10 à 25 points** de réussite de run à l'anticipateur. Moins, elle ne compte pas ; plus, elle achète la run.
+  - **La bande est réglée à nouveau**, réserve comprise, pour que la Tournée nue fasse environ 60 % pour Guillaume.
+  - **Réserve et pièces simulées ensemble** : la + Place de la réserve en borne haute, avec la Dépanneuse et le Sursis de pointe. Chacune des deux pièces vaut **+4 à +6 points** (mesuré + calcul sur la v0.3.2 : +5,3 et +5,1). Deux places de car ajoutent **au plus 12 points**.
   - Rejeu du journal : 1 000 parties au hasard, rejouées depuis leur journal, donnent 100 % d'états identiques au moteur. Elles couvrent tous les coups de la 1.0 : l'Aimant, mais aussi le banc, Mélanger et la Grue.
-  - Une place ouverte pour toute la run, achetée au kiosque, ne fait pas dépasser 75 % de réussite (elle vaut +0,22 à +0,37 par niveau en v0.3.1).
+  - La place pour le dernier quartier, achetée au dernier kiosque, ne fait pas dépasser 70 % de réussite.
 - **Pour passer à l'étape 3** (10 Tournées) :
   - il utilise en moyenne **au moins 2 bonus par run** (aujourd'hui : aucun) ;
   - moins d'un tiers de la réserve de départ reste inutilisé à la fin d'une run gagnée ;
@@ -706,13 +746,15 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - L'heure de pointe annoncée, générée pendant le dernier kiosque (C3, G12).
   - Les six quartiers (C15, G12).
   - Le pari des places et les deux contrats (C12, G10).
-  - Quatre ou cinq reliques de gain (C8, G8).
+  - Quatre ou cinq reliques de gain (C8, G8), en deux écoles, et la prime de convoi (§5.13).
+  - La Mascotte, une relique de départ au choix (T5).
   - Le banc en genre de rue, si la 1.0 le met dans le mode infini (§5.17).
   - Briques : B10, B11, B12.
 - **Dépend de** : l'étape 2 (les rues rapportent des tickets).
 - **Ce qu'on mesure avec les bots, et la cible.**
   - **Allures.** Sur 200 niveaux par allure, l'anticipateur moyen est bien ordonné (fluide > dense > bouchée), avec au moins 0,07 d'écart entre deux allures voisines. (Sur un niveau, 40 parties donnent une erreur type d'environ 0,08 ; sur 200 niveaux, la moyenne est précise.)
-  - **Choix évidents.** Une politique gloutonne qui maximise les tickets ne prend aucune rue, relique ou carte plus de 75 % du temps où elle est proposée.
+  - **Choix évidents.** Une politique gloutonne qui maximise les tickets ne prend aucune rue, relique ou carte plus de 75 % du temps où elle est proposée, ni une école de reliques plus de 75 % du temps.
+  - **Prime de convoi.** Elle ne dépasse jamais son plafond de 6 tickets par niveau.
   - **Règles annoncées.** 100 % des heures de pointe et des quartiers livrés ont leur règle, après relecture et regénération.
   - **Pari.** 100 % des niveaux pariés jusqu'au par restent gagnables : c'est garanti, on le vérifie par un test.
 - **Pour passer à l'étape 4** (10 Tournées) :
@@ -720,29 +762,43 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - il choisit des allures différentes d'une run à l'autre ;
   - l'heure de pointe a changé au moins une fois un choix qu'il a fait avant elle.
 
-### 7.6 Étape 4 : l'affluence et la méta (M)
+### 7.6 Étape 4a : l'affluence et la méta, V1 (M–L)
 
 - **Contenu.**
-  - Les cinq panneaux d'affluence, plafonnés (C19).
-  - Un record par affluence.
-  - Le catalogue qui s'élargit (C20).
-  - Les étoiles de fin de run, au porte-monnaie (G17).
-  - Les prouesses de run qui ouvrent des cosmétiques.
+  - Les cinq panneaux d'affluence, corrigés (§5.15).
+  - Une place de car par panneau posé, deux au plus (§5.16).
+  - Les galons, la prime de record, le multiplicateur d'affluence.
+  - Le matériel lourd : le Sursis du dernier quartier, la seconde Dépanneuse.
+  - Un record par affluence, et le record nu.
+  - Les étoiles de fin de run, si Guillaume les garde (§9, question 6).
   - Brique : B13.
 - **Dépend de** : l'étape 3 (les panneaux agissent sur les allures et le pari).
-- **Ce qu'on mesure avec les bots, et la cible** (32 combinaisons, 200 runs chacune) :
+- **Ce qu'on mesure avec les bots, et la cible** (32 combinaisons, 200 runs chacune, aux états du Dépôt) :
   - chaque panneau seul retire **5 à 20 points** de réussite de run ;
-  - aucun panneau n'est « gratuit » (moins de 2 points) ;
+  - **chaque marche d'affluence fait baisser la réussite**, à chaque état du Dépôt : un panneau coûte toujours plus que la place qu'il ouvre. Vérifié sur la v0.3.2 pour Embouteillage et Patience courte (`meta/proposition.md`, §4.4) ; à mesurer pour Travaux, Kiosque cher et Correspondances ;
+  - **Travaux** : la part des rues où la marge manque, et le temps de regénération sur téléphone ;
+  - la base équipée, à l'affluence 0, ne dépasse pas **72 %** ;
+  - le front mesuré à chaque état du Dépôt ;
   - au plafond d'affluence, l'anticipateur gagne encore **au moins 2 %** des runs, avec la réserve comptée en borne haute.
-- **Pour passer à la suite** :
+- **Pour passer à l'étape 4b** :
   - il joue avec au moins 2 panneaux, et il y perd au moins une run sur trois ;
-  - les premiers déblocages arrivent dès la 2ᵉ ou la 3ᵉ run.
+  - il a acheté sa première pièce dès la 1ʳᵉ ou la 2ᵉ run.
+
+### 7.6 bis Étape 4b : la méta, V2 (L)
+
+- **Contenu.** Deux profils de départ en plus de l'Omnibus (T19), les missions (T18), la boîte à gants (T20), l'Album simple (T21), le Service de nuit borné à 4 arrêts (T22), le tableau des départs complet (T23).
+- **Dépend de** : l'étape 4a.
+- **Ce qu'on mesure avec les bots, et la cible.**
+  - Chaque profil reste à moins de 5 points de réussite de l'Omnibus, réserve en borne haute.
+  - Un bot qui poursuit une mission ne perd pas plus de 5 points de réussite.
+  - Le Service de nuit : 100 % des arrêts prouvés, aucun niveau de secours jusqu'à la bande 0,55.
+- **Pour passer à la suite** : il change de profil d'une run à l'autre ; il prend le Service de nuit après la plupart de ses victoires.
 
 ### 7.7 Étape 5 : la Tournée du jour (S–M)
 
 - **Contenu.**
   - 5 niveaux à graine du jour, la même pour tous (C16, G14).
-  - Une réserve fixe, sans panneau ni dette.
+  - Une réserve fixe, sans panneau ni dette. Toujours nue : aucune pièce du Dépôt.
   - Les paramètres d'une rue dépendent de la date, de la profondeur et de la rue, jamais des choix du joueur. Les reliques s'appliquent après la génération.
   - Le premier essai est l'essai officiel ; les suivants sont de l'entraînement, comme pour le défi du jour.
   - Une archive des jours passés et un texte de partage qui ne dévoile rien.
@@ -773,8 +829,9 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - Le Voiturier : la marche arrière facultative (C9, G5), M.
   - Le passage obligé avec + Place (C18, G6), M ; avec l'Aimant, L.
   - Les petites annonces et les imprévus (C17, G13), M à cause des textes.
-  - Le raccourci (C4), les prolongations (G3), les profils de départ (G16), la dette (C13).
+  - Le raccourci (C4), la dette (C13). Les prolongations (G3) et les profils de départ (G16) sont avancés à l'étape 4b.
   - La relique « banc partout » (§5.17).
+  - Pour la méta : le sens interdit, quand le catalogue dépasse 18 reliques ; la + Place de réserve et une troisième pièce lourde, si la mesure le permet ; de nouveaux panneaux ; le hub dessiné (`meta/proposition.md`, §3.4).
 - **Dépend de** : l'étape 2, et la brique B16 pour les verbes.
 - **Ce qu'on mesure avec les bots, et la cible.**
   - Chaque passage obligé est prouvé **perdu** sans + Place. On rejette les cas « inconnus » (4 sur 80 en v0.3.1).
@@ -789,6 +846,8 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 |---|---|---|---|
 | **La Tournée reste trop facile pour Guillaume.** Les bots ne jouent pas comme lui. | Les bonus dorment, rien ne change. | Mesurer son taux par niveau dès l'étape 1, régler `look` sur lui, puis les panneaux. | Étapes 1 et 4 |
 | **Elle est trop dure.** Perdre 15 minutes au 8ᵉ niveau. | Découragement. | 3 points, le Deuxième souffle, un bilan qui montre le chemin fait, la pause à tout moment. | Étapes 1 et 2 |
+| **La méta banalise la base.** La méta pleine du test gagne 99 % des runs (mesuré). | Les bonus redorment. | Le car : 2 places à l'affluence 0, soit 69,5 % au plus pour le bot (modèle). La bande ne lit jamais le Dépôt. | Étapes 2 et 4a |
+| **Un panneau rapporte plus qu'il ne coûte.** | Poser un panneau rendrait la run plus facile. | Une place de car par panneau, pas par point ; Kiosque cher et Correspondances renforcés ; chaque marche mesurée. | Étape 4a |
 | **La génération est lente sur téléphone.** | Une attente entre deux niveaux. | La mesurer (étape 0). Générer derrière une transition, ou pendant le niveau précédent sur Android. Jamais deux niveaux d'avance dans le navigateur. | Étapes 0 et 1 |
 | **Une règle annoncée manque au niveau** (garage perdu en silence). | Une promesse rompue. | Relire le niveau livré, regénérer avec la graine suivante (B2). | Étapes 1 et 3 |
 | **Les contraintes s'empilent** : rue bouchée, pari, panneaux. | Un niveau trop dur, ou un générateur qui assouplit en silence. | Jamais sous le par. Un plafond d'affluence. Les 32 combinaisons simulées. | Étapes 3 et 4 |
@@ -810,22 +869,24 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 
 ## 9. Les décisions laissées à Guillaume
 
-Chaque question est fermée. Ma recommandation est en gras.
+Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2 et 3 ont été décidées par Guillaume le 29/11/2026.** La question 2 est à lui reposer sous une nouvelle forme, avec les questions de la méta (§9.2).
 
-1. **Une seule Tournée, ou une par difficulté ?**
+### 9.1 Les questions de la première version
+
+1. **Une seule Tournée, ou une par difficulté ?** — **Décidée le 29/11/2026 : (a).**
    - (a) **Une seule Tournée, réglée sur Guillaume, que les panneaux durcissent.**
    - (b) Une Tournée par difficulté, de Facile à Expert.
 
    *Pourquoi (a)* : la base est réglée sur sa mesure, et les panneaux font le travail des difficultés. Quatre Tournées, ce sont quatre réglages à mesurer. Les records restent comparables. Avec (a), la forme des niveaux suit le mode infini Difficile (§5.1) ; le choix de difficulté du menu ne s'applique pas à la Tournée.
-2. **La Tournée de base se gagne combien de fois ?**
+2. **La Tournée de base se gagne combien de fois ?** — **Décidée le 29/11/2026 : (b).** À reposer sous la forme de la question 13, puisque la méta rend maintenant plus fort.
    - (a) Une run sur deux (environ 0,74 par niveau, calcul).
    - (b) **Deux runs sur trois (environ 0,80 par niveau).**
    - (c) Quatre sur cinq (environ 0,84 par niveau).
 
    *Pourquoi (b)* : la base doit laisser apprendre ; les panneaux servent à souffrir.
 
-   *Attention* : les taux par niveau viennent du calcul pour des essais indépendants. Pour Guillaume, qui rejoue un niveau en connaissant son piège, ce sont des bornes basses (§4.3). La cible se juge donc sur les runs qu'il perd vraiment, pas sur le taux par niveau.
-3. **Après une défaite, que se passe-t-il ?**
+   *Attention* : les taux par niveau viennent du calcul pour des essais indépendants. Pour Guillaume, qui rejoue un niveau en connaissant son piège, ce sont des bornes basses (§4.3). Son taux par niveau se mesure au premier et au second essai, et l'on en tire sa réussite de run niveau par niveau.
+3. **Après une défaite, que se passe-t-il ?** — **Décidée le 29/11/2026 : (a).**
    - (a) **On paie un point et on rejoue le niveau depuis le début ; « Reprendre là » devient un ticket de reprise, vendu au kiosque à l'étape 2.**
    - (b) On paie un point et on reprend là, toujours.
 
@@ -842,10 +903,11 @@ Chaque question est fermée. Ma recommandation est en gras.
 
    *Pourquoi (a)* : la réserve de run suppose qu'on connaît les bonus.
 6. **Où vont les étoiles d'une Tournée ?**
-   - (a) **Au porte-monnaie de la Boutique seulement.**
+   - (a) Au porte-monnaie de la Boutique seulement.
    - (b) Aussi au total qui ouvre l'Expert et les chapitres.
+   - (c) **Nulle part : la Tournée ne donne pas d'étoiles ; les kilomètres sont sa monnaie.**
 
-   *Pourquoi (a)* : ces seuils mesurent la maîtrise de la campagne.
+   *Pourquoi (c)*, recommandation changée le 30/11/2026 : avec la méta, un bilan qui distribue des kilomètres et des étoiles se lit mal sur un téléphone (`meta/proposition.md`, §9, question 7). (b) reste écartée : ces seuils mesurent la maîtrise de la campagne.
 7. **Une Tournée gagnée compte-t-elle comme une victoire pour les seuils de bonus ?**
    - (a) **Non.**
    - (b) Oui.
@@ -876,6 +938,55 @@ Chaque question est fermée. Ma recommandation est en gras.
     - (a) **Oui, comme nom de travail.**
     - (b) Un autre nom.
 
+### 9.2 Les questions de la méta verticale (30/11/2026)
+
+Le détail, les chiffres et les autres questions sont dans `meta/proposition.md`, §9.
+
+13. **Où valent les deux runs sur trois ?** C'est la question 2, reposée : avec une méta qui rend plus fort, « deux sur trois » ne peut tenir partout.
+    - (a) **Là où je joue : au front, l'affluence la plus haute où il gagne encore deux fois sur trois. À l'affluence 0, la Tournée finit vers 70 %.**
+    - (b) À l'affluence 0, pour toujours. La force achetée ne s'y sentirait presque pas.
+    - (c) Dès la 1ʳᵉ run, puis la base devient plus facile sans plafond : 99 % avec la méta pleine du test (mesuré).
+
+    *Pourquoi (a)* : c'est la seule lecture qui tient les deux phrases de sa demande, « aller plus loin » et « deux sur trois ».
+14. **Une méta resserrée ou longue ?**
+    - (a) **Resserrée : 8 pièces, complète vers la 15ᵉ run (environ 4 heures). Le front du bot passe d'A0 à A2, celui d'un joueur qui apprend vers A4 ; au-delà, l'adresse.**
+    - (b) Longue (`meta/economie.md`) : 31 à 39 runs, un front du bot vers A7, mais un petit panneau y rapporte plus qu'il ne coûte.
+    - (c) Resserrée d'abord, puis une troisième pièce lourde si la mesure le permet.
+
+    *Pourquoi (a)* : elle tient les deux runs sur trois sans faille ; (c) reste possible.
+15. **Comment plafonner ce qu'on emporte ?**
+    - (a) **Deux places de car, plus une par panneau posé, deux au plus ; le matériel lourd ne monte qu'à son affluence.**
+    - (b) Une charge de 2 points, plus 1 par point d'affluence, avec des pièces qui pèsent.
+    - (c) Trois ou quatre places dès l'affluence 0.
+
+    *Pourquoi (a)* : (b) rend les petits panneaux rentables ; (c) porte la base vers 75 % (trois pièces valent +14,9 points, mesuré + calcul).
+16. **Un 4ᵉ klaxon au Dépôt ?**
+    - (a) **Non : le Sursis, de pointe puis du dernier quartier.**
+    - (b) Oui.
+
+    *Pourquoi (a)* : un klaxon vaut +16,7 points d'un coup (mesuré) ; le Sursis, +5,1 puis +9,5 (mesuré + calcul).
+17. **Des pièces qui récompensent le beau jeu ?**
+    - (a) **Oui : la moitié du Dépôt (Feuille de route, Klaxon d'or, Mascotte, Détour).**
+    - (b) Non : seulement des filets, plus faciles à mesurer.
+
+    *Pourquoi (a)* : il trouvait le jeu facile ; une méta d'assurances ne change rien quand on joue bien.
+18. **Les profils de départ, quand ?**
+    - (a) **À l'étape 4b, avec deux profils en plus de l'Omnibus.**
+    - (b) Dès l'étape 4a.
+    - (c) À l'étape 7.
+
+    *Pourquoi (a)* : six recherches sur huit les proposent, mais chaque profil demande sa calibration.
+19. **La Tournée du jour avec le Dépôt ?**
+    - (a) **Non : toujours nue.**
+    - (b) Avec un équipement standard, le même pour tous.
+
+    *Pourquoi (a)* : plus simple, et c'est une épreuve d'adresse pure.
+20. **Le Service de nuit, après une victoire ?**
+    - (a) **À l'étape 4b, borné à 4 arrêts.**
+    - (b) Plus tard.
+
+    *Pourquoi (a)* : c'est le sens le plus littéral d'« aller plus loin », et il ne risque rien.
+
 ---
 
 ## 10. Le tri des idées
@@ -904,8 +1015,8 @@ Chaque question est fermée. Ma recommandation est en gras.
 | C16 | La tournée du jour | 2 | 3 | G | S–M | 1 | 2 | G14 | **Retenue**, étape 5 (la variante) | Construite sur le défi du jour de la 1.0 ; premier essai officiel. |
 | C17 | Les petites annonces | 2 | 2 | G | M | 2 | 1 | G13 | **Plus tard** | Beaucoup de textes à traduire pour une profondeur que le carrefour donne déjà. |
 | C18 | Le passage obligé | 3 | 2 | R | M ; L pour l'Aimant | 3 | 3 | G6 | **Plus tard** (étape 7) | La seule idée qui redéfinit la promesse ; la preuve d'insolubilité est à soigner. |
-| C19 | Les panneaux d'affluence | 2 | 3 | G | M | 3 | 3 | G15 | **Retenue**, étape 4 | Le levier direct pour un joueur qui trouve le jeu facile, dans le vocabulaire du jeu. |
-| C20 | Un catalogue qui s'élargit | 1 | 3 | G | S | 2 | 1 | G16 | **Retenue**, étape 4 | Une méta horizontale, sans puissance qui remplace l'adresse. |
+| C19 | Les panneaux d'affluence | 2 | 3 | G | M | 3 | 3 | G15 | **Retenue**, étape 4a, corrigée (§5.15) | Le levier direct pour un joueur qui trouve le jeu facile, dans le vocabulaire du jeu. |
+| C20 | Un catalogue qui s'élargit | 1 | 3 | G | S | 2 | 1 | G16 | **Retenue**, étape 4b, dans la méta verticale (§5.16) | Les missions ajoutent des reliques et des quartiers au tirage ; la force, elle, vient du Dépôt. |
 | C21 | Le relevé de service | 1 | 3 | G | S–M | 2 | 2 | G20 | **Retenue**, étape 2 | Rend le par visible ; la base de l'axe instructif. |
 | C22 | Les techniques nommées | 2 | 2 | G | M | 3 | 2 | G18 | **Retenue**, étape 6 | Le transfert réfléchi ; les faux positifs sont évités par la preuve. |
 | C23 | L'auto-école | 2 | 3 | G | M | 2 | 1 | G21 | **Retenue**, étape 6 | Un aquarium facultatif d'une minute ; l'échec productif. |
@@ -917,7 +1028,7 @@ Chaque question est fermée. Ma recommandation est en gras.
 |---|---|---|---|---|---|---|---|---|---|---|
 | G1 | Le Service en trois tranches | 2 | 3 | G | S | 2 | 2 | C1 | **Retenue**, étape 1, avec C1 | La même structure ; 8 niveaux. |
 | G2 | La feuille de route à deux voies | 3 | 2 | G | M | 2 | 2 | C2 | **Retenue**, étape 3, avec C2 | Sans générer les deux rues d'avance. |
-| G3 | Les prolongations | 1 | 3 | G | S | 1 | 1 | – | **Plus tard** | Un doublon du mode infini ; à revoir quand les runs seront réglées. |
+| G3 | Les prolongations | 2 | 3 | G | S–M | 1 | 2 | – | **Retenue**, étape 4b, sous la forme du Service de nuit | Bornées à 4 arrêts après la victoire, pour finir ; « aller plus loin » au sens propre. |
 | G4 | La marge reportée | 2 | 2 | C | M | 2 | 2 | – | **Écartée** | Le cône sort du modèle et fait boule de neige ; la prime de par fait le même travail. |
 | G5 | Le choix d'outillage | 3 | 2 | C pour les verbes | M–L | 2 | 2 | C7, C9 | **En partie** : tirage retenu (étape 1) ; banc réinterprété ; marche arrière plus tard ; Départ anticipé et Voie prioritaire **écartés** | Départ anticipé laisse un passager sans siège ; Voie prioritaire double le banc. |
 | G6 | La trousse fermée et les niveaux à outils | 3 | 3 | G (trousse), R (outils) | M | 2 | 3 | C11, C18 | **Trousse retenue** (étape 2) ; **niveaux à outils plus tard** (étape 7) | La même réponse que C11 ; l'outil obligé attend, avec + Place seule. |
@@ -929,20 +1040,22 @@ Chaque question est fermée. Ma recommandation est en gras.
 | G12 | Les incidents de circulation | 2 | 3 | G | S | 2 | 1 | C15, C3 | **Retenue**, étape 3, avec C15 | Les mêmes paramètres ; une règle par quartier. |
 | G13 | Les imprévus de régulation | 2 | 2 | G | S ; M avec les textes | 2 | 1 | C17 | **Plus tard** | Comme C17 : des textes à traduire, une profondeur déjà couverte. |
 | G14 | Le Service du jour | 2 | 3 | G | S | 1 | 2 | C16 | **Retenue**, étape 5, avec C16 | Premier essai officiel, comme le défi du jour de la 1.0. |
-| G15 | Les 12 paliers d'Affluence | 2 | 3 | G | M | 1 | 3 | C19 | **Retenue sous la forme de C19**, étape 4 | L'échelle numérotée est trop proche d'un modèle connu ; ses cibles (0,25 à 0,35) sont intenables. |
-| G16 | Les profils de régulateur | 2 | 2 | G | M | 2 | 1 | C20 | **Plus tard** | À équilibrer après les panneaux ; le profil « banc » devient un quartier. |
-| G17 | Le pont avec la campagne et la sauvegarde | 1 | 3 | G | M | 1 | 1 | – | **Retenue**, étapes 1 et 4 | Les étoiles au porte-monnaie seulement ; une clé de sauvegarde à part. |
+| G15 | Les 12 paliers d'Affluence | 2 | 3 | G | M | 1 | 3 | C19 | **Retenue sous la forme de C19**, étape 4a | L'échelle numérotée est trop proche d'un modèle connu ; ses cibles (0,25 à 0,35) sont intenables. |
+| G16 | Les profils de régulateur | 2 | 2 | G | M | 2 | 1 | C20 | **Retenue**, étape 4b, avec deux profils | Six recherches de la méta sur huit les proposent ; le profil « banc » devient un quartier. |
+| G17 | Le pont avec la campagne et la sauvegarde | 1 | 3 | G | M | 1 | 1 | – | **Retenue**, étapes 1 et 4a | Une clé de sauvegarde à part ; les étoiles de la Tournée deviennent une question (§9, question 6). |
 | G18 | L'autopsie de bouchon | 2 | 3 | G | S | 2 | 2 | C22 | **Retenue**, étape 6 | Le jeu connaît déjà trois causes ; il reste à leur donner un nom de système. |
 | G19 | Le carnet de régulation | 1 | 3 | G | S | 2 | 1 | C24 | **Retenue**, étape 6, avec C22 et C24 | Facultatif, ouvert hors partie. |
 | G20 | La courbe d'occupation | 2 | 3 | G | S | 2 | 2 | C21 | **Retenue**, étape 2, avec C21 | Le même relevé ; il fait voir le par. |
 | G21 | Les cas d'école | 2 | 3 | G | S | 2 | 1 | C23 | **Plus tard** en mini-runs ; l'idée entre dans l'auto-école (étape 6) | Le « banc obligatoire » est déjà le chapitre 3 de la 1.0. |
 
 **Le bilan du tri.** Sur 45 idées :
-- 37 retenues, dont 6 en partie (C9, C13, G5, G6, G8, G11) et une sous une autre forme (G15, devenue C19) ;
-- 7 pour plus tard (C4, C17, C18, G3, G13, G16, G21) ;
+- 39 retenues, dont 6 en partie (C9, C13, G5, G6, G8, G11) et une sous une autre forme (G15, devenue C19) ;
+- 5 pour plus tard (C4, C17, C18, G13, G21) ;
 - 1 écartée en entier (G4).
 
 Trois sous-idées sont aussi écartées : le Départ anticipé et la Voie prioritaire (G5), la place temporaire (G8).
+
+**Les idées de la méta.** Les 148 idées des recherches de la méta (MA, MB, MC, MD, M1 à M4) sont triées dans `meta/proposition.md`, §10. La relecture de Gemini (K1 à K15) est jugée au §12 du même fichier.
 
 ---
 
