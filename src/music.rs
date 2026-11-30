@@ -4,7 +4,8 @@
 //! `sfx.rs` charge les sons, puis applique à chaque image les volumes que [`Mix`] calcule.
 //!
 //! - [`N_LOOPS`] boucles sur la même horloge : les percussions (deux mesures), le tic-tac de l'alerte (une
-//!   mesure), puis les quatre accords en majeur et en mineur (une mesure chacun). Elles partent ensemble et
+//!   mesure), les quatre accords en majeur et en mineur (une mesure chacun), et le thème des menus (huit
+//!   mesures à son propre tempo, [`LOOP_MENU`]). Elles partent ensemble et
 //!   ne s'arrêtent jamais : seul leur volume change.
 //! - Des notes de clochette ([`BELLS`]) : une par départ de véhicule.
 //!
@@ -554,7 +555,7 @@ pub struct Scene {
     pub danger: bool,
     /// Écran de victoire ou de défaite : la musique baisse.
     pub duck: bool,
-    /// Menus : la grille d'accords avance seule.
+    /// Menus : leur thème remplace la musique de jeu.
     pub menu: bool,
 }
 

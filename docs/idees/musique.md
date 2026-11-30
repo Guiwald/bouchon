@@ -45,7 +45,7 @@ une alerte. Le passage en mineur et le tic-tac s'entendent dans le médium, là 
 - **Une note de clochette sonne en même temps**, 0,3 s après le départ, juste après le klaxon. C'est une note de
   l'accord qui arrive. Au fil des départs, ces notes dessinent une mélodie de 8 notes, qui suit le mode : la même
   mélodie, en mineur pendant l'alerte.
-- **Chaque niveau repart sur sol.** Dans les menus, la grille avance seule toutes les deux mesures, en fondus lents.
+- **Chaque niveau repart sur sol.** Les menus ont leur propre thème (v0.4.1, §7).
 - Les accords changent au moment du départ, pas sur un temps fort : le jeu ne sait pas où en est la mesure à
   l'image près. Les accords sont piqués, donc le changement s'entend au coup suivant.
 
@@ -63,11 +63,11 @@ une alerte. Le passage en mineur et le tic-tac s'entendent dans le médium, là 
 ## 6. La technique
 
 - **Tout est synthétisé par le code au démarrage**, comme les bruitages : aucun fichier, aucune licence.
-  - Dix boucles à 44,1 kHz : les percussions (deux mesures, la seconde avec une petite relance), le tic-tac, et
-    les quatre accords en majeur et en mineur.
+  - Onze boucles à 44,1 kHz : les percussions (deux mesures, la seconde avec une petite relance), le tic-tac,
+    les quatre accords en majeur et en mineur, et le thème des menus (v0.4.1).
   - Sept notes de clochette (la mélodie en majeur et en mineur n'en demande pas plus).
   - La synthèse est découpée sur plusieurs images, pour que le menu ne fige pas. Les bruitages ne l'attendent pas.
-- **Les dix boucles partent ensemble et ne s'arrêtent jamais.** Seul leur volume change, par petites rampes : le
+- **Les boucles partent ensemble et ne s'arrêtent jamais.** Seul leur volume change, par petites rampes : le
   fondu des accords, l'alerte, le réglage et l'atténuation pendant l'écran de victoire ou de défaite. Couper la
   musique, c'est descendre son volume à zéro en 0,3 s.
 - **Le mixeur de quad-snd (Android et bureau)** :
