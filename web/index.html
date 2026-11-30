@@ -35,28 +35,39 @@
             // Visible depuis la console, pour vérifier le son : bouchonAudio[0].ctx.state, .master…
             var all = window.bouchonAudio = [];
             var value = window.AudioParam && Object.getOwnPropertyDescriptor(AudioParam.prototype, "value");
+            // Au moindre échec, on garde le nœud tel que le plugin l'attend : le jeu ne doit jamais s'arrêter
+            // pour le son.
             function smoothGain(ctx) {
-                var node = Base.prototype.createGain.call(ctx), param = node.gain, fresh = true, connect = node.connect;
-                // Le plugin rebranche le nœud à chaque lecture, puis fixe son volume : ce premier réglage est net.
-                node.connect = function () { fresh = true; return connect.apply(node, arguments); };
-                Object.defineProperty(param, "value", {
-                    get: function () { return value.get.call(param); },
-                    set: function (v) {
-                        if (fresh) { fresh = false; param.cancelScheduledValues(0); value.set.call(param, v); }
-                        else { param.setTargetAtTime(v, ctx.currentTime, 0.015); }
-                    }
-                });
+                var node = Base.prototype.createGain.call(ctx);
+                try {
+                    var param = node.gain, fresh = true, connect = node.connect;
+                    // Le plugin rebranche le nœud à chaque lecture, puis fixe son volume : ce premier réglage est net.
+                    node.connect = function () { fresh = true; return connect.apply(node, arguments); };
+                    Object.defineProperty(param, "value", {
+                        get: function () { return value.get.call(param); },
+                        set: function (v) {
+                            try {
+                                if (fresh) { fresh = false; param.cancelScheduledValues(0); value.set.call(param, v); }
+                                else { param.setTargetAtTime(v, ctx.currentTime, 0.015); }
+                            } catch (e) { value.set.call(param, v); }
+                        }
+                    });
+                } catch (e) { }
                 return node;
             }
             function lockedSource(ctx) {
                 var src = Base.prototype.createBufferSource.call(ctx), start = src.start;
-                src.start = function (when) {
-                    if (src.loop && src.buffer && arguments.length <= 1) {
-                        var t = Math.max(when || 0, ctx.currentTime + 0.05);
-                        return start.call(src, t, t % src.buffer.duration);
-                    }
-                    return start.apply(src, arguments);
-                };
+                try {
+                    src.start = function (when) {
+                        if (src.loop && src.buffer && arguments.length <= 1) {
+                            try {
+                                var t = Math.max(when || 0, ctx.currentTime + 0.05);
+                                return start.call(src, t, t % src.buffer.duration);
+                            } catch (e) { }
+                        }
+                        return start.apply(src, arguments);
+                    };
+                } catch (e) { }
                 return src;
             }
             function Wrapped(options) {

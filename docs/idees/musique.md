@@ -65,7 +65,7 @@ une alerte. Le passage en mineur et le tic-tac s'entendent dans le médium, là 
 - **Tout est synthétisé par le code au démarrage**, comme les bruitages : aucun fichier, aucune licence.
   - Dix boucles à 44,1 kHz : les percussions (deux mesures, la seconde avec une petite relance), le tic-tac, et
     les quatre accords en majeur et en mineur.
-  - Huit notes de clochette.
+  - Sept notes de clochette (la mélodie en majeur et en mineur n'en demande pas plus).
   - La synthèse est découpée sur plusieurs images, pour que le menu ne fige pas. Les bruitages ne l'attendent pas.
 - **Les dix boucles partent ensemble et ne s'arrêtent jamais.** Seul leur volume change, par petites rampes : le
   fondu des accords, l'alerte, le réglage et l'atténuation pendant l'écran de victoire ou de défaite. Couper la
@@ -78,5 +78,8 @@ une alerte. Le passage en mineur et le tic-tac s'entendent dans le médium, là 
 - **La pause et la reprise** :
   - Android : le son descend à zéro avant la pause et remonte à la reprise, dans le thread audio.
   - Web : quand l'onglet est caché, le son descend puis le contexte audio est suspendu, et l'inverse au retour.
+- **Le web** n'utilise pas le mixeur de quad-snd mais le plugin JS de macroquad. `web/index.html` lui ajoute
+  ce qui manque : des volumes lissés (15 ms) au lieu de marches, et des boucles calées sur l'horloge du
+  contexte audio. Au moindre échec, il retombe sur le comportement d'origine.
 - **Le jeu démarre et se joue même quand l'audio ne s'ouvre pas** : la musique passe par le même chemin que les
   bruitages (v0.3.2).
