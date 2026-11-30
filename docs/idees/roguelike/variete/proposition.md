@@ -4,6 +4,8 @@ Le 30/11/2026, Guillaume a accepté une méta-progression resserrée, d'environ 
 
 **Révisé le 30/11/2026 après la critique de Gemini** (§10.2). La première version (commit `f668d69`) avait trois défauts que la critique a montrés : ses reliques de ligne comptaient le plateau livré sans demander aucun coup particulier ; deux de ses exemples de synergie étaient impossibles ; sa mesure principale récompensait surtout le tirage du décor. Les reliques paient maintenant sous une condition de jeu, la Zone d'activités garde les groupes et la barrière de la rampe, et deux mesures s'ajoutent. Une troisième mesure des bots porte sur la configuration recommandée.
 
+**Décidé par Guillaume le 30/11/2026 : les questions 21, 22 et 23, comme recommandé (a).** Les quartiers viennent à l'étape 2, avec la méta ; les reliques en lignes et la liaison, à l'étape 3. Les questions 24 (les marges) et 25 (la Mascotte) restent ouvertes.
+
 **Ce qui est fixé, et ne se rouvre pas ici** : deux runs sur trois au front d'affluence (Q13) ; le Dépôt de 8 pièces et les places du car (`../meta/proposition.md`) ; la Tournée du jour nue ; pas de 4ᵉ klaxon ; les profils de départ à l'étape 4b (Q18, décidée ; voir la question 25).
 
 **Comment lire les renvois.**
@@ -44,7 +46,7 @@ Tous les chiffres « bot » sont ceux de l'**anticipateur**, qui regarde deux co
   - **couper les groupes de 3 en 2 + 1** sur un niveau déjà prouvé le laisse gagnable dans **3 669 cas sur 3 669**, et aide (+0,07 à +0,12 par niveau) ; **lever les barrières** n'aide pas le bot (−0,015 à 0,000) ;
   - **une vraie synergie** : sur un quartier de Gare, la coupe des groupes et une place de plus valent ensemble **+21,6 points**, contre +18,1 pour la somme. D'où **une seule marge à la fois** ;
   - le **Deuxième souffle** du plan vaut un klaxon entier (+16,0 points). Limité à un quartier, il vaut +9 à +11.
-- **Ce qui avance** (§7) : les quartiers à l'étape 2, avec la méta (question 21) ; les lignes et la liaison à l'étape 3 (questions 22 et 23). Les profils restent à l'étape 4b ; la Mascotte donne le choix entre deux reliques de ligne tirées (question 25).
+- **Ce qui avance** (§7), décidé le 30/11/2026 : les quartiers à l'étape 2, avec la méta (question 21) ; les lignes et la liaison à l'étape 3 (questions 22 et 23). Les profils restent à l'étape 4b ; la Mascotte donne le choix entre deux reliques de ligne tirées (question 25).
 - **Le coût** : 11 reliques nouvelles et une règle, environ 25 clés de texte, à la place des 4 ou 5 reliques de gain prévues. Rien dans le solveur ni le moteur.
 
 ---
@@ -471,7 +473,9 @@ Aucune relique commune : la distance de main vaut 1. Avec le catalogue du plan, 
 - **Ce que le décor offre à lui seul, à l'étape 3** : 120 décors ordonnés (calcul : 6 × 5 × 4) et environ 6 règles d'heure de pointe, soit environ 720 départs annoncés. Deux runs de suite tombent sur les mêmes trois quartiers une fois sur 20 (calcul).
 - **Le « sens interdit »**, qui bannit une relique du tirage (`../meta/proposition.md`, §10, ligne 21), devait venir quand le catalogue dépasse 18 reliques (K15). Le catalogue y arrive à l'étape 4b (21 reliques). Mais le sac d'une run, qui suit le décor, reste à 13 ou 15 : la dilution que le sens interdit combat n'arrive pas. Il reste à l'étape 7, sans urgence.
 
-### 7.3 Ce que je propose d'avancer
+### 7.3 Ce qui avance
+
+Les trois premières lignes sont décidées (questions 21 à 23, le 30/11/2026) ; la Mascotte attend la question 25.
 
 | Élément | Aujourd'hui | Proposé | Pourquoi | Coût |
 |---|---|---|---|---|
@@ -576,21 +580,21 @@ Gemini a relu la version commitée dans `f668d69` (`gemini/v2_critique.md`, poin
 
 ## 11. Les questions fermées pour Guillaume
 
-Elles prennent la suite des questions du plan : 21 à 25. Ma recommandation est en gras. Les trois premières sont les plus importantes.
+Elles prennent la suite des questions du plan : 21 à 25. Ma recommandation est en gras. **Les questions 21, 22 et 23 ont été décidées par Guillaume le 30/11/2026 : (a) pour les trois.** Les questions 24 et 25 restent ouvertes.
 
-21. **Les quartiers, à quelle étape ?**
+21. **Les quartiers, à quelle étape ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **À l'étape 2, avec la méta : les six quartiers, les garages réservés à la Zone d'activités, un décalage de bande par quartier.**
     - (b) À l'étape 3, comme prévu.
     - (c) Dès l'étape 1, la Tournée nue.
 
     *Pourquoi (a)* : le compteur des 15 runs démarre à l'étape 2. Le décor ne coûte presque rien et change ce qu'on voit ; ses écarts de difficulté se corrigent par la bande (§4.2). (c) mêlerait deux réglages à l'étape 1 : la bande sur Guillaume et l'écart entre quartiers. Les garages réservés à la Zone valent dans les trois cas.
-22. **Les reliques de l'étape 3 : des lignes, ou le catalogue de la première version du plan ?**
+22. **Les reliques de l'étape 3 : des lignes, ou le catalogue de la première version du plan ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **Six lignes de deux reliques, une par quartier, à condition de jeu, et cinq reliques communes ; le sac d'une run suit son décor ; une relique de ligne n'est proposée que pendant son quartier ou celui d'avant.**
     - (b) Les mêmes reliques, dans un sac unique pour toutes les runs.
     - (c) La première version du plan : 4 ou 5 reliques de gain en deux écoles, 3 marges.
 
     *Pourquoi (a)* : (a) et (b) passent V1, V1d et V2 pour la politique mixte (0,63, 0,48 et 5 % ; 0,62, 0,58 et 9 %) ; (c) non (0,12, 0,12 et 100 %, modèle). Je préfère (a) : le décor annoncé à l'accueil dit ce qu'on pourra construire, et l'horaire des offres retire les reliques mortes.
-23. **Les correspondances de reliques, quand et sous quelle forme ?**
+23. **Les correspondances de reliques, quand et sous quelle forme ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **À l'étape 3, une règle unique, « la liaison » : un départ qui fait payer deux reliques de ligne rapporte 2 tickets de plus, 6 au plus par niveau.**
     - (b) À l'étape 7, des cartes dorées par paire (MB17), comme prévu.
     - (c) La liaison à l'étape 3, et en plus un effet : la 3ᵉ liaison d'une run rend une charge de bonus (J9).

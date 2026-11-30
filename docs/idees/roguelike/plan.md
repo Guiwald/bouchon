@@ -40,10 +40,11 @@ Ce document dit vers où emmener *Bouchon !* après la 1.0, et dans quel ordre. 
   3. après une défaite, on paie un point et on rejoue le niveau ; « Reprendre là » devient un ticket du kiosque.
 - **Ce que Guillaume a décidé le 30/11/2026** (§9) : les deux runs sur trois valent au front d'affluence (Q13) ; la méta est resserrée, à condition que chaque run ait l'air différente (Q14) ; les profils de départ viennent à l'étape 4b (Q18).
 - **La réponse à sa condition** (`variete/proposition.md`) : les reliques suivent le décor et demandent des coups. Chaque quartier a sa ligne de deux reliques, dont une relique de gain à condition de jeu ; le sac d'une run contient les reliques communes et les lignes de ses quartiers ; une règle unique, la liaison, paie deux reliques qui se croisent sur un même départ (§5.12 à §5.14).
-- **Ce qui reste à décider** (§9.3). Les trois questions les plus importantes :
+- **Ce que Guillaume a décidé le 30/11/2026 sur la variété** (§9.3) :
   1. les quartiers dès l'étape 2, avec la méta (question 21) ;
   2. des lignes de reliques à l'étape 3, avec un sac qui suit le décor (question 22) ;
   3. la liaison des reliques dès l'étape 3, sous la forme d'une règle unique (question 23).
+- **Ce qui reste à décider** (§9.3) : la règle des marges (question 24) et la Mascotte (question 25).
 
 ---
 
@@ -517,7 +518,7 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
   - **un peu la difficulté** : le générateur recale, mais pas tout. À bande égale, une run faite d'un seul quartier va de 45,7 % (Gare) à 59,7 % (Vieille ville), pour 54,0 % au témoin. Sur une vraie Tournée, trois quartiers se compensent : de 43,5 % à 60,6 % selon le décor, écart type 3,5 points (mesuré + calcul). D'où le décalage de bande.
 - **Pourquoi.** Des manches à contrainte lisible, comme dans *Word Play* [20]. Le décor est l'objet de jeu le moins cher : des paramètres, une icône, une ligne. Avec 120 décors ordonnés et l'heure de pointe, deux runs de suite tombent sur les mêmes quartiers une fois sur 20 (calcul).
 - **Solveur et générateur.** Des jeux de paramètres. On relit le niveau livré : 3,5 % des garages de la Zone sont perdus en silence (mesuré), et l'on regénère (B2). Aucun niveau de secours sur 42 560 générés. Rien dans le solveur.
-- **Étape** : 3 ; **2** si Guillaume l'avance (question 21).
+- **Étape** : **2** (question 21, décidée le 30/11/2026).
 
 ### 5.13 Les reliques de ligne et de style (C8, G8, MB15, MB17)
 
@@ -690,7 +691,7 @@ Cinq dispositifs, du plus léger au plus riche :
 |---|---|---|---|---|---|
 | **0. Remesurer** | Les mesures de `faisabilite.md` refaites sur la 1.0, et le temps de génération sur le téléphone de Guillaume | S | 1.0 publiée | preuve 100 %, 0 niveau de secours | tableaux refaits ; temps sur téléphone connu |
 | **1. La Tournée nue** | 8 niveaux, patience, carte parmi trois, sauvegarde entre niveaux, bilan ; le compteur de kilomètres, rien à acheter | M | 0 | réussite de run de l'anticipateur entre 45 % et 55 % (mesuré : 49,6 %) | sa durée mesurée ; son taux par niveau, au premier et au second essai |
-| **2. Les bonus comptent** | Réserve de run, tickets, kiosque, sonde, ticket de reprise, relevé, reprise au coup près ; le Dépôt, première moitié : car à 2 places, cinq pièces, rodage, Rétroviseur ; les six quartiers, si Guillaume les avance (question 21) | M–L | 1 | la réserve ajoute 10 à 25 points ; deux places de car, 12 points au plus ; réserve et pièces simulées ensemble ; chaque quartier à ± 5 points du témoin | Guillaume utilise au moins 2 bonus par run |
+| **2. Les bonus comptent** | Réserve de run, tickets, kiosque, sonde, ticket de reprise, relevé, reprise au coup près ; le Dépôt, première moitié : car à 2 places, cinq pièces, rodage, Rétroviseur ; les six quartiers (question 21) | M–L | 1 | la réserve ajoute 10 à 25 points ; deux places de car, 12 points au plus ; réserve et pièces simulées ensemble ; chaque quartier à ± 5 points du témoin | Guillaume utilise au moins 2 bonus par run |
 | **3. Les choix** | Carrefour et allures, heure de pointe, quartiers, pari et contrats, **reliques en lignes, sac qui suit le décor, liaison**, prime de convoi, banc en genre de rue ; la Mascotte | M | 2 | allures bien séparées ; **la variété : distance de main ≥ 0,5, même ensemble de lignes ≤ 25 %** ; aucune option prise plus de 75 % du temps | il parie une run sur deux ; il prend des allures différentes et des reliques d'au moins 4 lignes |
 | **4a. L'affluence et la méta, V1** | Panneaux corrigés, une place de car par panneau, galons, prime de record, multiplicateur, matériel lourd, Tournée nue | M–L | 3 | chaque marche d'affluence fait baisser la réussite, à chaque état du Dépôt ; la base équipée ne dépasse pas 72 % | il joue avec au moins 2 panneaux |
 | **4b. La méta, V2** | Deux profils de départ, missions, boîte à gants, Album, Service de nuit | L | 4a | chaque profil à moins de 5 points de l'Omnibus ; 100 % des arrêts de nuit prouvés ; la variété remesurée, boîte à gants comprise | il change de profil d'une run à l'autre |
@@ -757,7 +758,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - La reprise au coup près : journal d'actions, écrit après chaque coup (B8).
   - L'outil `genruns` et une fonction de mesure légère, l'anticipateur seul (B10).
   - **La méta, première moitié** (§5.16) : les kilomètres et le Dépôt ; le car à 2 places ; la Dépanneuse, le Détour, la Feuille de route, le Klaxon d'or, le Sursis de pointe ; le rodage des bonus ; la Tournée nue ; le Rétroviseur jouable ; une clé de sauvegarde à part pour la méta.
-  - **Les six quartiers, si Guillaume les avance** (question 21) : leurs paramètres, les garages réservés à la Zone d'activités, un décalage de bande par quartier, la relecture du niveau livré (§5.12). Le compteur des 15 runs de la méta démarre ici : le décor varie dès le départ.
+  - **Les six quartiers** (question 21, décidée le 30/11/2026) : leurs paramètres, les garages réservés à la Zone d'activités, un décalage de bande par quartier, la relecture du niveau livré (§5.12). Le compteur des 15 runs de la méta démarre ici : le décor varie dès le départ.
   - Briques : B5, B8, B10, B12, B13.
 - **Dépend de** : l'étape 1.
 - **Ce qu'on mesure avec les bots, et la cible.**
@@ -780,10 +781,10 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 - **Contenu.**
   - Le carrefour à deux rues, avec trois allures (C2, G2, C13).
   - L'heure de pointe annoncée, générée pendant le dernier kiosque (C3, G12).
-  - Les six quartiers (C15, G12), si l'étape 2 ne les a pas déjà (question 21).
+  - Les six quartiers sont là depuis l'étape 2 (C15, G12, question 21) : l'étape 3 leur ajoute leurs lignes de reliques.
   - Le pari des places et les deux contrats (C12, G10).
   - **Les reliques, en lignes** (§5.13) : six lignes de deux reliques, une par quartier, à condition de jeu ; deux reliques de style (Sobriété, Covoiturage) ; la prime de convoi. Avec les trois marges (§5.14), 17 reliques, dont 11 au sac d'une run, qui suit son décor. Une relique de ligne n'est proposée que pendant son quartier ou celui d'avant.
-  - **La liaison** : un départ qui fait payer deux reliques de ligne rapporte 2 tickets de plus (question 23).
+  - **La liaison** : un départ qui fait payer deux reliques de ligne rapporte 2 tickets de plus (question 23, décidée).
   - La Place de dépannage et Billets de groupe, une seule marge à la fois (§5.14, question 24).
   - La Mascotte (T5), une relique de départ. **Si Guillaume répond (a) à la question 25**, elle donne le choix entre deux reliques de ligne tirées parmi les quartiers de la run : un profil léger, avant les profils de l'étape 4b.
   - Le banc en genre de rue, si la 1.0 le met dans le mode infini (§5.17).
@@ -921,7 +922,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 
 ## 9. Les décisions laissées à Guillaume
 
-Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2 et 3 ont été décidées par Guillaume le 29/11/2026 ; les questions 13, 14 et 18 le 30/11/2026.** La question 2 lui a été reposée sous la forme de la question 13.
+Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2 et 3 ont été décidées par Guillaume le 29/11/2026 ; les questions 13, 14 et 18 le 30/11/2026, puis les questions 21, 22 et 23 le même jour.** La question 2 lui a été reposée sous la forme de la question 13.
 
 ### 9.1 Les questions de la première version
 
@@ -1048,21 +1049,21 @@ Le détail, les chiffres et les autres questions sont dans `meta/proposition.md`
 
 ### 9.3 Les questions de la variété des Tournées (30/11/2026)
 
-Le détail, les mesures et le modèle sont dans `variete/proposition.md` (§11 pour ces questions, reprises ici mot pour mot). Les trois premières sont les plus importantes.
+Le détail, les mesures et le modèle sont dans `variete/proposition.md` (§11 pour ces questions, reprises ici mot pour mot). **Les questions 21, 22 et 23 ont été décidées le 30/11/2026 : (a) pour les trois.** Les questions 24 et 25 restent ouvertes.
 
-21. **Les quartiers, à quelle étape ?**
+21. **Les quartiers, à quelle étape ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **À l'étape 2, avec la méta : les six quartiers, les garages réservés à la Zone d'activités, un décalage de bande par quartier.**
     - (b) À l'étape 3, comme prévu.
     - (c) Dès l'étape 1, la Tournée nue.
 
     *Pourquoi (a)* : le compteur des 15 runs démarre à l'étape 2. Le décor ne coûte presque rien et change ce qu'on voit ; ses écarts de difficulté se corrigent par la bande (§4.2). (c) mêlerait deux réglages à l'étape 1 : la bande sur Guillaume et l'écart entre quartiers. Les garages réservés à la Zone valent dans les trois cas.
-22. **Les reliques de l'étape 3 : des lignes, ou le catalogue de la première version du plan ?**
+22. **Les reliques de l'étape 3 : des lignes, ou le catalogue de la première version du plan ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **Six lignes de deux reliques, une par quartier, à condition de jeu, et cinq reliques communes ; le sac d'une run suit son décor ; une relique de ligne n'est proposée que pendant son quartier ou celui d'avant.**
     - (b) Les mêmes reliques, dans un sac unique pour toutes les runs.
     - (c) La première version du plan : 4 ou 5 reliques de gain en deux écoles, 3 marges.
 
     *Pourquoi (a)* : (a) et (b) passent V1, V1d et V2 pour la politique mixte (0,63, 0,48 et 5 % ; 0,62, 0,58 et 9 %) ; (c) non (0,12, 0,12 et 100 %, modèle). Je préfère (a) : le décor annoncé à l'accueil dit ce qu'on pourra construire, et l'horaire des offres retire les reliques mortes.
-23. **Les correspondances de reliques, quand et sous quelle forme ?**
+23. **Les correspondances de reliques, quand et sous quelle forme ?** — **Décidée le 30/11/2026 : (a).**
     - (a) **À l'étape 3, une règle unique, « la liaison » : un départ qui fait payer deux reliques de ligne rapporte 2 tickets de plus, 6 au plus par niveau.**
     - (b) À l'étape 7, des cartes dorées par paire (MB17), comme prévu.
     - (c) La liaison à l'étape 3, et en plus un effet : la 3ᵉ liaison d'une run rend une charge de bonus (J9).
@@ -1105,7 +1106,7 @@ Le détail, les mesures et le modèle sont dans `variete/proposition.md` (§11 p
 | C12 | Le pari des places | 3 | 3 | G | S | 3 | 3 | G10 | **Retenue**, étape 3 | Un risque choisi qui mord vraiment, gratuit pour la preuve jusqu'au par. |
 | C13 | Les rues chargées et la dette | 2 | 2 | G | S–M | 2 | 3 | – | **Allures retenues** (étape 3, avant-goût à l'étape 1) ; **dette plus tard** | La bande est le vrai levier ; la dette s'empile et casse la run du jour. |
 | C14 | La sonde | 2 | 3 | G | S | 3 | 2 | – | **Retenue**, étape 2 | Le solveur devient un objet de jeu ; elle remplace l'indice gratuit. |
-| C15 | Les règles de quartier | 2 | 3 | G | S | 2 | 1 | G12 | **Retenue**, étape 3, ou 2 (question 21) | Variété gratuite (le générateur recale, mesuré dans `variete/proposition.md`, §4) ; chaque quartier porte sa ligne de reliques. |
+| C15 | Les règles de quartier | 2 | 3 | G | S | 2 | 1 | G12 | **Retenue**, étape 2 (question 21, décidée le 30/11/2026) | Variété gratuite (le générateur recale, mesuré dans `variete/proposition.md`, §4) ; chaque quartier porte sa ligne de reliques. |
 | C16 | La tournée du jour | 2 | 3 | G | S–M | 1 | 2 | G14 | **Retenue**, étape 5 (la variante) | Construite sur le défi du jour de la 1.0 ; premier essai officiel. |
 | C17 | Les petites annonces | 2 | 2 | G | M | 2 | 1 | G13 | **Plus tard** | Beaucoup de textes à traduire pour une profondeur que le carrefour donne déjà. |
 | C18 | Le passage obligé | 3 | 2 | R | M ; L pour l'Aimant | 3 | 3 | G6 | **Plus tard** (étape 7) | La seule idée qui redéfinit la promesse ; la preuve d'insolubilité est à soigner. |
