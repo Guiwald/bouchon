@@ -1978,6 +1978,41 @@ mod calibrate {
         }
     }
 
+    /// Sonde du banc : sur des paramètres du chapitre 3, combien de niveaux gardent leur banc, ce qu'il
+    /// fait gagner sur le par, et ce qu'il change pour l'anticipateur.
+    /// `cargo test --release --lib probe_bench -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn probe_bench() {
+        for skill in Skill::ALL {
+            for n in [62u32, 65, 67, 70, 73, 76, 80] {
+                let p = campaign_params(n, skill);
+                let (mut kept, mut gains, mut ms, mut look, mut look0, mut count) = (0, 0i32, 0u128, 0.0, 0.0, 0);
+                let mut stages = [0; 4];
+                for seed in 0..12u64 {
+                    let t0 = std::time::Instant::now();
+                    let (l, info) = generate_info(&p, seed * 104_729 + n as u64);
+                    ms += t0.elapsed().as_micros();
+                    stages[info.stage as usize] += 1;
+                    count += 1;
+                    if !l.bench {
+                        continue;
+                    }
+                    kept += 1;
+                    let (w, wo) = bench_pars(&l, 100_000);
+                    gains += wo.map_or(3, |x| x as i32 - w as i32);
+                    look += solver::difficulty(&l, 40, seed).lookahead_win;
+                    look0 += solver::difficulty(&LevelDef { bench: false, slots: l.slots + 1, ..l.clone() }, 40, seed).lookahead_win;
+                }
+                let k = kept.max(1) as f32;
+                println!(
+                    "{skill:?} {n} t {:.2} look {:.2}-{:.2} | banc gardé {kept}/{count} gain moyen {:.2} | anticip. {:.2} (sans banc, +1 place : {:.2}) | {:.0} ms/niveau | étapes {stages:?}",
+                    p.tightness, p.look.0, p.look.1, gains as f32 / k, look / k, look0 / k, ms as f32 / count as f32 / 1000.0
+                );
+            }
+        }
+    }
+
     /// Temps et réussite sur beaucoup de graines :
     /// `cargo test --release --lib timing_sweep -- --ignored --nocapture`.
     #[test]
