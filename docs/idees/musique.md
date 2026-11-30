@@ -98,3 +98,6 @@ Mais quand on ne touche plus au jeu, elle tourne sur les mêmes notes ; et le me
   il laisse la place à la musique de jeu en 0,8 s, et revient de même.
 - Réglages (haut de `src/music.rs`) : `IDLE_SECS`, `IDLE_BARS`, `IDLE_CHORD_FADE`, `MENU_BPM`, `MENU_LEVEL`,
   `MENU_FADE` ; la mélodie et les accords du thème sont `MENU_MELODY` et `MENU_CHORDS`.
+
+**À reprendre (Guillaume, 30/11)** : le thème des menus est « très, très basique » ; il faudra l'améliorer,
+peut-être avec un asset (musique) choisi dans la session de gestion des assets, licence vérifiée.

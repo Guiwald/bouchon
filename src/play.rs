@@ -756,12 +756,12 @@ impl Play {
                         }
                         ctx.save.store();
                         self.win_effect();
-                        ctx.save.buzz(70);
+                        ctx.save.buzz(90);
                     } else {
                         self.outcome = Some(Outcome::Lost);
                         self.no_return = self.find_no_return();
                         ctx.audio.play(Sfx::Lose);
-                        ctx.save.buzz(40);
+                        ctx.save.buzz(60);
                     }
                     self.outcome_t = 0.0;
                 }
@@ -1054,7 +1054,7 @@ impl Play {
                         slot = alt;
                     }
                 }
-                ctx.save.buzz(10);
+                ctx.save.buzz(15);
                 self.undo.push(before);
                 if self.undo.len() > 60 {
                     self.undo.remove(0);
@@ -1394,7 +1394,7 @@ impl Play {
                             };
                             ctx.audio.play_vol(honk, 0.8);
                             ctx.music.depart();
-                            ctx.save.buzz(22);
+                            ctx.save.buzz(30);
                             if self.combo.0 >= 2 {
                                 self.combo_pop = Some((self.combo.0, 0.0, from + vec2(0.0, -70.0)));
                             }

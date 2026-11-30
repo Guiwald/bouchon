@@ -561,7 +561,7 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     if vib_r.contains(m) {
         ctx.save.no_vibrate = !ctx.save.no_vibrate;
         ctx.audio.play(Sfx::Click);
-        ctx.save.buzz(25);
+        ctx.save.buzz(30);
         ctx.save.store();
     }
     if fast_r.contains(m) {
