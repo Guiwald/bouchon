@@ -384,7 +384,7 @@ mécanique, garages compris (`gen::chapter3_mechanics`) :
 | 79, 80 | | banc et une barrière, k = 2 (Expert, 80 : k = 3) |
 
 L'outil de campagne exige en plus, pour chaque niveau du chapitre 3, que le banc fasse gagner au moins une
-place sur le par (exigence ferme, vérifiée aussi par les tests avec un budget de 300 000 nœuds), et les
+place sur le par (exigence ferme ; les tests le prouvent : sans banc, chaque niveau est insoluble avec ce par), et les
 exigences des groupes et des barrières du chapitre 2. Places de par gagnées grâce au banc, niveaux 61 à 80 :
 
 | Campagne | Gain moyen | Détail |
@@ -488,9 +488,10 @@ anticipateur :
 | Difficile | 0,36 / 0,80 | 0,10 / 0,59 | 0,08 / 0,50 | 0,04 / 0,49 |
 | Expert | 0,06 / 0,43 | 0,03 / 0,37 | 0,02 / 0,39 | 0,01 / 0,22 |
 
-Les niveaux sans banc sont ceux de la v0.4.2 au bit près, et les joueurs simulés y jouent comme avant : les
-écarts avec l'ancien tableau (ci-dessous) viennent de la mesure (graine des parties simulées), sauf en Expert
-au-delà du niveau 11, où les niveaux à banc sont plus serrés. L'ancien tableau, pour comparer :
+Les niveaux sans banc sont ceux de la v0.4.2 au bit près, et les joueurs simulés y jouent comme avant (la
+génération, qui dépend d'eux, sort les mêmes niveaux). L'ancien tableau ci-dessous n'a pourtant pas pu être
+reproduit à l'identique sur ces niveaux : on ne connaît pas son protocole exact. Le nouveau tableau sert de
+référence à partir de la v0.5. L'ancien, pour mémoire :
 
 | | Niveaux 1–10 | 11–20 | 21–40 | 41–60 |
 |---|---|---|---|---|

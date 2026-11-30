@@ -333,8 +333,9 @@ mod tests {
                     let mechanics = (!l.garages.is_empty()) as u8 + (groups > 0) as u8 + (!l.barriers.is_empty()) as u8 + l.bench as u8;
                     assert!(mechanics <= 2, "{skill:?} {n}");
                     if l.bench {
+                        // Preuve : sans banc, le par du niveau avec banc ne suffit pas.
                         let without = LevelDef { bench: false, slots: l.par, ..l.clone() };
-                        assert!(!matches!(solver::solve(&without, 300_000), Solve::Solved(_)), "{skill:?} {n} : le banc ne gagne aucune place");
+                        assert_eq!(solver::solve(&without, 2_000_000), Solve::Unsolvable, "{skill:?} {n} : le banc ne gagne aucune place");
                     }
                     if want.practice && handmade_level(n as usize).is_none() {
                         // Une marge d'au moins 2 places : le niveau se gagne avec 2 places de moins.

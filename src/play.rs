@@ -1756,7 +1756,9 @@ impl Play {
         self.draw_hud(ctx, mouse_pos);
         if let Some((text, t)) = &self.banner {
             let a = (t * 3.0).min(1.0);
-            draw_banner(font, text, CROWD_TOP + 48.0, a);
+            // Au-dessus de la tête de file et du banc, qu'on doit pouvoir voir (et toucher) pendant le conseil.
+            let head_top = self.lay.crowd.at(0.0).0.y - 38.0;
+            draw_banner(font, text, CROWD_TOP + 48.0, head_top, a);
         }
         if let Some(b) = self.intro_card {
             self.draw_booster_card(ctx, b);
@@ -2560,7 +2562,9 @@ pub fn draw_backdrop_to(view: Rect, crowd_bottom: f32) {
     rrect(18.0, CROWD_TOP - 2.0, V_W - 36.0, crowd_bottom - CROWD_TOP - 4.0, 28.0, plaza());
 }
 
-fn draw_banner(font: &Font, text: &str, top: f32, a: f32) {
+/// Bandeau de conseil, en haut de la place piétonne ; remonté au besoin pour finir avant `max_bottom`
+/// (sans passer sous le titre).
+fn draw_banner(font: &Font, text: &str, top: f32, max_bottom: f32, a: f32) {
     let size = 24.0;
     let max_w = 600.0;
     // Coupe en lignes
@@ -2579,7 +2583,7 @@ fn draw_banner(font: &Font, text: &str, top: f32, a: f32) {
         lines.push(cur);
     }
     let h = lines.len() as f32 * 32.0 + 20.0;
-    let y = top;
+    let y = top.min(max_bottom - h).max(96.0);
     rrect(V_W * 0.5 - max_w * 0.5 - 20.0, y, max_w + 40.0, h, 18.0, Color::new(0.1, 0.12, 0.22, 0.86 * a));
     for (i, l) in lines.iter().enumerate() {
         text_c(font, l, V_W * 0.5, y + 26.0 + i as f32 * 32.0, size, Color::new(1.0, 1.0, 1.0, a));
