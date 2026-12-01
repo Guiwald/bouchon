@@ -1,0 +1,48 @@
+12:07  up 8 days, 22:08, 121 users, load averages: 471.47 510.76 387.91
+A. 3000 niveaux de la Tournée (rampe 7 + 5i, Difficile, bande 0,70–0,80), un seul fil.
+   génération : p50 23.7 ms, p95 71.3 ms, max 299.8 ms
+   niveau 1 (n = 7) : p50 3.5 ms, p95 8.5 ms, max 55.9 ms ; banc 0 sur 375
+   niveau 2 (n = 12) : p50 21.5 ms, p95 68.8 ms, max 246.3 ms ; banc 0 sur 375
+   niveau 3 (n = 17) : p50 21.2 ms, p95 58.4 ms, max 124.6 ms ; banc 0 sur 375
+   niveau 4 (n = 22) : p50 16.4 ms, p95 42.0 ms, max 129.8 ms ; banc 0 sur 375
+   niveau 5 (n = 27) : p50 36.0 ms, p95 81.5 ms, max 210.7 ms ; banc 0 sur 375
+   niveau 6 (n = 32) : p50 28.3 ms, p95 72.8 ms, max 209.2 ms ; banc 0 sur 375
+   niveau 7 (n = 37) : p50 37.3 ms, p95 96.5 ms, max 223.3 ms ; banc 374 sur 375
+   niveau 8 (n = 42) : p50 27.9 ms, p95 79.2 ms, max 299.8 ms ; banc 0 sur 375
+   étapes du générateur : demandée 3000 ; assouplie 0 + 0 ; secours 0
+   preuve (300 000 nœuds) : gagnables 3000, perdus 0, inconnus 0
+   preuve, temps : p50 0.0 ms, p95 0.2 ms, max 22.1 ms
+12:08  up 8 days, 22:09, 121 users, load averages: 391.39 477.21 386.21
+
+# Second passage, avec /usr/bin/time
+A. 3000 niveaux de la Tournée (rampe 7 + 5i, Difficile, bande 0,70–0,80), un seul fil.
+   génération : p50 22.5 ms, p95 53.0 ms, max 334.8 ms
+   niveau 1 (n = 7) : p50 3.5 ms, p95 8.6 ms, max 45.2 ms ; banc 0 sur 375
+   niveau 2 (n = 12) : p50 21.0 ms, p95 43.6 ms, max 222.4 ms ; banc 0 sur 375
+   niveau 3 (n = 17) : p50 20.4 ms, p95 44.1 ms, max 95.3 ms ; banc 0 sur 375
+   niveau 4 (n = 22) : p50 15.8 ms, p95 34.6 ms, max 334.8 ms ; banc 0 sur 375
+   niveau 5 (n = 27) : p50 34.7 ms, p95 59.9 ms, max 110.9 ms ; banc 0 sur 375
+   niveau 6 (n = 32) : p50 26.0 ms, p95 56.5 ms, max 128.4 ms ; banc 0 sur 375
+   niveau 7 (n = 37) : p50 36.3 ms, p95 60.4 ms, max 191.6 ms ; banc 374 sur 375
+   niveau 8 (n = 42) : p50 26.9 ms, p95 56.6 ms, max 156.3 ms ; banc 0 sur 375
+   étapes du générateur : demandée 3000 ; assouplie 0 + 0 ; secours 0
+   preuve (300 000 nœuds) : gagnables 3000, perdus 0, inconnus 0
+   preuve, temps : p50 0.0 ms, p95 0.2 ms, max 13.3 ms
+real 73.57
+user 59.65
+sys 0.25
+
+B. 40 runs de 10 niveaux (n = 6, 10, …, 42), bandes du mode infini, anticipateur sur 40 parties.
+   Hard : anticipateur par niveau 0.59 ; +1 place 0.82 ; une place de moins, regénéré 0.52
+     0 échec(s) permis : base 0.003 ; +1 place partout 0.129
+     1 échec(s) permis : base 0.015 ; +1 place partout 0.313
+     2 échec(s) permis : base 0.039 ; +1 place partout 0.488
+     3 échec(s) permis : base 0.079 ; +1 place partout 0.626
+     5 échec(s) permis : base 0.195 ; +1 place partout 0.800
+   Expert : anticipateur par niveau 0.33 ; +1 place 0.70 ; une place de moins, regénéré 0.29
+     0 échec(s) permis : base 0.000 ; +1 place partout 0.030
+     1 échec(s) permis : base 0.000 ; +1 place partout 0.099
+     2 échec(s) permis : base 0.000 ; +1 place partout 0.199
+     3 échec(s) permis : base 0.001 ; +1 place partout 0.309
+     5 échec(s) permis : base 0.003 ; +1 place partout 0.514
+./target/release/examples/_etape0_gen b  41.93s user 0.23s system 35% cpu 1:59.81 total

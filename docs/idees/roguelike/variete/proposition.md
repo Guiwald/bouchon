@@ -4,6 +4,8 @@ Le 30/11/2026, Guillaume a accepté une méta-progression resserrée, d'environ 
 
 **Révisé le 30/11/2026 après la critique de Gemini** (§10.2). La première version (commit `f668d69`) avait trois défauts que la critique a montrés : ses reliques de ligne comptaient le plateau livré sans demander aucun coup particulier ; deux de ses exemples de synergie étaient impossibles ; sa mesure principale récompensait surtout le tirage du décor. Les reliques paient maintenant sous une condition de jeu, la Zone d'activités garde les groupes et la barrière de la rampe, et deux mesures s'ajoutent. Une troisième mesure des bots porte sur la configuration recommandée.
 
+**Remesuré le 01/12/2026 sur la v0.9.0, le code de la 1.0** (`../etape0/rapport.md`, §6) : avec le banc au 7ᵉ niveau, les conclusions tiennent, mesurées comme modélisées (distance de main 0,62, 0,47 à décor égal, pour la politique mixte) ; les écarts de difficulté entre décors grandissent un peu (écart type 4,1 points au lieu de 3,5).
+
 **Décidé par Guillaume le 30/11/2026 : les cinq questions 21 à 25, comme recommandé (a).** Les quartiers viennent à l'étape 2, avec la méta ; les reliques en lignes et la liaison, à l'étape 3 ; une seule marge à la fois, et un Deuxième souffle limité à un quartier ; la Mascotte donne le choix entre deux reliques de ligne tirées.
 
 **Ce qui est fixé, et ne se rouvre pas ici** : deux runs sur trois au front d'affluence (Q13) ; le Dépôt de 8 pièces et les places du car (`../meta/proposition.md`) ; la Tournée du jour nue ; pas de 4ᵉ klaxon ; les profils de départ à l'étape 4b (Q18, décidée ; voir la question 25).

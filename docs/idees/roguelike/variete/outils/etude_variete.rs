@@ -39,9 +39,9 @@ fn keep_density(p: &mut GenParams, before: &GenParams) {
     p.vehicles = (cells2 / avg(p)).max(3.0) as usize;
 }
 
-/// Au plus deux mécaniques par niveau : garages, groupes, barrières.
+/// Au plus deux mécaniques par niveau : garages, groupes, barrières, et le banc (v0.5).
 fn two_mechanics(p: &mut GenParams, keep: &str) {
-    let n = (p.garages > 0) as u8 + (p.grouped > 0) as u8 + (p.barriers > 0) as u8;
+    let n = (p.garages > 0) as u8 + (p.grouped > 0) as u8 + (p.barriers > 0) as u8 + p.bench as u8;
     if n <= 2 {
         return;
     }
@@ -77,6 +77,11 @@ fn garages_zone(q: &str, i: usize, p: &mut GenParams) {
         z.garages = 2;
         z.garage_cars = z.garage_cars.max(3);
         keep_density(&mut z, &before);
+        if z.bench {
+            // Le banc compte parmi les deux mécaniques : la Zone garde ses garages et le banc.
+            z.grouped = 0;
+            z.barriers = 0;
+        }
         two_mechanics(&mut z, "groups");
         *p = z;
     } else if p.garages > 0 {
@@ -185,7 +190,7 @@ fn line(out: &mut Vec<String>, q: &str, run: u64, i: usize, variant: &str, l: &L
     let gcolors = grouped_mask(l).count_ones();
     let bk = l.barriers.iter().map(|b| b.k).max().unwrap_or(0);
     out.push(format!(
-        "{q},{run},{i},{variant},{},{},{},{},{},{},{},{gcars},{groups},{gcolors},{},{bk},{},{},{stage},{solv},{ms},{},{:.3},{n},{},{},{gen_ms:.2}",
+        "{q},{run},{i},{variant},{},{},{},{},{},{},{},{gcars},{groups},{gcolors},{},{bk},{},{},{stage},{solv},{ms},{},{:.3},{n},{},{},{gen_ms:.2},{}",
         l.w,
         l.h,
         l.color_count(),
@@ -200,6 +205,7 @@ fn line(out: &mut Vec<String>, q: &str, run: u64, i: usize, variant: &str, l: &L
         d.mean_slots,
         cnt(d.lookahead_win),
         cnt(d.greedy_win),
+        l.bench as u8,
     ));
 }
 
@@ -287,7 +293,7 @@ fn main() {
     let mut res = res.into_inner().unwrap();
     res.sort_by_key(|x| x.0);
     let mut s = String::from(
-        "q,run,level,variant,w,h,colors,cars,vans,buses,garages,garage_cars,groups,grouped_colors,barriers,barrier_k,slots,par,stage,solvable,min_slots,peak,mean_slots,n,look,greedy,gen_ms\n",
+        "q,run,level,variant,w,h,colors,cars,vans,buses,garages,garage_cars,groups,grouped_colors,barriers,barrier_k,slots,par,stage,solvable,min_slots,peak,mean_slots,n,look,greedy,gen_ms,bench\n",
     );
     for (_, lines) in res {
         for l in lines {

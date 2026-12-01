@@ -1,0 +1,4 @@
+3000 niveaux aux réglages de la run, partie jouée jusqu'à un point tiré dans les deux premiers tiers de la solution.
+Grue : 24836 états ; solution trouvée 20742 (rejouée et gagnante dans le moteur : 20742) ; prouvés perdus 4060 ; inconnus 34
+Mélanger, plan complet : 2878 états ; solution trouvée 2775 (rejouée et gagnante dans le moteur : 2775) ; prouvés perdus 98 ; inconnus 5
+Mélanger, choix vérifié (shuffle_choice) : 2783 états ; solution trouvée 2778 (rejouée et gagnante dans le moteur : 2778) ; prouvés perdus 0 ; inconnus 5

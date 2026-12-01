@@ -10,7 +10,7 @@ Ce document dit vers où emmener *Bouchon !* après la 1.0, et dans quel ordre. 
 - **B1 à B16** sont les briques de code de `faisabilite.md`, §7.
 - **[1], [2]…** renvoient aux sources du §11.
 - **T1 à T23** sont les éléments de la méta, détaillés dans `meta/proposition.md`. Les mesures de la méta sont dans `meta/mesures.md`, son économie dans `meta/economie.md`.
-- **Les chiffres mesurés** viennent de `faisabilite.md`. Ils ont été pris sur la **v0.3.1**, sur un Mac M1 Max. La 1.0 ajoutera le banc et deux bonus : il faudra les remesurer (étape 0, §7).
+- **Les chiffres mesurés** viennent de `faisabilite.md`. Ils ont été pris sur la **v0.3.1**, sur un Mac M1 Max. **L'étape 0 les a refaits le 01/12/2026 sur la v0.9.0**, le code de la 1.0, avec le banc, Mélanger et la Grue (`etape0/rapport.md`) : ils tiennent, sauf au 7ᵉ niveau, qui a maintenant un banc. Les chiffres de la v0.9.0 sont donnés quand ils changent.
 - **(calcul)** signale un chiffre que j'ai calculé moi-même. Les durées de jeu sont des **hypothèses** : rien dans le dépôt ne les mesure.
 
 ---
@@ -324,14 +324,14 @@ Une fois la rue choisie, le niveau est généré, puis montré en entier. Il n'y
 
 **Deux points de vigilance.**
 - **Le générateur abandonne un garage en silence** quand la grille est pleine : 4 % à 28 % des niveaux selon les réglages (mesuré, v0.3.1). Une règle annoncée (« deux garages ») doit donc être relue sur le niveau livré. S'il ne l'a pas, on regénère avec la graine suivante (brique B2).
-- **Mélanger et la Grue ne sont pas mesurés.** Ils n'existent pas encore. J'estime que la Grue laisse un état que le modèle sait représenter : un véhicule de moins au parking, un de plus sur une place. Pour Mélanger, il faut vérifier que `Model::from_state` relit les couleurs. C'est une estimation, à confirmer à l'étape 0.
+- **Mélanger et la Grue sont relus par le solveur** (vérifié à l'étape 0, sur la v0.9.0). `Model::from_state` relit la couleur de chaque véhicule (`src/solver.rs:458`) et les places occupées. Sur 3 000 niveaux aux réglages de la run, les 26 295 solutions trouvées après une Grue ou un Mélanger se rejouent et gagnent dans le moteur. L'indice, la frise et la sonde resteront justes après ces bonus (`etape0/rapport.md`, §4).
 
 ### 4.3 La difficulté : la bande visée, et la mesure du joueur
 
-**Trois faits mesurés** (`faisabilite.md`, v0.3.1) :
-1. **Le générateur recale la difficulté.** Avec une place ouverte de moins avant génération, l'anticipateur ne perd que 0,06 en Difficile et 0,04 en Expert. La run doit donc fixer **elle-même** la bande visée. Le générateur la suit à peu près : 0,77 obtenu pour une bande de 0,75 à 0,85.
-2. **Avec les taux du mode infini, une run est presque ingagnable.** Sur 10 niveaux à une seule vie, l'anticipateur réussit 0,3 % de ses runs en Difficile et 0 % en Expert.
-3. **Une place de plus pèse énormément.** Avec +1 place ouverte, l'anticipateur passe de 0,59 à 0,81 en Difficile, et de 0,34 à 0,71 en Expert. Sur 10 niveaux à 2 échecs permis, sa réussite de run passe de 4 % à 48 % en Difficile.
+**Trois faits mesurés** (`faisabilite.md`, v0.3.1 ; refaits sur la v0.9.0, `etape0/rapport.md`, §2) :
+1. **Le générateur recale la difficulté.** Avec une place ouverte de moins avant génération, l'anticipateur ne perd que 0,06 en Difficile et 0,04 en Expert (v0.9.0 : 0,07 et 0,04). La run doit donc fixer **elle-même** la bande visée. Le générateur la suit à peu près : 0,77 obtenu pour une bande de 0,75 à 0,85.
+2. **Avec les taux du mode infini, une run est presque ingagnable.** Sur 10 niveaux à une seule vie, l'anticipateur réussit 0,3 % de ses runs en Difficile et 0 % en Expert (v0.9.0 : les mêmes).
+3. **Une place de plus pèse énormément.** Avec +1 place ouverte, l'anticipateur passe de 0,59 à 0,81 en Difficile, et de 0,34 à 0,71 en Expert (v0.9.0 : 0,59 à 0,82, et 0,33 à 0,70). Sur 10 niveaux à 2 échecs permis, sa réussite de run passe de 4 % à 48 % en Difficile (v0.9.0 : 3,9 % à 48,8 %).
 
 **Le calcul de la run** (calcul ; même méthode que `faisabilite.md`, §3, qui donne 0,74 pour 8 niveaux, 2 échecs et 50 %). Chaque niveau est gagné avec la probabilité p. Un échec fait rejouer le même niveau depuis le début.
 
@@ -516,7 +516,7 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
   - **Chaque quartier a un décalage de bande**, réglé une fois, pour rester à ± 5 points de réussite de run du témoin.
 - **Ce qu'ils changent** (mesuré, garages réservés à la Zone) :
   - **ce qu'on voit** : 7,8 bus par niveau aux Écoles contre 2,7 dans la rampe ; 11 groupes en Gare contre 4,2 ; 7 couleurs et 26 voitures au Marché ; 40 cases en Vieille ville contre 54 ; 1,9 garage en Zone, aucun ailleurs. Le par, lui, ne bouge presque pas (4,1 à 4,3) ;
-  - **un peu la difficulté** : le générateur recale, mais pas tout. À bande égale, une run faite d'un seul quartier va de 45,7 % (Gare) à 59,7 % (Vieille ville), pour 54,0 % au témoin. Sur une vraie Tournée, trois quartiers se compensent : de 43,5 % à 60,6 % selon le décor, écart type 3,5 points (mesuré + calcul). D'où le décalage de bande.
+  - **un peu la difficulté** : le générateur recale, mais pas tout. À bande égale, une run faite d'un seul quartier va de 45,7 % (Gare) à 59,7 % (Vieille ville), pour 54,0 % au témoin. Sur une vraie Tournée, trois quartiers se compensent : de 43,5 % à 60,6 % selon le décor, écart type 3,5 points (mesuré + calcul). Sur la v0.9.0, avec le banc au 7ᵉ niveau : de 39,6 % (Marché) à 57,2 % (Stade) pour un seul quartier, et de 38,6 % à 59,5 % selon le décor, écart type 4,1 points (`etape0/rapport.md`, §6) ; le banc durcit surtout le 7ᵉ niveau des quartiers à groupes. D'où le décalage de bande.
 - **Pourquoi.** Des manches à contrainte lisible, comme dans *Word Play* [20]. Le décor est l'objet de jeu le moins cher : des paramètres, une icône, une ligne. Avec 120 décors ordonnés et l'heure de pointe, deux runs de suite tombent sur les mêmes quartiers une fois sur 20 (calcul).
 - **Solveur et générateur.** Des jeux de paramètres. On relit le niveau livré : 3,5 % des garages de la Zone sont perdus en silence (mesuré), et l'on regénère (B2). Aucun niveau de secours sur 42 560 générés. Rien dans le solveur.
 - **Étape** : **2** (question 21, décidée le 30/11/2026).
@@ -544,7 +544,7 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
   - Compté sur le plateau livré, une relique de ligne rapporte 2,2 à 3,3 fois plus dans son quartier qu'ailleurs, ou ne paie que là (mesuré ; une borne haute, à cause des conditions de jeu). La main suit donc le décor : distance de main 0,63, 0,48 à décor égal, et le même ensemble de lignes dans 5 % des runs gagnées (modèle). Ces conclusions tiennent quand on change les estimations du modèle.
   - 7 paires de reliques de ligne sur 10 peuvent payer un même départ, donc se lier (mesuré + calcul pour la présence des mécaniques, les règles pour le départ) ; lesquelles dépend du décor.
   - Le choix évident n'est pas réglé : la relique la plus forte du moment est prise à environ 90 % quand elle est proposée, ici comme avec la première version (modèle). Il se règle sur des tickets comptés dans les parties (étape 3).
-- **Solveur et générateur.** Rien pour les reliques de gain : elles se calculent sur l'historique des coups. Les outils sont de la famille (b) : Billets de groupe coupe les groupes d'un niveau déjà prouvé, et le niveau est prouvé à nouveau (3 669 sur 3 669 l'ont été, mesuré) ; le Plan du gardien et le Plan de quartier ne sont que des informations ; la Grue à bus et le Double aimant reposent sur des bonus dont l'état est à vérifier à l'étape 0 (§4.2). Une levée des barrières a été écartée : elle n'aide pas le bot (−0,015 à 0,000 par niveau, mesuré). Aucune relique ne touche la génération : la Tournée du jour reste la même pour tous.
+- **Solveur et générateur.** Rien pour les reliques de gain : elles se calculent sur l'historique des coups. Les outils sont de la famille (b) : Billets de groupe coupe les groupes d'un niveau déjà prouvé, et le niveau est prouvé à nouveau (3 669 sur 3 669 l'ont été, mesuré ; 3 494 sur 3 494 sur la v0.9.0) ; le Plan du gardien et le Plan de quartier ne sont que des informations ; la Grue à bus et le Double aimant reposent sur des bonus dont l'état est à vérifier à l'étape 0 (§4.2). Une levée des barrières a été écartée : elle n'aide pas le bot (−0,015 à 0,000 par niveau, mesuré). Aucune relique ne touche la génération : la Tournée du jour reste la même pour tous.
 - **Étape** : 3.
 
 ### 5.14 Les reliques de marge (C9, G7)
@@ -557,9 +557,9 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
 
   Les autres outils de ligne ne sont pas des marges : ils donnent un bonus d'un niveau dans leur quartier, rechargent un Annuler par quartier, ou ne sont qu'une information. Deuxième souffle quitte le sac si le car emporte un Sursis du Dépôt : deux pardons ne se cumulent pas (MD16).
 - **Pourquoi.**
-  - La monotonie protège la preuve : un niveau gagnable sans elle reste gagnable avec elle. Mais +1 place pèse énormément (§4.3) : elle doit être rare et limitée. Sur un quartier entier, elle vaut de +7,8 points de réussite de run (Gare) à +16,0 (Stade) : sa valeur dépend du décor (mesuré + calcul).
-  - **Billets de groupe compte comme une marge** parce que les deux se renforcent : sur un quartier de Gare, avec une place de plus, ils valent +21,6 points au lieu de +18,1 pour la somme (mesuré + calcul).
-  - **Le Deuxième souffle pour toute la run valait un klaxon** : +16,0 à +16,6 points (mesuré + calcul), le 4ᵉ klaxon que la question 16 écarte. Limité à un quartier, il vaut +9 à +12.
+  - La monotonie protège la preuve : un niveau gagnable sans elle reste gagnable avec elle. Mais +1 place pèse énormément (§4.3) : elle doit être rare et limitée. Sur un quartier entier, elle vaut de +7,8 points de réussite de run (Gare) à +16,0 (Stade) : sa valeur dépend du décor (mesuré + calcul ; +7,0 à +15,9 sur la v0.9.0).
+  - **Billets de groupe compte comme une marge** parce que les deux se renforcent : sur un quartier de Gare, avec une place de plus, ils valent +21,6 points au lieu de +18,1 pour la somme (mesuré + calcul ; +19,9 au lieu de +16,6 sur la v0.9.0).
+  - **Le Deuxième souffle pour toute la run valait un klaxon** : +16,0 à +16,6 points (mesuré + calcul ; +15,6 sur la v0.9.0), le 4ᵉ klaxon que la question 16 écarte. Limité à un quartier, il vaut +9 à +12.
 - **Solveur et générateur.** Rien : la place s'ouvre après la génération, et le modèle connaît les places ouvertes en cours de partie. Billets de groupe : voir le §5.13.
 - **Étape** : 1 (Place de secours, comme carte), 2 (Annulation offerte, Deuxième souffle), 3 (Place de dépannage, Billets de groupe). La règle des marges est la question 24, décidée le 30/11/2026.
 
@@ -588,11 +588,11 @@ La première version de ce plan disait : « rien ne rend le joueur plus fort de 
 
 - **La monnaie : les kilomètres** (T10). Chaque run en rapporte, même perdue : 5, 10 puis 15 km par niveau gagné selon le quartier, 25 au terminus. Une run gagnée en rapporte 100, une run perdue environ 30 (calcul). L'affluence multiplie le gain par 1 + 0,1 × A. Rien ne se convertit : les tickets et les bonus restants meurent avec la run.
 - **Le Dépôt : 8 pièces à prix fixes**, 1 320 km en tout, complet vers la 15ᵉ run, soit environ 4 heures (modèle de `meta/proposition.md`).
-  - **Des filets** : la Dépanneuse (après une défaite, une place s'ouvre pour rejouer le niveau, une fois par run ; +5,3 points de réussite, mesuré) et le Sursis de pointe (la première défaite à l'heure de pointe ne coûte pas de klaxon ; +5,1, mesuré + calcul).
+  - **Des filets** : la Dépanneuse (après une défaite, une place s'ouvre pour rejouer le niveau, une fois par run ; +5,3 points de réussite, mesuré ; +5,4 sur la v0.9.0) et le Sursis de pointe (la première défaite à l'heure de pointe ne coûte pas de klaxon ; +5,1, mesuré + calcul).
   - **Des pièces qui paient le beau jeu** : la Feuille de route (tenir le par recharge un Annuler), le Klaxon d'or (une cascade de trois départs recharge un Aimant), la Mascotte (une relique de départ au choix).
   - **Un choix** : le Détour, une relance par run des cartes, des rues ou du kiosque.
   - **Le matériel lourd**, ouvert par les galons : le Sursis du dernier quartier (à partir de l'affluence 4) et la seconde Dépanneuse (à partir de l'affluence 6).
-- **Le car : 2 places, plus une par panneau posé**, deux au plus (T11). Chaque pièce prend une place. Avec deux places, la Tournée de base ne dépasse pas 69,5 % pour le bot (modèle). Trois places porteraient la base vers 75 % : trois pièces valent +14,9 points (mesuré + calcul). La méta pleine du test, elle, gagne 99 % des runs (mesuré).
+- **Le car : 2 places, plus une par panneau posé**, deux au plus (T11). Chaque pièce prend une place. Avec deux places, la Tournée de base ne dépasse pas 69,5 % pour le bot (modèle). Trois places porteraient la base vers 75 % : trois pièces valent +14,9 points (mesuré + calcul). La méta pleine du test, elle, gagne 99 % des runs (mesuré ; 98,2 % sur la v0.9.0).
 - **Les galons** (T15) : la première victoire à une affluence coud un galon et paie 50 km par point gagné sur son record. Les galons A3 et A5 ouvrent le matériel lourd.
 - **Le rodage des bonus** (T9) : au 5ᵉ usage utile, un bonus change pour de bon. Annuler défait 2 coups, l'Aimant fait monter un groupe, la + Place ne fait plus perdre la prime du par.
 - **Le Rétroviseur** (T17) : la position où l'on a perdu se rejoue hors run, sans enjeu.
@@ -613,7 +613,7 @@ Les chercheurs ont écrit avant `docs/v1.0.md`. Ils faisaient du banc une reliqu
   - En genre de rue : rien de plus que la v0.5.0, qui a mis le banc dans le mode infini (`docs/idees/banc.md`, §4, question 2). Le quartier pose `GenParams::bench` sur ses niveaux. Le générateur ne garde un banc que s'il fait gagner une place sur le par ; sinon, le niveau sort sans banc. Il faut donc relire le niveau livré et regénérer, comme pour un garage perdu (B2).
   - **Le banc dans la rampe de la Tournée** (v0.5.0, `src/gen.rs`, `endless_mechanics`). En Difficile, le mode infini met le banc à partir du niveau 30, un niveau sur trois. Le premier niveau à banc est le 31, puisque le 30 est un gros pic ; suivent le 34, le 37, le 40… La Tournée prend les niveaux 7, 12, 17, 22, 27, 32, 37 et 42 de cette rampe (§5.1). Les trois derniers (32, 37, 42) sont dans la zone du banc, mais **seul le 37, le 7ᵉ niveau de la Tournée, est un niveau à banc**. Il y garde ses groupes et perd son garage.
   - Sans quartier Arrêt de car, une Tournée a donc au plus un niveau à banc. Un quartier qui pose sa mécanique sur ce niveau doit compter le banc parmi les deux mécaniques permises (§5.12).
-  - Les mesures de l'étude de la variété (v0.3.2) n'ont pas de banc : le niveau 7 y avait un groupe et un garage. Elles sont à refaire à l'étape 0.
+  - **Remesuré à l'étape 0** (v0.9.0, `etape0/rapport.md`, §1 et §6) : le 7ᵉ niveau a un banc dans 374 cas sur 375. Il garde ses groupes et perd son garage. L'anticipateur y gagne 0,655 de ses parties, contre 0,704 en v0.3.2 : c'est le niveau le plus dur de la run, sous la bande visée. La base passe de 49,6 % à 46,6 %. Trois parades, à choisir par Guillaume : (a) pas de banc sur la rampe de la Tournée tant que le quartier Arrêt de car n'existe pas ; (b) relever d'environ 0,05 la bande des niveaux à banc [estimation] ; (c) garder ce pic et l'annoncer. **Par prudence, en attendant sa réponse : (a)**, qui ne change rien qu'on n'ait mesuré.
   - En relique : le banc est facultatif, donc la preuve « sans rien » tient. Après la 1.0, le modèle du solveur devrait le connaître, et l'indice et la frise rester justes. C'est une estimation sur du code qui n'existe pas encore, à vérifier à l'étape 0. Et son gain sur un niveau qui n'a pas été fait pour lui n'est pas mesuré. Il faut le mesurer comme +1 place.
 - **Étape** : 3 (genre de rue), plus tard (relique). Décision au §9, question 8.
 
@@ -694,7 +694,7 @@ Cinq dispositifs, du plus léger au plus riche :
 | Étape | Contenu | Taille | Dépend de | Cible principale des bots | Pour passer à la suite |
 |---|---|---|---|---|---|
 | **0. Remesurer** | Les mesures de `faisabilite.md` refaites sur la 1.0, et le temps de génération sur le téléphone de Guillaume | S | 1.0 publiée | preuve 100 %, 0 niveau de secours | tableaux refaits ; temps sur téléphone connu |
-| **1. La Tournée nue** | 8 niveaux, patience, carte parmi trois, sauvegarde entre niveaux, bilan ; le compteur de kilomètres, rien à acheter | M | 0 | réussite de run de l'anticipateur entre 45 % et 55 % (mesuré : 49,6 %) | sa durée mesurée ; son taux par niveau, au premier et au second essai |
+| **1. La Tournée nue** | 8 niveaux, patience, carte parmi trois, sauvegarde entre niveaux, bilan ; le compteur de kilomètres, rien à acheter | M | 0 | réussite de run de l'anticipateur entre 45 % et 55 % (mesuré : 49,6 % sur la v0.3.2, 46,6 % sur la v0.9.0) | sa durée mesurée ; son taux par niveau, au premier et au second essai |
 | **2. Les bonus comptent** | Réserve de run, tickets, kiosque, sonde, ticket de reprise, relevé, reprise au coup près ; le Dépôt, première moitié : car à 2 places, cinq pièces, rodage, Rétroviseur ; les six quartiers (question 21) | M–L | 1 | la réserve ajoute 10 à 25 points ; deux places de car, 12 points au plus ; réserve et pièces simulées ensemble ; chaque quartier à ± 5 points du témoin | Guillaume utilise au moins 2 bonus par run |
 | **3. Les choix** | Carrefour et allures, heure de pointe, quartiers, pari et contrats, **reliques en lignes, sac qui suit le décor, liaison**, prime de convoi, banc en genre de rue ; la Mascotte | M | 2 | allures bien séparées ; **la variété : distance de main ≥ 0,5, même ensemble de lignes ≤ 25 %** ; aucune option prise plus de 75 % du temps | il parie une run sur deux ; il prend des allures différentes et des reliques d'au moins 4 lignes |
 | **4a. L'affluence et la méta, V1** | Panneaux corrigés, une place de car par panneau, galons, prime de record, multiplicateur, matériel lourd, Tournée nue | M–L | 3 | chaque marche d'affluence fait baisser la réussite, à chaque état du Dépôt ; la base équipée ne dépasse pas 72 % | il joue avec au moins 2 panneaux |
@@ -721,6 +721,15 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - Niveaux de secours (étape 3 du générateur) : 0.
   - Génération sur ordinateur : p95 ≤ 50 ms aux réglages de run (référence v0.3.1 : 7 à 48 ms selon la configuration).
 - **Pour passer à l'étape 1.** Les tableaux sont refaits. Si le p95 mesuré sur son téléphone dépasse 0,3 s, la génération pendant le niveau précédent (un fil sur Android) entre dans l'étape 1.
+- **Fait le 01/12/2026, sur la v0.9.0** (`etape0/rapport.md`) :
+  - **preuve** : 100 % des 3 000 niveaux générés aux réglages de run, et des 32 000 niveaux générés pour la base (56 000 mesures) ; **0 niveau de secours**, aucun paramètre assoupli ;
+  - **génération sur ordinateur**, un fil : p50 22 à 24 ms, p95 53 à 71 ms, max 0,3 s, mais sur une machine très chargée par d'autres travaux. Corrigé de l'attente, le p95 serait vers 43 ms [estimation] : la cible de 50 ms est sans doute tenue, à confirmer sur une machine au repos ;
+  - **sur téléphone, estimé** : un téléphone d'entrée de gamme est 3,3 à 3,5 fois plus lent sur un fil (Geekbench 6). Soit p50 vers 0,08 s, p95 vers 0,15 à 0,25 s, pire cas vers 1 s ; 1,5 fois plus dans le navigateur [estimation]. L'écran de mesure (B11) n'est pas fait : il passe au début de l'étape 1, et **la génération derrière une transition entre dans l'étape 1** dès maintenant, par prudence ;
+  - **la table des runs et l'effet d'une place** : presque les chiffres de la v0.3.1 (§4.3) ;
+  - **la base de la Tournée** : 46,6 % au lieu de 49,6 %, à cause du banc au 7ᵉ niveau (§5.17 : trois parades, (a) par prudence) ;
+  - **la Grue et Mélanger** : relus par le solveur (§4.2 ; les solutions trouvées sont rejouées dans le moteur, les cas « prouvés perdus » reposent sur la lecture du code) ;
+  - **les lectures de la réserve globale** dans `play.rs` : 13 lignes pour 5 bonus. La brique B5 reste M ;
+  - **pas refaits** : l'écran sur le téléphone (B11), le balayage des bandes de `meta/mesures.md` (§8), les temps sur une machine au repos.
 
 ### 7.3 Étape 1 : la Tournée nue (M) — la plus petite tranche jouable
 
@@ -739,7 +748,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 - **Ce qu'elle teste.** La structure, la durée, la difficulté ressentie et le poids de la patience. **Pas** l'usage des bonus, qui sont masqués : c'est l'étape 2.
 - **Dépend de** : l'étape 0.
 - **Ce qu'on mesure avec les bots, et la cible.** Un exemple jetable, avec `difficulty()` tel quel, sur 1 000 runs :
-  - sans carte, la réussite de run de l'anticipateur est entre 45 % et 55 % (mesuré sur la v0.3.2 : 49,6 %, `meta/mesures.md`) : c'est la seule cible chiffrée de l'étape ;
+  - sans carte, la réussite de run de l'anticipateur est entre 45 % et 55 % (mesuré sur la v0.3.2 : 49,6 %, `meta/mesures.md` ; sur la v0.9.0 : 46,6 %, `etape0/rapport.md`) : c'est la seule cible chiffrée de l'étape ;
   - avec des cartes tirées au hasard, la réussite est **à mesurer**. Elle montera : une carte de patience vaut un échec permis de plus, soit environ 69 % à 0,74 par niveau avant toute Place de secours (calcul) ;
   - on vérifie le signe de chaque carte : la Place de secours et le point de patience augmentent la réussite, la Rue chargée la baisse ;
   - 100 % des niveaux prouvés, 0 niveau de secours, et chaque niveau livré a ce que sa carte annonce.
@@ -919,7 +928,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 | **Le ton devient scolaire.** | Le jeu se transforme en leçon. | Les règles du §6.3 : une notion par run, tout se ferme d'un toucher. | Étape 6 |
 | **La Tournée ressemble à un jeu précis.** | Le jeu perd son originalité. | Des principes ; pas de carte à nœuds ni d'échelle numérotée ; les mots du jeu. | Toutes |
 | **La Tournée du jour diffère selon les choix.** | Le partage ne compare plus rien. | Paramètres fixés par la date, la profondeur et la rue ; reliques après génération ; pas de panneaux. | Étape 5 |
-| **Les mesures de la v0.3.1 ne tiennent plus.** | Un plan mal réglé. | L'étape 0. | Étape 0 |
+| **Les mesures de la v0.3.1 ne tiennent plus.** | Un plan mal réglé. | L'étape 0, faite le 01/12/2026 sur la v0.9.0 : elles tiennent, sauf le 7ᵉ niveau, qui a un banc (`etape0/rapport.md`). | Étape 0 |
 | **Le plan grossit sans fin.** | Rien ne sort. | Chaque étape est jouable seule. S'arrêter après l'étape 3 donne déjà une Tournée complète. | Toutes |
 
 ---

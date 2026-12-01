@@ -1,0 +1,99 @@
+
+## Base, bande 0,70–0,80, n = 7 + 5i : 1000 runs
+
+preuve (solvable != 1) : {} sur {'base': 8000, 'sel': 8000, 'slot': 8000, 'alt': 8000, 'altslot': 8000, 'c1': 8000, 'b1': 8000}
+étapes : {('base', '0'): 8000, ('sel', '0'): 8000, ('slot', '0'): 8000, ('alt', '0'): 8000, ('altslot', '0'): 8000, ('c1', '0'): 8000, ('b1', '0'): 8000}
+pénalité > 0 : {'base': '63 %', 'sel': '63 %', 'slot': '63 %', 'alt': '67 %', 'altslot': '67 %', 'c1': '72 %', 'b1': '58 %'}
+génération base: p50 54.9 ms, p95 228.7, max 890.8 (en parallèle sur 10 fils)
+génération alt: p50 57.5 ms, p95 236.1, max 951.0 (en parallèle sur 10 fils)
+génération c1: p50 62.4 ms, p95 230.8, max 717.6 (en parallèle sur 10 fils)
+génération b1: p50 53.1 ms, p95 220.3, max 700.2 (en parallèle sur 10 fils)
+
+niveau | n | couleurs dem./obt. | garages dem./obt. | véhicules | alt | altslot | b1 | base | c1 | sel | slot | glouton base | glouton +1
+1 | 4 / 4.00 | 0 / 0.00 | 16.0 | 0.973 | 0.994 | 0.925 | 0.893 | 0.966 | 0.894 | 0.971 | 0.353 | 0.575
+2 | 5 / 5.00 | 2 / 1.98 | 27.9 | 0.885 | 0.970 | 0.842 | 0.775 | 0.832 | 0.773 | 0.927 | 0.200 | 0.380
+3 | 5 / 5.00 | 1 / 0.98 | 25.9 | 0.810 | 0.847 | 0.825 | 0.746 | 0.741 | 0.739 | 0.811 | 0.096 | 0.148
+4 | 5 / 5.00 | 2 / 1.94 | 28.8 | 0.884 | 0.966 | 0.852 | 0.779 | 0.844 | 0.774 | 0.927 | 0.197 | 0.388
+5 | 6 / 6.00 | 1 / 0.93 | 33.6 | 0.788 | 0.849 | 0.789 | 0.706 | 0.715 | 0.707 | 0.809 | 0.055 | 0.104
+6 | 6 / 6.00 | 2 / 1.88 | 36.5 | 0.831 | 0.944 | 0.804 | 0.729 | 0.767 | 0.731 | 0.902 | 0.131 | 0.313
+7 | 6 / 6.00 | 0 / 0.00 | 31.8 | 0.710 | 0.785 | 0.680 | 0.655 | 0.674 | 0.657 | 0.795 | 0.041 | 0.118
+8 | 6 / 6.00 | 2 / 1.90 | 36.6 | 0.838 | 0.946 | 0.808 | 0.742 | 0.769 | 0.741 | 0.906 | 0.136 | 0.316
+base, tous niveaux : moyenne 0.753, médiane 0.770
+  part dans [0.7, 0.8] : 26 %
+  part dans [0.65, 0.85] : 48 %
+  part < 0.6 : 16 %, > 0.9 : 17 %
+  Δp moyen alt - base : +0.087 ± 0.002
+  Δp moyen altslot - base : +0.160 ± 0.002
+  Δp moyen b1 - base : +0.063 ± 0.002
+  Δp moyen c1 - base : +0.035 ± 0.002
+  Δp moyen slot - base : +0.128 ± 0.001
+
+points | défaites permises | anticipateur | glouton | anticipateur plug-in (biais)
+1 | 0 | 10.0 % ± 0.2 | 0.0 % ± 0.0 | 10.0 % (+0.0)
+2 | 1 | 27.6 % ± 0.4 | 0.0 % ± 0.0 | 27.5 % (-0.1)
+3 | 2 | 46.6 % ± 0.5 | 0.0 % ± 0.0 | 46.3 % (-0.2)
+4 | 3 | 62.7 % ± 0.5 | 0.0 % ± 0.0 | 62.4 % (-0.3)
+5 | 4 | 74.7 % ± 0.5 | 0.0 % ± 0.0 | 74.4 % (-0.4)
+mort au niveau i (3 points) : 0.6 2.8 5.7 5.6 9.5 8.7 13.3 7.2  total 53.4
+MC 3 pts + 0 jokers sur 200 runs × 2000 : 44.0 % ; calcul exact 44.0 %
+MC 5 pts + 0 jokers sur 200 runs × 2000 : 72.1 % ; calcul exact 72.2 %
+MC 3 pts + 2 jokers sur 200 runs × 2000 : 72.2 % ; calcul exact 72.2 %
+
+points | sans | place sur tous | une fois : oracle (le plus dur) | une fois : à vue (seuil 0.65) | une fois : au dernier point | une fois : à la 1re défaite | une fois : dernier niveau
+3 | 46.6 % ± 0.5 | 82.0 % (+35.5 ± 0.4) | 55.7 % (+9.1 ± 0.2) | 53.8 % (+7.3 ± 0.2) | 52.0 % (+5.5 ± 0.1) | 52.0 % (+5.4 ± 0.1) | 51.5 % (+4.9 ± 0.1)
+4 | 62.7 % ± 0.5 | 90.7 % (+28.0 ± 0.4) | 71.7 % (+9.0 ± 0.3) | 69.5 % (+6.8 ± 0.2) | 67.8 % (+5.2 ± 0.1) | 67.6 % (+5.0 ± 0.1) | 67.2 % (+4.5 ± 0.1)
+5 | 74.7 % ± 0.5 | 95.0 % (+20.2 ± 0.4) | 82.5 % (+7.8 ± 0.3) | 80.4 % (+5.6 ± 0.2) | 78.9 % (+4.2 ± 0.1) | 78.7 % (+4.0 ± 0.1) | 78.3 % (+3.6 ± 0.1)
+
+variante | un niveau au hasard | tous les niveaux   (3 points)
+−1 couleur, bande +0,1 | 49.2 % (+2.7 ± 0.1) | 69.5 % (+23.0 ± 0.8)
+−1 couleur, même bande | 47.6 % (+1.0 ± 0.1) | 54.9 % (+8.3 ± 0.7)
+bande +0,1 seule | 48.6 % (+2.0 ± 0.1) | 63.9 % (+17.4 ± 0.5)
+−1 couleur, bande +0,1, à une position fixe (3 points) :
+  niveau 1 : run +1.9 ± 0.1 ; p +0.079 ± 0.004
+  niveau 2 : run +3.2 ± 0.2 ; p +0.110 ± 0.005
+  niveau 3 : run +1.8 ± 0.3 ; p +0.064 ± 0.007
+  niveau 4 : run +3.2 ± 0.2 ; p +0.105 ± 0.005
+  niveau 5 : run +2.8 ± 0.3 ; p +0.082 ± 0.007
+  niveau 6 : run +3.3 ± 0.2 ; p +0.102 ± 0.005
+  niveau 7 : run +2.1 ± 0.5 ; p +0.055 ± 0.010
+  niveau 8 : run +3.1 ± 0.2 ; p +0.096 ± 0.005
+
+configuration | réussite | écart à la ligne de référence
+4 points | 62.7 % ± 0.5 | réf.
+3 points + 1 joker | 62.7 % ± 0.5 | +0.00 ± 0.00 vs 4 points
+5 points | 74.7 % ± 0.5 | réf.
+3 points + 2 jokers | 74.7 % ± 0.5 | +0.00 ± 0.00 vs 5 points
+3 points + 2 jokers, un par niveau au plus | 73.9 % ± 0.5 | -0.88 ± 0.01 vs 5 points
+5 points (machine à états) | 74.7 % ± 0.5 | +0.00 ± 0.00 vs 5 points
+
+pile | réussite | gain sur la ligne précédente
+base : 3 points | 46.6 % ± 0.5 | –
++1 point (4) | 62.7 % ± 0.5 | +16.1 ± 0.1
++1 joker (≡ 5 points) | 74.7 % ± 0.5 | +12.1 ± 0.1
++ place de secours une fois (1re défaite) = MÉTA MOYENNE | 78.7 % ± 0.5 | +4.0 ± 0.1
++1 point (5) +1 joker (2) | 90.8 % ± 0.4 | +12.1 ± 0.2
+place de secours sur tous les niveaux | 98.3 % ± 0.2 | +7.5 ± 0.3
++ une couleur de moins sur un niveau = MÉTA PLEINE | 98.2 % ± 0.1 | -0.1 ± 0.0
+
+méta pleine moins une amélioration | réussite | perte
+sans le 5e point (4 points + 2 jokers) | 97.1 % ± 0.2 | 1.1 ± 0.0
+sans les 2 jokers | 95.0 % ± 0.2 | 3.2 ± 0.1
+place une fois (1re défaite) au lieu de tous | 91.6 % ± 0.3 | 6.6 ± 0.2
+sans place de secours | 89.7 % ± 0.4 | 8.5 ± 0.3
+sans la couleur de moins | 98.3 % ± 0.2 | -0.1 ± 0.0
+
+chaque amélioration seule, sur la base (3 points) :
++1 point | 62.7 % | +16.1 ± 0.1
++2 points | 74.7 % | +28.2 ± 0.1
+1 joker | 62.7 % | +16.1 ± 0.1
+2 jokers | 74.7 % | +28.2 ± 0.1
+place une fois (1re défaite) | 52.0 % | +5.4 ± 0.1
+place une fois (oracle) | 55.7 % | +9.1 ± 0.2
+place sur tous les niveaux | 82.0 % | +35.5 ± 0.4
+une couleur de moins (bande +0,1), un niveau | 49.2 % | +2.7 ± 0.1
+
+méta moyenne et pleine, glouton :
+glouton base | 0.0 % ± 0.0
+glouton 5 points | 0.0 % ± 0.0
+glouton méta moyenne | 0.0 % ± 0.0
+glouton méta pleine | 0.5 % ± 0.0

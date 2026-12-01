@@ -93,6 +93,8 @@ def main(path):
     print("## A1. Ce qu'on voit, par quartier (moyenne sur les 8 niveaux de base)")
     cols = ["cells", "colors", "cars", "vans", "buses", "bus_share", "garages", "garage_cars", "groups",
             "barriers", "par", "mean_slots"]
+    if any("bench" in v["base"] for v in rows.values()):
+        cols.append("bench")  # part des niveaux à banc (v0.5 et après)
     print("| Quartier | " + " | ".join(cols) + " | secours |")
     feats = {}
     for q in qs_all:
