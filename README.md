@@ -5,6 +5,7 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
 
 - **Jouer dans le navigateur** : https://guiwald.github.io/bouchon/
 - **Android** : l'APK est sur la page [Releases](https://github.com/Guiwald/bouchon/releases) (voir `docs/android.md`).
+- **Ce qui change d'une version à l'autre** : [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Règles
 
@@ -48,7 +49,9 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   gagnable, et « Reprendre là » y ramène.
 - **Confort** : maintenir un véhicule montre son trajet avant de jouer (le coup part au relâchement) ; appui
   long sur la file pour repérer une couleur ; coup de pouce gradué après quelques échecs (2 en Facile, 5 en
-  Expert) ; réglages Rapide (animations accélérées) et Vibrations (Android, et Chrome sur Android).
+  Expert) ; réglages Rapide (animations accélérées) et Vibrations (Android, et Chrome sur Android). Le bouton
+  Retour d'Android (Échap sur ordinateur) ferme d'abord ce qui est ouvert (une carte, la Grue ou le mélange en
+  attente), puis revient à l'écran d'avant ; depuis le menu, l'appli passe en arrière-plan.
 - **Musique** : une petite boucle synthétisée par le code, en sol majeur à 100 battements par minute. Chaque
   véhicule qui part plein fait avancer la grille d'accords d'un cran et sonne une note de clochette ; si rien
   ne part pendant quelques secondes, les accords avancent seuls. Les menus ont leur propre thème, plus calme.
@@ -77,9 +80,9 @@ Chaque niveau est **prouvé résoluble** sans bonus, avec les seules places ouve
 
 ```bash
 cargo run --release            # version bureau
-cargo test --lib --release     # tests des règles, du solveur, du générateur et de la musique
-cargo test --release           # en plus : sauvegarde et traductions (tests de l'application)
-cargo test -p quad-snd --release mixer   # le mixeur audio corrigé (vendor/quad-snd)
+cargo test --release           # tout : règles, solveur, générateur, niveaux, musique, sauvegarde, traductions
+cargo test --lib --release     # sans les tests de l'application (sauvegarde, traductions)
+cargo test -p quad-snd --release mixer   # le mixeur audio corrigé (vendor/quad-snd) ; la CI lance les deux
 ./scripts/build_web.sh         # version web dans dist/
 python3 -m http.server -d dist 8795
 ```
@@ -90,7 +93,8 @@ python3 -m http.server -d dist 8795
 - `src/defi.rs` : le défi du jour (date, graine, modificateurs, niveau, empreinte) ; `src/defi_ui.rs` son écran,
   `src/clock.rs` la date locale et la copie. `./scripts/defi_wasm.sh` vérifie que les défis sont les mêmes en
   WASM qu'en natif. Les choix sont dans `docs/idees/defi_du_jour.md`.
-- `testdata/` : sauvegardes témoins produites par le code d'une version publiée (chargées par les tests).
+- `testdata/` : sauvegardes témoins, une par version publiée depuis la v0.1.1, produites par le code de chacune
+  et chargées par les tests (voir son `README.md`).
 - `src/music.rs` : la musique, synthétisée par le code, et son mélange (sans macroquad, testée). Les choix sont
   dans `docs/idees/musique.md`.
 - `src/main.rs`, `src/play.rs`, `src/gfx.rs`, `src/sfx.rs`, `src/save.rs`, `src/i18n.rs` : application macroquad
@@ -99,7 +103,8 @@ python3 -m http.server -d dist 8795
 - `.github/workflows/` : la version web part sur GitHub Pages à chaque push sur `main` ; l'APK Android est
   construit par la CI (voir `docs/android.md`).
 - `docs/design_recherche.md` : la recherche de game design sur le genre, qui a guidé les choix.
-- `docs/v1.0.md` : ce que contient la version 1.0, les étapes pour y arriver et la check-list d'essai.
+- `docs/v1.0.md` : ce que contient la version 1.0, les étapes pour y arriver et la check-list d'essai ;
+  `docs/v0.9_audit.md`, l'état des critères de qualité à la candidate.
 
 Jeu original : il reprend les mécaniques d'un genre de puzzle mobile, avec son propre nom, ses propres graphismes
 (tout est dessiné par le code), ses sons (synthétisés) et ses niveaux (générés).

@@ -556,6 +556,23 @@ retirées) :
 | Expert | difficiles (2) | 0,00 | 0,01 | 0,17 | 3,5 (sur 4) |
 | Expert | très difficiles (2) | 0,00 | 0,00 | 0,12 | 3,5 (sur 4) |
 
+## Le défi du jour (v0.7)
+
+Spécification et mesures : `docs/idees/defi_du_jour.md` (§3, §4 et §12). En bref :
+
+- **Le niveau** a la forme du niveau 22 de l'infini Difficile (grille 6×8, 5 couleurs, `tightness` 0,91), sans
+  ses mécaniques. Ses mécaniques viennent seulement de ses 1 ou 2 modificateurs (`defi::modifiers`), au plus deux
+  par niveau, garages compris.
+- **La graine** dérive du numéro du jour (`defi::seed`). Le générateur ne doit rien assouplir, et le niveau doit
+  porter ce que ses modificateurs annoncent ; sinon, on prend la graine suivante, au plus 8 fois.
+- **La difficulté** (`defi::calibrate`, l'anticipateur sur 40 parties par niveau, 396 jours) : 0,60 en moyenne,
+  comme le vrai niveau 22 de l'infini Difficile. Selon le modificateur, de 0,49 (les groupes) à 0,66 (le petit
+  parking). Les barrières, les bus et le petit parking visent une bande plus basse de 0,1 (`LOOK_SHIFT`), parce
+  qu'ils sortaient plus faciles.
+- **La preuve** : les défis du 01/12/2026 au 31/12/2027 sont prouvés et rejoués, et leur empreinte est figée
+  (`defis_of_the_period_are_solvable_and_frozen`, `DEFIS_2027`). Un générateur qui changerait un défi déjà publié
+  fait échouer ce test.
+
 ## Le par et les étoiles
 
 Chaque niveau porte un **par** (`LevelDef::par`) : le plus petit nombre de places occupées en même
@@ -583,6 +600,17 @@ solveur contre l'oracle naïf, sur des niveaux avec groupes, barrières et banc 
 banc ; calendrier du mode infini ; niveaux 41, 46 et 61 (la leçon de chacun) ; chapitre 1 et niveaux 1 à 60
 inchangés (empreintes) ; niveaux infinis sans banc inchangés (empreinte) ; mécaniques, leurres, marges et
 gain du banc des chapitres 2 et 3.
+
+Les niveaux que le joueur reçoit (v0.9) :
+- les quatre campagnes, le tutoriel et les niveaux faits main : prouvés et rejoués gagnants
+  (`campaigns_are_valid_solvable_and_well_formed`, `tutorials_are_valid_and_solvable`) ;
+- le mode infini, **avec les graines du jeu** (`endless_seed`, comme `main.rs`), niveaux 1 à 100 de chaque
+  difficulté : jamais le niveau de secours, prouvés et rejoués (`game_endless_levels_are_proven_and_replayed`).
+  Les autres tests de l'infini utilisent des graines de test ;
+- les défis du jour jusqu'au 31/12/2027 (voir plus haut).
+
+Au-delà, la garantie tient à la construction : `generate` n'accepte un niveau que si le solveur le résout et si
+sa solution gagne dans le moteur ; sinon, il sort un niveau de secours, trivial (`fallback_is_solvable`).
 
 `cargo test --release --lib report_endless_bench -- --ignored --nocapture` mesure le mode infini avec le
 banc ; `probe_bench` sonde le générateur sur des paramètres du chapitre 3.
