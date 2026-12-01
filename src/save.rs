@@ -219,9 +219,12 @@ impl SaveData {
     /// Renvoie `true` si quelque chose a changé (à enregistrer).
     fn upgrade(&mut self) -> bool {
         let s = self;
-        // Sauvegarde de la v0.1 : on y jouait avec les trois bonus. On compte ses victoires connues, et
-        // on garde les trois bonus débloqués (pas plus).
-        if s.campaign_ver.is_empty() {
+        // Sauvegarde d'avant le compte des victoires : la v0.1 (sans `campaign_ver`) et la v0.2.0 (avec, mais
+        // sans `wins`). On y jouait avec les trois bonus. On compte ses victoires connues, et on garde les trois
+        // bonus débloqués (pas plus). Depuis la v0.2.1, toute progression et tout bonus viennent de victoires
+        // comptées : `wins` à 0 avec l'une ou l'autre ne se voit que dans ces sauvegardes.
+        let played = s.done.iter().flatten().any(|&d| d) || s.endless.iter().any(|&e| e > 1) || s.boosters.iter().any(|&b| b > 0);
+        if s.campaign_ver.is_empty() || (s.wins == 0 && played) {
             let done: usize = s.done.iter().map(|d| d.iter().filter(|&&x| x).count()).sum();
             let endless: u32 = s.endless.iter().map(|&e| e.saturating_sub(1)).sum();
             s.wins = s.wins.max(done as u32 + endless).max(BOOSTER_UNLOCK[BOOSTERS_V05 - 1]);
@@ -684,29 +687,183 @@ mod tests {
         assert_eq!(s.next_level(40), None);
     }
 
-    /// Une sauvegarde de la v0.3.2 (produite par le code de la v0.3.2) se charge sans rien perdre : la
-    /// sauvegarde à jour est la même, avec le réglage Musique ajouté à la fin, pris sur le réglage Son, et
-    /// la progression du chapitre 3 (v0.5).
+    /// Charge un témoin de `testdata/` comme le jeu : lu, puis mis à jour. Relue, la sauvegarde à jour ne bouge
+    /// plus. Renvoie le témoin tel quel et la sauvegarde à jour.
+    fn witness(json: &str) -> (SaveData, SaveData) {
+        let old = SaveData::deserialize_json(json.trim()).expect("témoin illisible");
+        let mut s = old.clone();
+        s.upgrade();
+        let mut again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
+        assert!(!again.upgrade(), "relue, la sauvegarde à jour bouge encore");
+        assert_eq!(again.serialize_json(), s.serialize_json());
+        (old, s)
+    }
+
+    /// La progression d'une difficulté est gardée au niveau près : niveaux gagnés et leurs étoiles (un niveau
+    /// gagné avant les étoiles en vaut 1), chapitres, mode infini.
+    fn keeps_progress(old: &SaveData, s: &SaveData, sk: usize) {
+        let mut t = s.clone();
+        t.skill = sk as u8;
+        for i in 0..bouchon::campaign::CAMPAIGN_LEN {
+            let done = old.done[sk].get(i) == Some(&true);
+            let stars = old.stars.get(sk).and_then(|v| v.get(i)).copied().unwrap_or(0);
+            assert_eq!((t.is_done(i), t.level_stars(i)), (done, if done { stars.max(1) } else { stars }), "difficulté {sk}, niveau {}", i + 1);
+        }
+        assert_eq!((t.unlocked[sk], t.endless[sk], t.endless_best[sk]), (old.unlocked[sk], old.endless[sk], old.endless_best[sk]), "difficulté {sk}");
+        assert_eq!(t.unlocked2[sk], old.unlocked2.get(sk).copied().unwrap_or(CHAPTER_LEN as u32), "difficulté {sk}");
+        assert_eq!(t.unlocked3[sk], old.unlocked3.get(sk).copied().unwrap_or(CHAPTER2_END as u32), "difficulté {sk}");
+    }
+
+    /// Réglages, langue, conseils et cosmétiques sont gardés ; la musique, absente avant la v0.4, suit le Son.
+    /// Le joueur a déjà joué : le tutoriel est marqué vu.
+    fn keeps_settings(old: &SaveData, s: &SaveData) {
+        assert_eq!((s.skill, s.lang.as_str(), s.sound, s.symbols, s.fast, s.no_vibrate), (old.skill, old.lang.as_str(), old.sound, old.symbols, old.fast, old.no_vibrate));
+        assert_eq!((s.music, s.music_init), (if old.music_init { old.music } else { old.sound }, true));
+        assert!(old.hints.iter().all(|h| s.seen(h)) && s.seen(TUTORIAL));
+        assert_eq!((&s.owned, &s.equipped), (&old.owned, &old.equipped));
+    }
+
+    /// Une sauvegarde de la v0.1.1 (`testdata/save_v0.1.1.json`, produite par son code ; la v0.1.0 a le même
+    /// format). Facile, le mode infini, les bonus et les réglages sont gardés. Les campagnes Normal et Difficile,
+    /// régénérées en v0.2.0, repartent de zéro : leurs niveaux n'existent plus (exception admise par Guillaume le
+    /// 01/12/2026, `docs/v1.0.md`, §3). Les victoires, recomptées avec ces niveaux-là, rapportent leurs étoiles.
+    #[test]
+    fn v011_save_loads() {
+        let (old, s) = witness(include_str!("../testdata/save_v0.1.1.json"));
+        keeps_settings(&old, &s);
+        keeps_progress(&old, &s, Skill::Easy.index());
+        assert_eq!(s.done[Skill::Easy.index()].len(), 40);
+        for sk in [Skill::Normal.index(), Skill::Hard.index()] {
+            assert!(!old.done[sk].is_empty());
+            assert_eq!((s.unlocked[sk], s.done[sk].len(), s.stars[sk].len()), (0, 0, 0), "difficulté {sk}");
+            assert_eq!((s.endless[sk], s.endless_best[sk]), (old.endless[sk], old.endless_best[sk]), "difficulté {sk}");
+        }
+        // 40 + 17 + 6 niveaux et 8 + 2 victoires en mode infini : 73 victoires, payées en étoiles.
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned), (73, 73, 146));
+        // Ses trois bonus, gardés ; la Grue et Mélanger débloqués, avec les 2 offerts.
+        assert_eq!(s.boosters, vec![3, 5, 4, 2, 2]);
+        assert!((0..BOOSTERS).all(|b| s.booster_unlocked(b)) && s.skill_open(Skill::Expert.index()));
+        assert_eq!(s.campaign_ver, CAMPAIGN_VERSION.to_vec());
+    }
+
+    /// Une sauvegarde de la v0.2.0 : elle a déjà la version des campagnes, mais pas encore le compte des
+    /// victoires. Jusqu'à la v0.9, ses trois bonus revenaient sous cadenas et ses victoires ne rapportaient
+    /// aucune étoile. Elles sont maintenant recomptées, comme pour la v0.1 : rien ne se perd.
+    #[test]
+    fn v020_save_loads_without_loss() {
+        let (old, s) = witness(include_str!("../testdata/save_v0.2.0.json"));
+        keeps_settings(&old, &s);
+        for sk in 0..3 {
+            keeps_progress(&old, &s, sk);
+        }
+        // 5 + 28 + 9 niveaux et 5 victoires en mode infini.
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned), (47, 47, 94));
+        assert_eq!(s.boosters, vec![5, 2, 4, 2, 2]);
+        assert!((0..BOOSTERS).all(|b| s.booster_unlocked(b)) && s.skill_open(Skill::Expert.index()));
+    }
+
+    /// Une sauvegarde de la v0.2.1 (le compte des victoires) : rien ne se perd. Ses 63 victoires rapportent leurs
+    /// étoiles (v0.2.3) et débloquent la Grue et Mélanger (v0.6).
+    #[test]
+    fn v021_save_loads_without_loss() {
+        let (old, s) = witness(include_str!("../testdata/save_v0.2.1.json"));
+        keeps_settings(&old, &s);
+        for sk in 0..3 {
+            keeps_progress(&old, &s, sk);
+        }
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned), (63, 63, 126));
+        assert_eq!(s.boosters, vec![4, 3, 1, 2, 2]);
+    }
+
+    /// Une sauvegarde de la v0.2.2, où Expert était ouvert à tous : ce joueur y a 5 niveaux et l'infini au
+    /// niveau 3, pour 11 victoires. Tout est gardé, mais Expert demande 45 étoiles depuis la v0.2.3, et ses
+    /// victoires n'en valent que 22 : il reste fermé jusque-là, et le jeu démarre en Difficile (`main`). Exception
+    /// admise par Guillaume le 01/12/2026 (`docs/v1.0.md`, §3).
+    #[test]
+    fn v022_save_loads_with_expert_closed() {
+        let (old, s) = witness(include_str!("../testdata/save_v0.2.2.json"));
+        keeps_settings(&old, &s);
+        for sk in 0..SKILLS {
+            keeps_progress(&old, &s, sk);
+        }
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned), (11, 11, 22));
+        assert_eq!(s.boosters, vec![4, 5, 0, 0, 0]);
+        assert!(s.sk() == Skill::Expert.index() && !s.skill_open(Skill::Expert.index()));
+    }
+
+    /// Une sauvegarde de la v0.2.3 (les étoiles et la boutique) : rien ne se perd. Le décor Bonbon, acheté quand
+    /// il apparaissait aux victoires, est devenu un article de prestige (v0.3) : il reste à elle, et équipé.
+    #[test]
+    fn v023_save_loads_without_loss() {
+        let (old, s) = witness(include_str!("../testdata/save_v0.2.3.json"));
+        keeps_settings(&old, &s);
+        for sk in 0..SKILLS {
+            keeps_progress(&old, &s, sk);
+        }
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned), (old.wins, old.star_wallet, old.stars_earned));
+        assert_eq!(s.boosters, vec![3, 3, 5, 2, 2]);
+        let candy = crate::cosmetics::ITEMS.iter().find(|i| i.id == "lot_candy").unwrap();
+        assert!(candy.feat.is_some() && crate::cosmetics::owns(&s, candy));
+        assert_eq!(crate::cosmetics::equipped(&s, crate::cosmetics::Cat::Lot).id, "lot_candy");
+    }
+
+    /// Une sauvegarde de la v0.3.2 (`testdata/save_v0.3.2.json`, produite par son code ; la v0.3.0 et la v0.3.1
+    /// ont le même format) : rien ne se perd. La musique, ajoutée en v0.4, prend la valeur du Son, dans les deux
+    /// cas ; la progression du chapitre 2 continue où elle en était.
     #[test]
     fn v032_save_loads_without_loss() {
-        let v032 = r#"{"skill":2,"lang":"va","unlocked":[0,5,12,0],"done":[[],[true,true,true,true,true],[true,true,true,true,true,true,true,true,true,true,true,true],[]],"endless":[1,1,3,1],"endless_best":[0,0,2,0],"boosters":[5,5,4],"sound":false,"symbols":false,"hints":["tap","bonus_undo"],"campaign_ver":[1,2,2,1],"wins":14,"stars":[[],[1,1,1,1,1],[2,3,3,2,3,3,2,3,3,2,3,3],[]],"star_wallet":39,"stars_earned":42,"stars_init":true,"owned":["paint_stripes","hat_cap"],"equipped":["hat_cap"],"unlocked2":[40,40,40,40],"fast":true,"no_vibrate":true}"#;
-        for sound in [false, true] {
-            let old = if sound { v032.replace(r#""sound":false"#, r#""sound":true"#) } else { v032.to_string() };
-            let mut s = SaveData::deserialize_json(&old).expect("sauvegarde v0.3.2 illisible");
-            assert!(s.upgrade());
-            assert_eq!((s.music, s.music_init), (sound, true));
-            // Elle a joué : le tutoriel est marqué comme vu (v0.4.1).
-            // 14 victoires : la Grue (18) et Mélanger (25) ne sont pas encore débloqués (v0.6).
-            let base = old.strip_suffix('}').unwrap().replace(r#"["tap","bonus_undo"]"#, r#"["tap","bonus_undo","tuto"]"#).replace(r#""boosters":[5,5,4]"#, r#""boosters":[5,5,4,0,0]"#);
-            assert_eq!(s.serialize_json(), format!(r#"{base},"music":{sound},"music_init":true,"unlocked3":[60,60,60,60],"defi":[]}}"#));
-            // Ce qui compte, lu par le jeu.
-            assert_eq!((s.sk(), s.unlocked(), s.endless(), s.wins, s.star_wallet, s.stars_earned), (2, 12, 3, 14, 39, 42));
-            assert_eq!((s.level_stars(1), s.boosters.clone(), s.owned.len()), (3, vec![5, 5, 4, 0, 0], 2));
-            // Enregistrée puis relue : plus rien ne bouge.
-            let mut again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
-            assert!(!again.upgrade());
-            assert_eq!(again.serialize_json(), s.serialize_json());
+        let v032 = include_str!("../testdata/save_v0.3.2.json");
+        assert!(v032.contains(r#""sound":true"#));
+        for sound in [true, false] {
+            let (old, s) = witness(&v032.replace(r#""sound":true"#, &format!(r#""sound":{sound}"#)));
+            keeps_settings(&old, &s);
+            assert_eq!((s.sound, s.music), (sound, sound));
+            for sk in 0..SKILLS {
+                keeps_progress(&old, &s, sk);
+            }
+            assert_eq!((s.wins, s.star_wallet, s.stars_earned), (84, 191, 201));
+            assert_eq!(s.boosters, vec![5, 5, 3, 2, 2]);
+            // Normal : le chapitre 2, ouvert par les étoiles du chapitre 1, continue au niveau 46.
+            let mut t = s.clone();
+            t.skill = Skill::Normal.index() as u8;
+            assert!(t.chapter2_open() && t.level_open(45) && !t.level_open(46));
+            assert_eq!(t.next_level(bouchon::campaign::CAMPAIGN_LEN), Some(20));
         }
+    }
+
+    /// Une sauvegarde de la v0.4.0 : la musique coupée et le Son gardé (son propre réglage, gardé), et pas encore
+    /// de tutoriel (v0.4.1), marqué vu puisqu'elle a joué. Facile a fini le chapitre 2 : le chapitre 3 (v0.5)
+    /// s'ouvre au niveau 61.
+    #[test]
+    fn v040_save_loads_without_loss() {
+        let (old, s) = witness(include_str!("../testdata/save_v0.4.0.json"));
+        keeps_settings(&old, &s);
+        assert!(s.sound && !s.music && !old.seen(TUTORIAL));
+        for sk in 0..SKILLS {
+            keeps_progress(&old, &s, sk);
+        }
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned), (92, 276, 231));
+        assert_eq!(s.boosters, vec![3, 5, 5, 2, 2]);
+        let mut t = s.clone();
+        t.skill = Skill::Easy.index() as u8;
+        assert!(t.chapter3_open() && t.level_open(60) && !t.level_open(61));
+        assert_eq!(t.next_level(bouchon::campaign::CAMPAIGN_LEN), Some(60));
+    }
+
+    /// Une sauvegarde de la v0.7.0 (le défi du jour), produite par son code : déjà à jour, elle se relit à
+    /// l'identique, défi n° 1 compris (3 essais, réussi au troisième avec Annuler, 3 étoiles à l'entraînement).
+    #[test]
+    fn v070_save_loads_without_loss() {
+        let v070 = include_str!("../testdata/save_v0.7.0.json").trim();
+        let (old, s) = witness(v070);
+        assert_eq!(s.serialize_json(), v070);
+        keeps_settings(&old, &s);
+        for sk in 0..SKILLS {
+            keeps_progress(&old, &s, sk);
+        }
+        let d = s.defi_day(1).expect("défi n° 1");
+        assert_eq!((d.tries, d.won_at, d.first_stars, d.stars, d.aids, d.ver, d.code.as_str()), (3, 3, 2, 3, AID_UNDO, 1, "c243"));
+        assert!(s.defi_open() && !d.first_try());
     }
 
     /// Une sauvegarde de la v0.4.2, produite par son code (`testdata/README.md`), se charge sans rien
