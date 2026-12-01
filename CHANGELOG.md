@@ -1,0 +1,159 @@
+# Journal des versions
+
+Ce fichier raconte ce qui change d'une version à l'autre de *Bouchon !*, en commençant par ce qu'on voit en
+jouant. La plus récente est en haut.
+
+Chaque version sort en même temps :
+- sur le web : https://guiwald.github.io/bouchon/ ;
+- en APK Android signé : page [Releases](https://github.com/Guiwald/bouchon/releases).
+
+Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
+
+## 1.0.0 — à venir
+
+La 0.9 validée par la check-list d'essai sur téléphone (`docs/v1.0.md`, §4), sans autre changement.
+
+## 0.9.0 — à venir : la candidate de la 1.0
+
+*À compléter à la sortie.* La 0.9 vérifie les critères de qualité de `docs/v1.0.md`, §3. L'état des lieux
+est dans `docs/v0.9_audit.md`.
+
+## 0.7.0 — à venir : le défi du jour
+
+*À compléter à la sortie.*
+
+## 0.6.0 — 01/12/2026 : Grue, Mélanger et l'indice du siège perdu
+
+- **Deux nouveaux bonus**, sur une barre qui passe à cinq boutons :
+  - **Grue**, après 18 victoires : on touche le bouton, puis un véhicule, même bloqué. La grue le soulève et
+    le pose sur une place libre. Elle ne prend pas une voiture encore dans son garage.
+  - **Mélanger**, après 25 victoires : échange les couleurs des véhicules du parking de même taille, pour
+    que les couleurs attendues en premier soient faciles à sortir. Le mélange est montré d'abord, un second
+    toucher le valide. Le nombre de sièges de chaque couleur ne change pas.
+  - Comme + Place et l'Aimant, ils limitent le niveau à ★. Une charge n'est prise qu'au moment où le bonus
+    agit.
+- **L'indice du siège perdu**, dans les niveaux à groupes. L'ampoule, en haut de l'écran, le fait prendre
+  pour la partie. Un coup qui ferait perdre un siège fait alors trembler le véhicule, avec une bulle
+  « 1 siège perdu ». Un second toucher le joue quand même. Le niveau ne rapporte plus que ★★ au plus.
+- **Le bouton de secours**, après une défaite, ne propose plus qu'un bonus qui sauve vraiment la partie.
+- Les cartes de présentation et les textes sont dans les six langues. La boutique vend les cinq bonus.
+- **Sauvegardes** : un joueur qui a déjà assez de victoires trouve la Grue et Mélanger débloqués, avec les
+  2 exemplaires offerts.
+
+## 0.5.0 — 30/11/2026 : le banc et le chapitre 3
+
+- **Le banc** : un banc d'une place, à côté de la tête de file.
+  - Toucher la personne de tête l'y assoit, et la file avance.
+  - Elle monte la première dès qu'un véhicule garé de sa couleur a un siège libre.
+  - Un groupe ne s'assoit pas.
+- **Le chapitre 3** (niveaux 61 à 80), dans les quatre difficultés.
+  - Il s'ouvre au niveau 60 fini, ou avec 30 étoiles dans le chapitre 2.
+  - Le niveau 61 présente le banc. Dans chacun des suivants, le banc fait gagner au moins une place.
+- **En mode infini**, le banc arrive au niveau 31 (36 en Facile, 11 en Expert), un niveau sur trois.
+- L'écran des niveaux a une page par chapitre. Les niveaux 1 à 60 ne changent pas, et la progression est
+  gardée.
+
+## 0.4.2 — 30/11/2026 : les vibrations Android
+
+- Les vibrations se sentent même quand le retour tactile du téléphone est coupé : depuis Android 13, le jeu
+  les déclare comme celles d'un jeu.
+- Les impulsions sont un peu plus longues.
+
+## 0.4.1 — 30/11/2026 : le tutoriel à part
+
+- **Le tutoriel** sort des campagnes : trois écrans joués au premier lancement. On peut les passer (⏭) et
+  les relancer par le bouton « ? » du menu. Qui a déjà joué ne le revoit pas.
+- **Les niveaux 1 à 3** de chaque campagne sont maintenant propres à chaque difficulté : la grille du niveau
+  4, en plus petit. La progression est gardée.
+- **La musique** : si rien ne part pendant 5 secondes, les accords avancent seuls. Les menus ont leur propre
+  thème, plus calme.
+
+## 0.4.0 — 30/11/2026 : la musique et l'alerte de danger
+
+- **La musique** : une petite boucle synthétisée par le code, en sol majeur, à 100 battements par minute.
+  - Chaque véhicule qui part plein fait avancer les accords et sonne une clochette.
+  - Elle a son réglage, à côté de Son. Une sauvegarde plus ancienne le prend sur Son.
+- **L'alerte de danger** : quand il ne reste qu'une place libre, le cadre des places pulse en orange, un
+  panneau « ! » s'allume, et la musique passe en mineur avec un tic-tac.
+- Sur le web, le son se coupe quand l'onglet est caché.
+
+## 0.3.2 — 29/11/2026 : un démarrage sûr sur Android
+
+- Le jeu démarre et se joue sans son quand la sortie audio du téléphone ne s'ouvre pas. Avant, il se
+  fermait au démarrage. Il retente d'ouvrir le son à chaque reprise.
+- Il démarre aussi quand le processeur graphique ne propose pas l'anticrénelage (MSAA), par exemple sur
+  certains émulateurs.
+
+## 0.3.1 — 29/11/2026 : Rejouer
+
+- Un bouton « Rejouer » sur la carte de victoire, pour viser la 3e étoile.
+
+## 0.3.0 — 29/11/2026 : groupes, barrières et chapitre 2
+
+- **Le chapitre 2** (niveaux 41 à 60), dans les quatre difficultés. Il s'ouvre au niveau 40 fini, ou avec
+  60 étoiles dans le chapitre 1.
+- **Les groupes de voyageurs** : une couleur voyage par 2 ou 3, et le groupe monte d'un bloc. Un siège qui ne
+  peut plus se remplir fait perdre.
+- **Les barrières de couleur** : une barrière coupe une voie jusqu'à ce qu'assez de véhicules de sa couleur
+  soient partis pleins. Le chiffre affiché dit combien.
+- **La défaite expliquée** : la cause s'éclaire sur le plateau, une frise montre jusqu'où la partie restait
+  gagnable, et « Reprendre là » y ramène.
+- **Le confort** :
+  - maintenir un véhicule montre son trajet, et le coup part au relâchement ;
+  - un appui long sur la file fait repérer une couleur ;
+  - le coup de pouce est gradué ;
+  - les départs en cascade font monter le klaxon ;
+  - le réglage « Rapide » accélère les animations.
+- **Les vibrations**, sur Android et dans Chrome sur Android, avec leur réglage.
+- Le mode infini reçoit aussi les groupes et les barrières.
+- Le dernier article de chaque rayon de la boutique s'obtient par une prouesse.
+- Les étoiles : Annuler ne coûte plus que la 3e, et une réserve de bonus pleine rapporte une étoile.
+
+## 0.2.3 — 29/11/2026 : les étoiles et la boutique
+
+- **Les étoiles**, par niveau :
+  - ★ : niveau gagné ;
+  - ★★ : sans bonus ;
+  - ★★★ : en plus, sans dépasser le « par » (la barre dorée au-dessus des places).
+  - Seule l'amélioration d'un niveau rapporte.
+- **La boutique** : motifs de voitures, thèmes de parking, chapeaux de la foule, effets de victoire. Elle
+  vend aussi les bonus, à 6 étoiles.
+- **Expert** s'ouvre maintenant à 45 étoiles gagnées. Les anciennes sauvegardes reçoivent des étoiles pour
+  leurs victoires passées.
+
+## 0.2.2 — 29/11/2026 : le mode Expert
+
+- **Expert**, une 4e difficulté : 4 places ouvertes et 3 cadenassées, 7 couleurs, un gros pic tous les 10
+  niveaux. Il a une campagne de 40 niveaux et un mode infini.
+
+## 0.2.1 — 29/11/2026 : les bonus au fil des victoires
+
+- Un nouveau joueur n'a plus de bonus au départ. Annuler arrive après 3 victoires, + Place après 7, l'Aimant
+  après 12, chacun avec 2 exemplaires offerts.
+- Ensuite, chaque victoire rapporte le bonus le moins fourni, jusqu'à 5.
+- Une carte présente chaque bonus. Ceux qui restent à gagner montrent un cadenas et la progression.
+
+## 0.2.0 — 29/11/2026 : des niveaux plus durs
+
+- **Normal et Difficile** sont bien plus durs : la nouvelle campagne Normale est plus dure que l'ancienne
+  Difficile. Facile ne change pas.
+- La progression de ces deux campagnes repart de zéro, puisque leurs niveaux ont changé.
+- L'écran des niveaux tient sur une page. Le mode infini démarre plus loin en Normal et en Difficile.
+
+## 0.1.1 — 29/11/2026 : l'APK signé
+
+- Le premier APK signé avec la clé définitive : les versions suivantes s'installent par-dessus.
+- La 0.1.0 était signée avec une clé de test : il faut la désinstaller avant d'installer la 0.1.1.
+
+## 0.1.0 — 29/11/2026 : la première version jouable
+
+- **Le jeu** :
+  - toucher un véhicule le fait sortir s'il a la voie libre ;
+  - il se gare sur une place d'attente, et les passagers de sa couleur montent ;
+  - toutes les places prises, et personne ne peut monter : c'est le bouchon.
+- Voitures, camionnettes, bus et garages ; trois bonus : Annuler, + Place et Aimant.
+- Trois difficultés (Facile, Normal, Difficile), chacune avec une campagne de 40 niveaux et un mode infini.
+  Chaque niveau est prouvé résoluble par un solveur.
+- Six langues : français, anglais, italien, castillan, valencien et irlandais.
+- Une forme par couleur aide à distinguer les couleurs. On peut la désactiver.
+- Une version web, installable comme une appli, et un APK Android. Les sons sont synthétisés par le code.
