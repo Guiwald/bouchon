@@ -26,11 +26,19 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   de la prochaine voiture et le nombre restant.
 - **Bonus**, débloqués au fil des victoires et présentés chacun par une carte : *Annuler* le dernier coup (après
   3 victoires), *+ Place* ouvre une place cadenassée (après 7), *Aimant* fait passer devant les passagers qui
-  rempliront les véhicules déjà garés (après 12). Deux sont offerts au déblocage, puis chaque victoire rapporte
-  celui dont la réserve est la plus basse (5 au plus).
-- **Étoiles** : ★ niveau gagné, ★★ sans + Place ni Aimant, ★★★ en plus sans annuler et sans jamais occuper
-  plus de places que le « par » (le minimum calculé par le solveur, marqué par une barre dorée au-dessus des
-  places). Seule l'amélioration d'un niveau rapporte des étoiles ; une réserve de bonus pleine en rapporte une.
+  rempliront les véhicules déjà garés (après 12), *Grue* sort un véhicule bloqué et le pose sur une place
+  libre (après 18 : on touche le bouton, puis le véhicule), *Mélanger* échange les couleurs des véhicules du
+  parking de même taille pour que les couleurs attendues en premier soient faciles à sortir (après 25 : le
+  mélange est montré, un second toucher le valide). Deux sont offerts au déblocage, puis chaque victoire
+  rapporte celui dont la réserve est la plus basse (5 au plus). Après une défaite, le bouton de secours ne
+  propose qu'un bonus qui sauve la partie.
+- **Indice du siège perdu** (niveaux à groupes) : l'ampoule, en haut, le fait prendre pour la partie. Un coup
+  qui ferait perdre un siège fait alors trembler le véhicule, avec une bulle « 1 siège perdu » ; un second
+  toucher le joue quand même. Le niveau ne rapporte plus que ★★ au plus.
+- **Étoiles** : ★ niveau gagné, ★★ sans bonus (Annuler permis), ★★★ en plus sans annuler, sans indice et sans
+  jamais occuper plus de places que le « par » (le minimum calculé par le solveur, marqué par une barre dorée
+  au-dessus des places). Seule l'amélioration d'un niveau rapporte des étoiles ; une réserve de bonus pleine
+  en rapporte une.
 - **Boutique** : les étoiles s'y dépensent en cosmétiques (motifs de voitures, thèmes de parking, chapeaux de
   la foule, effets de victoire), qui apparaissent au fil des victoires (le dernier de chaque rayon, par une
   prouesse), et en bonus (6 étoiles l'un). Le mode Expert s'ouvre à 45 étoiles gagnées.
