@@ -31,7 +31,24 @@
         //   boucles de même longueur restent ensemble.
         (function () {
             var Base = window.AudioContext || window.webkitAudioContext;
-            if (!Base) return;
+            // Sans Web Audio (désactivé dans le navigateur), ou si le contexte ne se crée pas, le plugin audio
+            // s'arrêterait au démarrage, et le jeu avec : un contexte muet le remplace, et le jeu se joue sans
+            // son (v0.9). Les sons ne se décodent jamais : le jeu ne les attend pas.
+            function Silent() {
+                function node() {
+                    var f = function () { };
+                    return { connect: f, disconnect: f, start: f, stop: f, addEventListener: f, removeEventListener: f,
+                        gain: { value: 1 }, buffer: null, loop: false };
+                }
+                var done = function () { return Promise.resolve(); };
+                return { listener: {}, destination: node(), currentTime: 0, state: "suspended", resume: done, suspend: done,
+                    createBuffer: function () { return {}; }, createBufferSource: node, createGain: node,
+                    decodeAudioData: function () { } };
+            }
+            if (!Base) {
+                window.AudioContext = Silent;
+                return;
+            }
             // Visible depuis la console, pour vérifier le son : bouchonAudio[0].ctx.state, .master…
             var all = window.bouchonAudio = [];
             var value = window.AudioParam && Object.getOwnPropertyDescriptor(AudioParam.prototype, "value");
@@ -71,7 +88,12 @@
                 return src;
             }
             function Wrapped(options) {
-                var ctx = options === undefined ? new Base() : new Base(options);
+                var ctx;
+                try {
+                    ctx = options === undefined ? new Base() : new Base(options);
+                } catch (e) {
+                    return Silent();
+                }
                 try {
                     var out = ctx.destination, master = ctx.createGain();
                     master.connect(out);
