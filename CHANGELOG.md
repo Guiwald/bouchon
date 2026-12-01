@@ -13,14 +13,37 @@ Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
 La 0.9 validée par la check-list d'essai sur téléphone (`docs/v1.0.md`, §4), sans autre changement.
 
-## 0.9.0 — à venir : la candidate de la 1.0
+## 0.9.0 — 01/12/2026 : la candidate de la 1.0
 
-*À compléter à la sortie.* La 0.9 vérifie les critères de qualité de `docs/v1.0.md`, §3. L'état des lieux
-est dans `docs/v0.9_audit.md`.
+La 0.9 vérifie les critères de qualité de la 1.0 (`docs/v1.0.md`, §3). L'audit, avec ce qui a été trouvé et
+corrigé, est dans `docs/v0.9_audit.md`.
 
-## 0.7.0 — à venir : le défi du jour
+- **Le bouton Retour d'Android** marche sur chaque écran.
+  - Il ferme d'abord ce qui est ouvert : une carte, le texte de partage, l'avertissement du siège perdu, la
+    Grue ou le mélange en attente.
+  - Sinon, il revient à l'écran d'avant. Depuis le menu, l'appli passe en arrière-plan.
+  - Sur ordinateur et dans le navigateur, Échap fait de même.
+- **Sur le web**, le jeu démarre et se joue sans son quand le navigateur n'a pas Web Audio, ou le refuse. Avant,
+  il restait sur un écran vert.
+- **Les très anciennes sauvegardes** : une sauvegarde de la v0.2.0 retrouve ses trois bonus et reçoit ses étoiles
+  pour ses victoires passées. Avant, ses bonus restaient sous cadenas.
+- **En coulisses** :
+  - une sauvegarde témoin par version publiée, de la v0.1.1 à la v0.7.0, chargée par un test ;
+  - les niveaux du mode infini tels que le jeu les sert (1 à 100) sont prouvés et rejoués, comme les campagnes ;
+  - ce journal des versions.
 
-*À compléter à la sortie.*
+## 0.7.0 — 01/12/2026 : le défi du jour
+
+- **Le défi du jour**, après 10 victoires : un niveau par jour, le même pour tout le monde, en Difficile.
+  - 1 modificateur en semaine et 2 le week-end, chacun présenté comme un compromis (« Le banc, mais une place
+    de moins »).
+  - Les essais sont illimités. Un essai compte dès son premier coup.
+  - La réussite au premier essai rapporte une étoile de plus. Seule l'amélioration paie.
+  - Seuls Annuler et l'indice y sont permis.
+- **Le calendrier** garde chaque jour depuis le n° 1 (01/12/2026), et chaque jour reste rejouable.
+- **« Partager »** copie un texte qui ne dévoile rien du niveau : numéro, date, code du niveau, étoiles et
+  essais.
+- Le défi suit la date locale du téléphone ou de l'ordinateur.
 
 ## 0.6.0 — 01/12/2026 : Grue, Mélanger et l'indice du siège perdu
 
