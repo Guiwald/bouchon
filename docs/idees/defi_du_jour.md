@@ -229,8 +229,8 @@ est tranché ici, avec sa raison. Ce qui a été mesuré en v0.7 est au §12.
 - **La première visite** : une carte explique le défi.
   > « Un niveau par jour, le même pour tout le monde. Essais illimités : on note ton premier essai. »
 - **Le bouton Retour.** Les deux écrans ont un bouton « Retour » visible.
-  - Le bouton Retour d'Android n'est géré sur aucun écran aujourd'hui. C'est le point 7 de la check-list (§4 de
-    `docs/v1.0.md`), pour la 0.9.
+  - Le bouton Retour d'Android (v0.9, `src/back_button.rs`) ferme d'abord la carte de la première visite ou le
+    texte de partage, puis revient au menu.
 - **Les mois et les jours** : 12 noms de mois et 7 initiales de jours, dans les six langues. Un calendrier sans le
   nom du mois se lit mal, et ces mots sont faciles à relire.
 
@@ -479,4 +479,4 @@ joués sans équipement, et un premier essai officiel. Elle reprendra :
   reste affiché dans tous les cas.
 - **La version bureau** a tourné sans planter avec une sauvegarde de test, mais ce Mac n'autorise pas de capture
   d'écran : son affichage n'a pas été regardé. Il est le même code que la version web.
-- **Le bouton Retour d'Android** n'est géré sur aucun écran (point 7 du §4 de `docs/v1.0.md`, pour la 0.9).
+- **Le bouton Retour d'Android** : géré depuis la v0.9 sur tous les écrans (point 7 du §4 de `docs/v1.0.md`).
