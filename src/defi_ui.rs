@@ -113,7 +113,7 @@ impl SharePanel {
         let font = &ctx.fonts.main;
         let k = ease_out_back((self.t / 0.3).min(1.0));
         draw_rectangle(-1000.0, -1000.0, 3000.0, 4000.0, Color::new(0.06, 0.07, 0.15, 0.5 * (self.t / 0.2).min(1.0)));
-        let card = Rect::new(50.0, 400.0 + (1.0 - k) * 300.0, V_W - 100.0, 440.0);
+        let card = Rect::new(50.0, 390.0 + (1.0 - k) * 300.0, V_W - 100.0, 470.0);
         rrect(card.x + 4.0, card.y + 10.0, card.w, card.h, 34.0, Color::new(0.0, 0.0, 0.1, 0.25));
         rrect(card.x, card.y, card.w, card.h, 34.0, rgb(255, 250, 240));
         let x = V_W * 0.5;
@@ -132,8 +132,8 @@ impl SharePanel {
         text_c(font, &self.tail, x0 + 104.0 + (w - 104.0) * 0.5, paper.y + 96.0, size, INK);
         text_c(font, SITE, x, paper.y + 152.0, fit_size(font, SITE, 22.0, paper.w - 30.0), shade(INK, 1.6));
         let (msg, col) = if self.copied { (tr(ctx.lang, T::DefiCopied), rgb(40, 140, 70)) } else { (tr(ctx.lang, T::DefiNotCopied), rgb(190, 70, 50)) };
-        text_wrap_c(font, msg, x, card.y + 316.0, 26.0, card.w - 60.0, col);
-        let r = Rect::new(card.x + card.w * 0.5 - 150.0, card.y + card.h - 92.0, 300.0, 70.0);
+        text_wrap_c(font, msg, x, card.y + 312.0, 26.0, card.w - 60.0, col);
+        let r = Rect::new(card.x + card.w * 0.5 - 150.0, card.y + card.h - 90.0, 300.0, 70.0);
         button_face(r, rgb(76, 190, 100), false, 24.0);
         let t = tr(ctx.lang, T::GotIt);
         text_c_outline(font, t, r.x + r.w * 0.5, r.y + r.h * 0.5 - 6.0, fit_size(font, t, 30.0, r.w - 30.0), WHITE, rgb(40, 120, 60));
@@ -383,8 +383,10 @@ fn draw_card(ctx: &Ctx, st: &DefiState, mouse: Vec2) {
     text_c(font, &head, V_W * 0.5, CARD.y + 40.0, fit_size(font, &head, 34.0, CARD.w - 40.0), INK);
     // Les modificateurs : une icône et son texte, sur une ou deux rangées.
     let mods = defi::modifiers(day);
+    // Centrés entre l'en-tête et l'état du jour.
+    let top = CARD.y + 70.0 + (180.0 - (mods.len() as f32 * 92.0 - 12.0)) * 0.5;
     for (i, &m) in mods.iter().enumerate() {
-        let y = CARD.y + 82.0 + i as f32 * 92.0;
+        let y = top + i as f32 * 92.0;
         let tile = Rect::new(CARD.x + 22.0, y, 80.0, 80.0);
         rrect(tile.x, tile.y, tile.w, tile.h, 20.0, rgb(232, 236, 246));
         modifier_icon(m, vec2(tile.x + 40.0, tile.y + 40.0), 62.0);
@@ -467,7 +469,7 @@ fn draw_calendar(ctx: &Ctx, st: &DefiState, today: u32, mouse: Vec2) {
                 draw_line(c.x - 7.0, c.y, c.x - 2.0, c.y + 5.0, 3.5, WHITE);
                 draw_line(c.x - 2.0, c.y + 5.0, c.x + 7.0, c.y - 6.0, 3.5, WHITE);
                 for i in 0..3u8 {
-                    icon_star(vec2(r.x + r.w * 0.5 + (i as f32 - 1.0) * 20.0, r.y + r.h - 18.0 + dy), 8.5, if i < d.stars { rgb(255, 214, 64) } else { Color::new(1.0, 1.0, 1.0, 0.4) });
+                    icon_star(vec2(r.x + r.w * 0.5 + (i as f32 - 1.0) * 20.0, r.y + r.h - 18.0 + dy), 8.5, if i < d.stars { rgb(255, 214, 64) } else { Color::new(0.0, 0.1, 0.05, 0.3) });
                 }
                 if d.first_try() {
                     let c = vec2(r.x + 16.0, r.y + 15.0 + dy);
