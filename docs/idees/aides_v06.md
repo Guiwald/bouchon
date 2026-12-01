@@ -139,4 +139,13 @@ le 30/11/2026 (§6) ; chacune se règle par une constante en tête de `src/play.
 | Ce que voit l'indice : le coup joué sur une copie puis `lost_seat`, ou le solveur ? | la copie (§4) | — |
 | L'indice en Expert ? | oui : il est payant, et le cas du 30/11 était en Expert | `HINT_IN_EXPERT` |
 
-Les réponses, ou l'absence de réponse, sont notées ici à la sortie de la v0.6.
+**À la sortie de la v0.6 (01/12/2026), Guillaume n'avait pas répondu** : les quatre recommandations s'appliquent.
+Trois réponses se changent par une constante en tête de `src/play.rs` ; l'indice par le solveur serait du code
+nouveau.
+
+## 7. Ce qui reste à voir
+
+- Le secours par la Grue sur une défaite « aucun coup possible » (barrière) n'a été joué que par les tests du
+  moteur (`crane_lifts_blocked_vehicles`), pas à l'écran.
+- L'avertissement sur un coup « asseoir sur le banc » est branché comme les autres, mais n'a pas été vu à l'écran.
+- Les textes nouveaux en italien, castillan, valencien et irlandais ont été relus par Gemini, et corrigés.
