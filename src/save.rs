@@ -20,7 +20,7 @@ pub struct SaveData {
     pub endless: Vec<u32>,
     /// Par difficulté : meilleur niveau atteint en mode infini.
     pub endless_best: Vec<u32>,
-    /// Bonus en réserve : annuler, place en plus, aimant.
+    /// Bonus en réserve : annuler, place en plus, aimant, grue, mélanger (les deux derniers depuis la v0.6).
     pub boosters: Vec<u32>,
     pub sound: bool,
     /// Formes sur les voitures, en plus des couleurs.
@@ -89,11 +89,14 @@ pub const TUTORIAL: &str = "tuto";
 /// Étoiles gagnées (au total) qui ouvrent le mode Expert.
 pub const EXPERT_STARS: u32 = 45;
 
-/// Bonus : annuler, place en plus, aimant (même ordre que `SaveData::boosters`).
-pub const BOOSTERS: usize = 3;
+/// Bonus : annuler, place en plus, aimant, grue, mélanger (même ordre que `SaveData::boosters`).
+pub const BOOSTERS: usize = 5;
+/// Les bonus de la v0.1 à la v0.5 : annuler, place en plus, aimant.
+const BOOSTERS_V05: usize = 3;
 /// Victoires nécessaires pour débloquer chaque bonus. « + Place » arrive avec les places cadenassées
-/// (niveau 8 de la campagne).
-pub const BOOSTER_UNLOCK: [u32; BOOSTERS] = [3, 7, 12];
+/// (niveau 8 de la campagne). La Grue (v0.6) se comprend d'un coup d'œil ; Mélanger, qui demande de lire
+/// les couleurs de la file, vient après (`docs/idees/aides_v06.md`, §3).
+pub const BOOSTER_UNLOCK: [u32; BOOSTERS] = [3, 7, 12, 18, 25];
 /// Bonus offerts au moment du déblocage.
 pub const BOOSTER_GIFT: u32 = 2;
 /// Réserve maximale par bonus.
@@ -159,19 +162,31 @@ impl SaveData {
     fn upgrade(&mut self) -> bool {
         let s = self;
         // Sauvegarde de la v0.1 : on y jouait avec les trois bonus. On compte ses victoires connues, et
-        // on garde les trois bonus débloqués.
+        // on garde les trois bonus débloqués (pas plus).
         if s.campaign_ver.is_empty() {
             let done: usize = s.done.iter().map(|d| d.iter().filter(|&&x| x).count()).sum();
             let endless: u32 = s.endless.iter().map(|&e| e.saturating_sub(1)).sum();
-            s.wins = s.wins.max(done as u32 + endless).max(BOOSTER_UNLOCK[BOOSTERS - 1]);
+            s.wins = s.wins.max(done as u32 + endless).max(BOOSTER_UNLOCK[BOOSTERS_V05 - 1]);
         }
-        s.boosters.resize(BOOSTERS, 0);
+        let mut changed = false;
+        // v0.6 : la Grue et Mélanger. Une sauvegarde qui a déjà assez de victoires les trouve débloqués, avec
+        // les bonus offerts au déblocage (`record_win` ne les donne qu'au seuil exact).
+        if s.boosters.len() < BOOSTERS {
+            let from = s.boosters.len().max(BOOSTERS_V05);
+            s.boosters.resize(BOOSTERS, 0);
+            for b in from..BOOSTERS {
+                if s.booster_unlocked(b) {
+                    s.boosters[b] = BOOSTER_GIFT;
+                }
+            }
+            changed = true;
+        }
+        s.boosters.truncate(BOOSTERS);
         s.stars.resize(SKILLS, Vec::new());
         s.unlocked2.resize(SKILLS, CHAPTER_LEN as u32);
         // v0.5 : le chapitre 3 commence au niveau 61.
         s.unlocked3.resize(SKILLS, CHAPTER2_END as u32);
         // Sauvegarde d'avant les étoiles : ses victoires passées valent des étoiles.
-        let mut changed = false;
         if !s.stars_init {
             s.stars_earned = s.stars_earned.max(2 * s.wins);
             s.star_wallet += s.wins;
@@ -481,7 +496,9 @@ mod tests {
         let mut s = SaveData::deserialize_json(old).expect("ancienne sauvegarde illisible");
         assert!(s.upgrade());
         assert_eq!((s.skill, s.lang.as_str(), s.sound), (2, "fr", false));
-        assert_eq!(s.boosters, vec![4, 1, 0]);
+        // Ses trois bonus, et rien de plus : la Grue et Mélanger restent à gagner.
+        assert_eq!(s.boosters, vec![4, 1, 0, 0, 0]);
+        assert!(s.booster_unlocked(2) && !s.booster_unlocked(3));
         assert_eq!(s.endless, vec![1, 3, 4, 1]);
         let before = [(5u32, 2usize), (40, 1), (40, 3)];
         for sk in 0..3 {
@@ -559,11 +576,12 @@ mod tests {
             assert!(s.upgrade());
             assert_eq!((s.music, s.music_init), (sound, true));
             // Elle a joué : le tutoriel est marqué comme vu (v0.4.1).
-            let base = old.strip_suffix('}').unwrap().replace(r#"["tap","bonus_undo"]"#, r#"["tap","bonus_undo","tuto"]"#);
+            // 14 victoires : la Grue (18) et Mélanger (25) ne sont pas encore débloqués (v0.6).
+            let base = old.strip_suffix('}').unwrap().replace(r#"["tap","bonus_undo"]"#, r#"["tap","bonus_undo","tuto"]"#).replace(r#""boosters":[5,5,4]"#, r#""boosters":[5,5,4,0,0]"#);
             assert_eq!(s.serialize_json(), format!(r#"{base},"music":{sound},"music_init":true,"unlocked3":[60,60,60,60]}}"#));
             // Ce qui compte, lu par le jeu.
             assert_eq!((s.sk(), s.unlocked(), s.endless(), s.wins, s.star_wallet, s.stars_earned), (2, 12, 3, 14, 39, 42));
-            assert_eq!((s.level_stars(1), s.boosters.clone(), s.owned.len()), (3, vec![5, 5, 4], 2));
+            assert_eq!((s.level_stars(1), s.boosters.clone(), s.owned.len()), (3, vec![5, 5, 4, 0, 0], 2));
             // Enregistrée puis relue : plus rien ne bouge.
             let mut again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
             assert!(!again.upgrade());
@@ -572,7 +590,8 @@ mod tests {
     }
 
     /// Une sauvegarde de la v0.4.2, produite par son code (`testdata/README.md`), se charge sans rien
-    /// perdre : la sauvegarde à jour est la même, avec la progression du chapitre 3 ajoutée à la fin. Le
+    /// perdre : la sauvegarde à jour est la même, avec la progression du chapitre 3 ajoutée à la fin, et
+    /// la Grue et Mélanger débloqués (143 victoires), avec leurs 2 bonus offerts (v0.6). Le
     /// chapitre 3 s'ouvre là où le niveau 60 est fini (Normal) ou par les étoiles du chapitre 2 (Facile),
     /// pas ailleurs.
     #[test]
@@ -580,12 +599,12 @@ mod tests {
         let v042 = include_str!("../testdata/save_v0.4.2.json").trim();
         let mut s = SaveData::deserialize_json(v042).expect("sauvegarde v0.4.2 illisible");
         s.upgrade();
-        let base = v042.strip_suffix('}').unwrap();
+        let base = v042.strip_suffix('}').unwrap().replace(r#""boosters":[5,5,4]"#, r#""boosters":[5,5,4,2,2]"#);
         assert_eq!(s.serialize_json(), format!(r#"{base},"unlocked3":[60,60,60,60]}}"#));
         let old = SaveData::deserialize_json(v042).unwrap();
         // Réglages, porte-monnaie, bonus, cosmétiques, conseils.
         assert_eq!((s.sk(), s.lang.as_str(), s.sound, s.symbols, s.fast, s.music, s.no_vibrate), (1, "fr", true, false, true, false, false));
-        assert_eq!((s.wins, s.star_wallet, s.stars_earned, s.boosters.clone()), (143, 450, 339, vec![5, 5, 4]));
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned, s.boosters.clone()), (143, 450, 339, vec![5, 5, 4, 2, 2]));
         assert_eq!((s.owned.clone(), s.equipped.clone(), s.hints.len()), (old.owned.clone(), old.equipped.clone(), 10));
         assert!(s.seen(TUTORIAL) && s.skill_open(Skill::Expert.index()));
         // Progression : chaque niveau, chaque étoile, le mode infini.
@@ -651,8 +670,8 @@ mod tests {
         let old = r#"{"skill":0,"lang":"","unlocked":[2,0,0],"done":[[true,true],[],[]],"endless":[1,1,1],"endless_best":[0,0,0],"boosters":[3,2,2],"sound":true,"symbols":true,"hints":[]}"#;
         let mut s = SaveData::deserialize_json(old).unwrap();
         s.upgrade();
-        assert!((0..BOOSTERS).all(|b| s.booster_unlocked(b)));
-        assert_eq!(s.boosters, vec![3, 2, 2]);
+        assert!((0..3).all(|b| s.booster_unlocked(b)) && !s.booster_unlocked(3));
+        assert_eq!(s.boosters, vec![3, 2, 2, 0, 0]);
     }
 
     /// Les bonus arrivent un par un, au fil des victoires, puis chaque victoire en rapporte un.
@@ -660,7 +679,7 @@ mod tests {
     fn boosters_unlock_one_by_one() {
         let mut s = SaveData::default();
         let mut unlocked_at = Vec::new();
-        for w in 1..=20u32 {
+        for w in 1..=30u32 {
             let before = s.boosters.clone();
             match s.record_win() {
                 WinGift::Unlocked(b) => {
@@ -685,6 +704,47 @@ mod tests {
                 }
             }
         }
-        assert_eq!(unlocked_at, vec![(0, 3), (1, 7), (2, 12)]);
+        assert_eq!(unlocked_at, vec![(0, 3), (1, 7), (2, 12), (3, 18), (4, 25)]);
+    }
+
+    /// Une sauvegarde de la v0.5.0, produite par son code (`testdata/README.md`), se charge sans rien
+    /// perdre : la sauvegarde à jour est la même, avec la Grue et Mélanger ajoutés à la réserve. Elle a
+    /// 152 victoires : les deux sont débloqués, avec les 2 bonus offerts au déblocage. Avec 20 victoires,
+    /// seule la Grue l'est.
+    #[test]
+    fn v050_save_loads_without_loss() {
+        let v050 = include_str!("../testdata/save_v0.5.0.json").trim();
+        let mut s = SaveData::deserialize_json(v050).expect("sauvegarde v0.5.0 illisible");
+        assert!(s.upgrade());
+        let expected = v050.replace(r#""boosters":[3,2,5]"#, r#""boosters":[3,2,5,2,2]"#);
+        assert_eq!(s.serialize_json(), expected);
+        let old = SaveData::deserialize_json(v050).unwrap();
+        // Réglages, porte-monnaie, bonus, cosmétiques, conseils.
+        assert_eq!((s.sk(), s.lang.as_str(), s.sound, s.symbols, s.fast, s.music, s.no_vibrate), (3, "fr", true, false, true, false, true));
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned, s.boosters.clone()), (152, 474, 360, vec![3, 2, 5, 2, 2]));
+        assert!((0..BOOSTERS).all(|b| s.booster_unlocked(b)));
+        assert_eq!((s.owned.clone(), s.equipped.clone(), s.hints.clone()), (old.owned.clone(), old.equipped.clone(), old.hints.clone()));
+        assert!(s.seen(TUTORIAL) && s.seen("bench") && !s.seen("bonus_crane") && s.skill_open(Skill::Expert.index()));
+        // Progression : chaque niveau des trois chapitres, chaque étoile, le mode infini.
+        for sk in 0..SKILLS {
+            s.skill = sk as u8;
+            for i in 0..80 {
+                assert_eq!((s.is_done(i), s.level_stars(i)), (old.done[sk].get(i) == Some(&true), old.stars[sk].get(i).copied().unwrap_or(0)), "{sk} {i}");
+            }
+            assert_eq!((s.endless(), s.unlocked(), s.unlocked2[sk], s.unlocked3[sk]), (old.endless[sk], old.unlocked[sk], old.unlocked2[sk], old.unlocked3[sk]));
+        }
+        s.skill = 1;
+        assert_eq!(s.next_level(80), Some(66));
+        s.skill = 0;
+        assert!(s.chapter3_open() && s.level_open(62) && !s.level_open(63));
+        // Enregistrée puis relue : plus rien ne bouge.
+        let mut again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
+        assert!(!again.upgrade());
+        assert_eq!(again.serialize_json(), s.serialize_json());
+        // Avec 20 victoires : la Grue seulement.
+        let mut t = SaveData::deserialize_json(&v050.replace(r#""wins":152"#, r#""wins":20"#)).unwrap();
+        t.upgrade();
+        assert_eq!(t.boosters, vec![3, 2, 5, 2, 0]);
+        assert!(t.booster_unlocked(3) && !t.booster_unlocked(4));
     }
 }
