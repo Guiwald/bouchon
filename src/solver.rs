@@ -96,6 +96,28 @@ pub fn solve_state(state: &GameState, node_budget: usize) -> Solve {
     }
 }
 
+/// Bonus « Mélanger » (v0.6) : le mélange de [`GameState::shuffle_plan`], vérifié par le solveur. Si la
+/// partie est prouvée gagnable et que le mélange la rend prouvée perdue (par exemple en cachant derrière une
+/// barrière les véhicules qui doivent la lever), on essaie le mélange réduit à la première demande, aux
+/// mêmes conditions. `None` : rien de mieux à proposer.
+pub fn shuffle_choice(state: &GameState, node_budget: usize) -> Option<Vec<(usize, u8)>> {
+    let full = state.shuffle_plan(usize::MAX);
+    if full.is_empty() {
+        return None;
+    }
+    let winnable = matches!(solve_state(state, node_budget), Solve::Solved(_));
+    let keeps = |plan: &[(usize, u8)]| {
+        let mut s = state.clone();
+        s.set_colors(plan);
+        !winnable || solve_state(&s, node_budget) != Solve::Unsolvable
+    };
+    if keeps(&full) {
+        return Some(full);
+    }
+    let first = state.shuffle_plan(1);
+    (!first.is_empty() && keeps(&first)).then_some(first)
+}
+
 /// Rejoue une solution dans le vrai moteur (`GameState`) et dit si elle gagne.
 pub fn replay(level: &LevelDef, path: &[Move]) -> bool {
     if level.validate().is_err() {
@@ -1675,6 +1697,50 @@ mod tests {
             }
             r => panic!("{r:?}"),
         }
+    }
+
+    /// Mélanger, sur des niveaux du mode infini (au départ, puis après un tiers d'une solution) : seul le
+    /// parking change, chaque taille garde ses couleurs (donc chaque couleur ses sièges), et le mélange
+    /// vérifié ne rend jamais perdue une partie gagnable.
+    #[test]
+    fn shuffle_choice_keeps_winnable_games_winnable() {
+        use crate::gen::{endless_params, endless_seed, generate};
+        use crate::logic::VState;
+        use crate::skill::Skill;
+        let lot = |g: &GameState| {
+            let mut m: Vec<(u8, u8)> = g.vehicles.iter().filter(|v| v.state == VState::Lot).map(|v| (v.kind.to_u8(), v.color)).collect();
+            m.sort();
+            m
+        };
+        let (mut cases, mut offered, mut reduced) = (0, 0, 0);
+        for skill in Skill::ALL {
+            for n in (1..=60).step_by(4) {
+                let l = generate(&endless_params(n, skill), endless_seed(n, skill));
+                let Solve::Solved(path) = solve(&l, 300_000) else { panic!("{skill:?} {n}") };
+                for k in [0, path.len() / 3] {
+                    let mut s = GameState::new(&l);
+                    s.board_all();
+                    for mv in &path[..k] {
+                        assert!(mv.apply(&mut s));
+                        s.board_all();
+                    }
+                    cases += 1;
+                    let plan = s.shuffle_plan(usize::MAX);
+                    let mut t = s.clone();
+                    t.set_colors(&plan);
+                    assert!(plan.iter().all(|&(id, _)| s.vehicles[id].state == VState::Lot));
+                    assert_eq!(lot(&s), lot(&t), "{skill:?} {n} {k}");
+                    let Some(choice) = shuffle_choice(&s, 300_000) else { continue };
+                    offered += 1;
+                    reduced += (choice != plan) as usize;
+                    let mut u = s.clone();
+                    u.set_colors(&choice);
+                    assert_ne!(solve_state(&u, 300_000), Solve::Unsolvable, "{skill:?} {n} {k}");
+                }
+            }
+        }
+        eprintln!("Mélanger : {offered} mélanges proposés sur {cases} parties, dont {reduced} réduits");
+        assert!(offered > cases / 2);
     }
 }
 

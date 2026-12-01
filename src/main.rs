@@ -13,7 +13,7 @@ use macroquad::experimental::coroutines::start_coroutine;
 use macroquad::prelude::*;
 
 use bouchon::campaign::{campaign, chapter_of, tutorial_levels, CHAPTER_STARTS};
-use bouchon::gen::{endless_params, generate};
+use bouchon::gen::{endless_params, endless_seed, generate};
 use bouchon::logic::{Dir, GarageDef, Kind, LevelDef, VehicleDef};
 use bouchon::skill::Skill;
 
@@ -121,10 +121,6 @@ fn make_camera() -> (Camera2D, Rect) {
     // from_display_rect retourne l'axe y (pensé pour les cibles de rendu) : on le remet vers le bas.
     cam.zoom.y = -cam.zoom.y;
     (cam, view)
-}
-
-fn endless_seed(n: u32, skill: Skill) -> u64 {
-    (0xB0C4_0000 + skill.index() as u64 * 0x1_0000_0000) ^ (n as u64).wrapping_mul(0x9E37_79B9)
 }
 
 fn start_campaign(ctx: &mut Ctx, i: usize, fails: u32) -> Screen {

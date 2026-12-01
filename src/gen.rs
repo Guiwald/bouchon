@@ -312,6 +312,12 @@ pub fn role(n: u32, skill: Skill) -> Role {
     }
 }
 
+/// Graine du n-ième niveau du mode infini : `generate(&endless_params(n, skill), endless_seed(n, skill))`
+/// est ce niveau (dans le lib depuis la v0.6, pour que les tests rejouent les niveaux du jeu).
+pub fn endless_seed(n: u32, skill: Skill) -> u64 {
+    (0xB0C4_0000 + skill.index() as u64 * 0x1_0000_0000) ^ (n as u64).wrapping_mul(0x9E37_79B9)
+}
+
 /// Paramètres du n-ième niveau du mode infini (n commence à 1), pour un niveau de difficulté.
 ///
 /// Rampe lente sur 40 niveaux, en dents de scie (voir [`role`]), avec de l'avance en Normal et en

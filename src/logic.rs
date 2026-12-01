@@ -779,6 +779,11 @@ impl GameState {
         let Some(slot) = self.free_slot() else {
             return TapResult::NoFreeSlot { id };
         };
+        self.park(id, slot)
+    }
+
+    /// Le véhicule `id`, encore au parking, quitte sa case et se gare sur `slot` (libre).
+    fn park(&mut self, id: usize, slot: usize) -> TapResult {
         for c in self.vehicles[id].cells() {
             let i = self.idx(c);
             self.grid[i] = Cell::Empty;
@@ -790,6 +795,25 @@ impl GameState {
         self.slots[slot] = Some(id);
         let spawned = self.spawn_garages();
         TapResult::Exit { id, slot, spawned }
+    }
+
+    /// Bonus « Grue » (v0.6) : sort du parking un véhicule bloqué, par-dessus véhicules, garages et
+    /// barrières, et le gare sur la première place libre. Une voiture encore dans son garage ne se prend
+    /// pas. Un véhicule libre de sortir n'est pas pris non plus (`Exit` serait le même coup qu'un
+    /// toucher) : `NotInLot` pour l'un comme pour l'autre.
+    pub fn crane(&mut self, id: usize) -> TapResult {
+        if !self.crane_targets().contains(&id) {
+            return TapResult::NotInLot;
+        }
+        let Some(slot) = self.free_slot() else {
+            return TapResult::NoFreeSlot { id };
+        };
+        self.park(id, slot)
+    }
+
+    /// Véhicules que la Grue peut prendre : ceux du parking qui ne peuvent pas sortir seuls.
+    pub fn crane_targets(&self) -> Vec<usize> {
+        self.vehicles.iter().filter(|v| v.state == VState::Lot).map(|v| v.id).filter(|&id| self.obstacle(id).is_some()).collect()
     }
 
     /// Couleur du passager de devant.
@@ -991,6 +1015,13 @@ impl GameState {
     /// partira jamais. Les membres du groupe en cours qui ne sont pas encore montés comptent comme
     /// montés dans leur véhicule. Toujours `None` sans groupes.
     pub fn lost_seat(&self) -> Option<usize> {
+        self.lost_seats().map(|(v, _)| v)
+    }
+
+    /// Comme [`GameState::lost_seat`], avec le nombre de sièges qui ne se rempliront jamais : les sièges
+    /// libres du véhicule, moins le plus grand remplissage exact que les groupes restants de sa couleur
+    /// permettent encore (indice du siège perdu, v0.6).
+    pub fn lost_seats(&self) -> Option<(usize, u32)> {
         if !self.grouped {
             return None;
         }
@@ -1022,13 +1053,30 @@ impl GameState {
         }
         let mut parked: Vec<&Vehicle> = self.slots.iter().flatten().map(|&id| &self.vehicles[id]).collect();
         parked.sort_by_key(|v| v.parked_seq);
-        parked
-            .iter()
-            .find(|v| {
-                let r = v.remaining() - if v.id == reserved.0 { reserved.1.min(v.remaining()) } else { 0 };
-                r > 0 && (r > 10 || reach[v.color as usize] & (1 << r) == 0)
-            })
-            .map(|v| v.id)
+        parked.iter().find_map(|v| {
+            let r = v.remaining() - if v.id == reserved.0 { reserved.1.min(v.remaining()) } else { 0 };
+            let ok = reach[v.color as usize];
+            if r == 0 || (r <= 10 && ok & (1 << r) != 0) {
+                return None;
+            }
+            // Le plus grand remplissage exact encore possible (0 au moins).
+            let best = (0..=r.min(10)).rev().find(|&s| ok & (1 << s) != 0).unwrap_or(0);
+            Some((v.id, r - best))
+        })
+    }
+
+    /// Le coup `play`, joué sur une copie après l'embarquement en attente, puis l'embarquement qu'il
+    /// déclenche : fait-il perdre un siège ? Renvoie le véhicule qui ne partira jamais et le nombre de
+    /// sièges perdus (indice payant, v0.6). `None` si le coup n'est pas possible (`play` renvoie faux), ou
+    /// si un siège était déjà perdu avant lui.
+    pub fn lost_after(&self, play: impl FnOnce(&mut GameState) -> bool) -> Option<(usize, u32)> {
+        let mut s = self.clone();
+        s.board_all();
+        if s.lost_seat().is_some() || !play(&mut s) {
+            return None;
+        }
+        s.board_all();
+        s.lost_seats()
     }
 
     /// Cause de la défaite, si la partie est perdue : un siège perdu, ou personne ne peut monter et
@@ -1218,6 +1266,127 @@ impl GameState {
         self.queue_order.truncate(self.head);
         self.queue_order.extend(new_rest);
         moved
+    }
+
+    /// Véhicules du parking sur la voie de sortie de `id` (jusqu'au bord), et si un garage ou une barrière
+    /// fermée la coupe.
+    fn lane_blockers(&self, id: usize) -> (Vec<usize>, bool) {
+        let v = &self.vehicles[id];
+        let (dx, dy) = v.dir.delta();
+        let (mut x, mut y) = (v.x + dx, v.y + dy);
+        let mut out = Vec::new();
+        let mut cut = false;
+        while self.in_bounds((x, y)) {
+            match self.grid[self.idx((x, y))] {
+                Cell::Empty => cut |= self.closed_barrier_at((x, y)).is_some(),
+                Cell::Vehicle(o) => {
+                    if o != id && !out.contains(&o) {
+                        out.push(o);
+                    }
+                }
+                Cell::Garage(_) => cut = true,
+            }
+            x += dx;
+            y += dy;
+        }
+        (out, cut)
+    }
+
+    /// Ce qu'il en coûte de sortir le véhicule `id` du parking : le nombre de véhicules à sortir avant lui
+    /// (bloqueurs directs et indirects), plus 1000 si un garage ou une barrière fermée coupe l'une de ces
+    /// voies.
+    fn access_cost(&self, id: usize) -> u32 {
+        let mut seen = vec![id];
+        let mut stack = vec![id];
+        let mut cut = false;
+        while let Some(x) = stack.pop() {
+            let (blockers, c) = self.lane_blockers(x);
+            cut |= c;
+            for b in blockers {
+                if !seen.contains(&b) {
+                    seen.push(b);
+                    stack.push(b);
+                }
+            }
+        }
+        (seen.len() - 1) as u32 + if cut { 1000 } else { 0 }
+    }
+
+    /// Véhicules du parking, du plus facile à sortir au plus enfoui (voir [`GameState::shuffle_plan`]), avec
+    /// ce qu'il en coûte de les sortir.
+    fn access_costs(&self) -> Vec<(u32, usize)> {
+        let mut cost: Vec<(u32, usize)> = self.vehicles.iter().filter(|v| v.state == VState::Lot).map(|v| (self.access_cost(v.id), v.id)).collect();
+        cost.sort();
+        cost
+    }
+
+    /// Véhicules du parking, du plus facile à sortir au plus enfoui (voir [`GameState::shuffle_plan`]).
+    pub fn access_order(&self) -> Vec<usize> {
+        self.access_costs().into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Bonus « Mélanger » (v0.6), la permutation choisie : les couleurs attendues le plus tôt vont aux
+    /// véhicules du parking les plus faciles à sortir, entre véhicules de même taille. Seuls les véhicules
+    /// du parking changent ; chaque taille garde ses couleurs, donc le nombre de véhicules et de sièges de
+    /// chaque couleur ne change pas. Déterministe (`docs/idees/aides_v06.md`, §2) :
+    /// - on fait monter à blanc la personne du banc, puis la file groupe par groupe ; les sièges des
+    ///   véhicules garés servent d'abord (le plus ancien qui a la place) ;
+    /// - une personne ou un groupe sans siège de sa couleur demande un véhicule : le plus accessible des
+    ///   véhicules du parking pas encore attribués, assez grand, dont la taille a encore cette couleur (à
+    ///   accès égal, celui qui l'a déjà : on ne change que le nécessaire). S'il ne l'a pas, il l'échange avec
+    ///   le moins accessible des véhicules de même taille et de cette couleur.
+    ///
+    /// On s'arrête après `max_requests` demandes. Renvoie les nouvelles couleurs des véhicules qui
+    /// changent (vide : rien ne changerait).
+    pub fn shuffle_plan(&self, max_requests: usize) -> Vec<(usize, Color)> {
+        let mut st = self.clone();
+        st.board_all();
+        let costs = st.access_costs();
+        let order: Vec<usize> = costs.iter().map(|&(_, id)| id).collect();
+        let n = st.vehicles.len();
+        let mut color: Vec<Color> = st.vehicles.iter().map(|v| v.color).collect();
+        let mut fixed = vec![false; n];
+        let mut parked: Vec<&Vehicle> = st.slots.iter().flatten().map(|&id| &st.vehicles[id]).collect();
+        parked.sort_by_key(|v| v.parked_seq);
+        let mut seats: Vec<(Color, u32)> = parked.iter().map(|v| (v.color, v.remaining())).collect();
+        let mut people: Vec<(Color, u32)> = st.bench_color().map(|c| (c, 1)).into_iter().collect();
+        people.extend(st.queue_groups().into_iter().map(|(c, g)| (c, g as u32)));
+        let kind = |id: usize| st.vehicles[id].kind;
+        let mut requests = 0;
+        for (c, g) in people {
+            if requests >= max_requests {
+                break;
+            }
+            if let Some(s) = seats.iter_mut().find(|(sc, left)| *sc == c && *left >= g) {
+                s.1 -= g;
+                continue;
+            }
+            let has_color = |k: Kind, color: &[Color], fixed: &[bool]| order.iter().any(|&o| !fixed[o] && kind(o) == k && color[o] == c);
+            let Some(a) = costs
+                .iter()
+                .filter(|&&(_, id)| !fixed[id] && kind(id).capacity() >= g && has_color(kind(id), &color, &fixed))
+                .min_by_key(|&&(cost, id)| (cost, color[id] != c, id))
+                .map(|&(_, id)| id)
+            else {
+                continue;
+            };
+            if color[a] != c {
+                if let Some(b) = order.iter().rev().copied().find(|&o| o != a && !fixed[o] && kind(o) == kind(a) && color[o] == c) {
+                    color.swap(a, b);
+                }
+            }
+            fixed[a] = true;
+            requests += 1;
+            seats.push((c, kind(a).capacity() - g));
+        }
+        (0..n).filter(|&id| color[id] != self.vehicles[id].color).map(|id| (id, color[id])).collect()
+    }
+
+    /// Applique de nouvelles couleurs (un mélange).
+    pub fn set_colors(&mut self, plan: &[(usize, Color)]) {
+        for &(id, c) in plan {
+            self.vehicles[id].color = c;
+        }
     }
 
     /// Nombre de véhicules encore dans le parking ou dans un garage.
@@ -1737,5 +1906,161 @@ mod tests {
         assert_eq!(s.queue_groups(), vec![(0, 1), (0, 2), (0, 2), (1, 1), (1, 1), (1, 1), (1, 1), (0, 3), (0, 3)]);
         assert_eq!(s.board_all(), 5);
         assert_eq!(s.vehicles[0].state, VState::Gone);
+    }
+
+    /// La Grue prend un véhicule bloqué (par un véhicule, une barrière ou un garage) et le gare ; pas un
+    /// véhicule libre, ni une voiture encore dans son garage.
+    #[test]
+    fn crane_lifts_blocked_vehicles() {
+        let mut s = GameState::new(&simple());
+        assert_eq!(s.crane_targets(), vec![0]);
+        assert_eq!(s.crane(1), TapResult::NotInLot);
+        assert_eq!(s.crane(0), TapResult::Exit { id: 0, slot: 0, spawned: vec![] });
+        assert_eq!(s.cell((1, 1)), Cell::Empty);
+        assert!(s.crane_targets().is_empty());
+        // Une voiture sortie d'un garage, bloquée : la grue la prend, la suivante sort.
+        let l = LevelDef {
+            w: 3,
+            h: 3,
+            vehicles: vec![v(1, 0, Dir::Right, Kind::Car, 1)],
+            garages: vec![GarageDef { x: 1, y: 2, dir: Dir::Up.to_u8(), cars: vec![0, 0] }],
+            slots: 1,
+            locked: 0,
+            queue: [vec![0; 8], vec![1; 4]].concat(),
+            ..Default::default()
+        };
+        l.validate().unwrap();
+        let mut s = GameState::new(&l);
+        assert_eq!((s.crane_targets(), s.vehicles[2].state), (vec![1], VState::InGarage));
+        assert_eq!(s.crane(2), TapResult::NotInLot);
+        assert_eq!(s.crane(1), TapResult::Exit { id: 1, slot: 0, spawned: vec![2] });
+        // Plus de place libre : la grue attend.
+        assert_eq!(s.crane(2), TapResult::NoFreeSlot { id: 2 });
+        s.board_all();
+        assert_eq!(s.crane(2), TapResult::Exit { id: 2, slot: 0, spawned: vec![] });
+        // Par-dessus une barrière fermée.
+        let l = LevelDef {
+            w: 4,
+            h: 5,
+            vehicles: vec![v(1, 2, Dir::Up, Kind::Car, 1), v(3, 3, Dir::Right, Kind::Car, 0)],
+            slots: 5,
+            locked: 2,
+            queue: [vec![0; 4], vec![1; 4]].concat(),
+            barriers: vec![BarrierDef { x: 1, y: 0, color: 0, k: 1 }],
+            ..Default::default()
+        };
+        let mut s = GameState::new(&l);
+        assert_eq!(s.crane_targets(), vec![0]);
+        assert!(matches!(s.crane(0), TapResult::Exit { id: 0, .. }));
+    }
+
+    /// Le compte des sièges perdus, et l'indice qui joue un coup sur une copie.
+    #[test]
+    fn lost_seats_and_lost_after() {
+        // Verts : camionnette (6) et voiture (4) ; groupes 3, 3, 2, 2. La voiture d'abord : 3 monte, il lui
+        // reste 1 siège, et il ne reste que 3, 2, 2.
+        let l = groups_level();
+        let s = GameState::new(&l);
+        let tap = |id: usize| move |s: &mut GameState| matches!(s.tap(id), TapResult::Exit { .. });
+        assert_eq!(s.lost_after(tap(1)), Some((1, 1)));
+        assert_eq!(s.lost_after(tap(0)), None);
+        // Impossible : rien à dire. Le coup n'a pas été joué sur la partie elle-même.
+        assert_eq!(s.lost_after(|_| false), None);
+        assert_eq!(s.vehicles[1].state, VState::Lot);
+        let mut t = s.clone();
+        t.tap(1);
+        t.board_all();
+        assert_eq!((t.lost_seats(), t.lost_seat()), (Some((1, 1)), Some(1)));
+        // Une fois le siège perdu, l'indice ne dit plus rien (la partie est déjà perdue).
+        assert_eq!(t.lost_after(tap(0)), None);
+        // Sans groupes, jamais.
+        assert_eq!(GameState::new(&simple()).lost_after(|s| s.crane(0) != TapResult::NotInLot), None);
+    }
+
+    /// Le cas du 30/11/2026, en Infini 1 Expert (`docs/v1.0.md`, §2.5). La camionnette rouge garée quand
+    /// un groupe rouge de 3 est en tête prend 3 + 2 et garde un siège que plus personne ne remplit ; le
+    /// bus rouge garé à sa place prend 3 + 2 + 2 + 3 et part plein. L'indice (`lost_after`, appelé tel
+    /// quel par le jeu) prévient pour la camionnette, pas pour le bus. Dans les deux ordres des
+    /// camionnettes.
+    #[test]
+    fn hint_warns_on_the_infini1_expert_van() {
+        use crate::gen::{endless_params, endless_seed, generate};
+        use crate::skill::Skill;
+        use crate::solver::{solve_state, Solve};
+        let l = generate(&endless_params(1, Skill::Expert), endless_seed(1, Skill::Expert));
+        const RED: u8 = 0;
+        // Les véhicules rouges : la camionnette v2, le bus v6, la camionnette v13, la voiture v18.
+        let reds: Vec<(usize, u8)> = l.vehicles.iter().enumerate().filter(|(_, x)| x.color == RED).map(|(i, x)| (i, x.kind)).collect();
+        assert_eq!(reds, vec![(2, 1), (6, 2), (13, 1), (18, 0)]);
+        let mut i = 0;
+        let mut sizes = Vec::new();
+        for &g in &l.groups {
+            if l.queue[i] == RED {
+                sizes.push(g);
+            }
+            i += g as usize;
+        }
+        assert_eq!(sizes, vec![2, 2, 2, 2, 2, 3, 2, 2, 3, 3, 3]);
+        let tap = |id: usize| move |s: &mut GameState| matches!(s.tap(id), TapResult::Exit { .. });
+        for (first, other) in [(2, 13), (13, 2)] {
+            // Une partie (tirée d'une solution du solveur) où la voiture et la camionnette `first` partent
+            // pleines : 2 + 2, puis 2 + 2 + 2.
+            let mut s = GameState::new(&l);
+            s.board_all();
+            for id in [18, first, 11, 16, 14, 9, 19, 15, 12, 20, 8] {
+                assert!(matches!(s.tap(id), TapResult::Exit { .. }), "coup {id}");
+                s.board_all();
+            }
+            assert_eq!((s.vehicles[18].state, s.vehicles[first].state, s.vehicles[other].state), (VState::Gone, VState::Gone, VState::Lot));
+            assert_eq!(s.queue_groups()[0], (RED, 3));
+            assert!(s.can_exit(other) && s.can_exit(6) && s.free_slot().is_some());
+            // La camionnette : 1 siège perdu, et c'est bien la défaite si on la joue.
+            assert_eq!(s.lost_after(tap(other)), Some((other, 1)), "camionnette {other}");
+            let mut van = s.clone();
+            van.tap(other);
+            van.board_all();
+            assert_eq!(van.defeat(), Some(Defeat::LostSeat(other)));
+            // Le bus : rien à signaler, et la partie reste gagnable.
+            assert_eq!(s.lost_after(tap(6)), None);
+            let mut bus = s.clone();
+            bus.tap(6);
+            assert!(matches!(solve_state(&bus, 300_000), Solve::Solved(_)));
+        }
+    }
+
+    /// Mélanger : la couleur de tête passe sur le véhicule libre, la sienne sur le véhicule enfoui ; seul le
+    /// parking change, et chaque taille garde ses couleurs.
+    #[test]
+    fn shuffle_gives_the_head_color_to_a_free_vehicle() {
+        // Une voiture rouge (0) bloquée par une bleue (1) libre ; la file : 4 rouges, puis 4 bleus.
+        let l = LevelDef {
+            w: 3,
+            h: 3,
+            vehicles: vec![v(1, 1, Dir::Up, Kind::Car, 0), v(1, 0, Dir::Left, Kind::Car, 1)],
+            slots: 1,
+            locked: 0,
+            queue: [vec![0; 4], vec![1; 4]].concat(),
+            ..Default::default()
+        };
+        l.validate().unwrap();
+        let s = GameState::new(&l);
+        // Sans mélange, perdu : la bleue prend la seule place.
+        assert_eq!(s.access_order(), vec![1, 0]);
+        let plan = s.shuffle_plan(usize::MAX);
+        assert_eq!(plan, vec![(0, 1), (1, 0)]);
+        let mut t = s.clone();
+        t.set_colors(&plan);
+        t.tap(1);
+        t.board_all();
+        t.tap(0);
+        t.board_all();
+        assert!(t.is_won());
+        // Déjà bien rangé : rien à mélanger.
+        assert!(t.shuffle_plan(usize::MAX).is_empty());
+        // Une voiture garée ne change pas ; une voiture encore au garage non plus.
+        let mut u = s.clone();
+        u.set_colors(&plan);
+        u.tap(1);
+        assert!(u.shuffle_plan(usize::MAX).iter().all(|&(id, _)| u.vehicles[id].state == VState::Lot));
     }
 }
