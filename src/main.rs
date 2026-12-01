@@ -1,6 +1,8 @@
 //! Bouchon ! — application (menus, écrans, boucle principale).
 
+mod clock;
 mod cosmetics;
+mod defi_ui;
 mod gfx;
 mod haptics;
 mod i18n;
@@ -13,6 +15,7 @@ use macroquad::experimental::coroutines::start_coroutine;
 use macroquad::prelude::*;
 
 use bouchon::campaign::{campaign, chapter_of, tutorial_levels, CHAPTER_STARTS};
+use bouchon::defi;
 use bouchon::gen::{endless_params, endless_seed, generate};
 use bouchon::logic::{Dir, GarageDef, Kind, LevelDef, VehicleDef};
 use bouchon::skill::Skill;
@@ -34,6 +37,8 @@ pub struct Ctx {
     pub campaigns: Vec<Vec<LevelDef>>,
     /// Message court affiché dans le menu, et sa durée restante.
     pub toast: Option<(String, f32)>,
+    /// Dernier défi généré (son numéro et son niveau) : « Recommencer » ne le regénère pas.
+    pub defi_cache: Option<(u32, LevelDef)>,
 }
 
 impl Ctx {
@@ -52,6 +57,10 @@ enum Screen {
     Langs,
     Shop(shop::ShopState),
     Play(Box<Play>),
+    /// Le défi du jour : la carte du jour et le calendrier (v0.7).
+    Defi(defi_ui::DefiState),
+    /// Préparation du défi n° `day` : une image s'affiche, puis le niveau se génère.
+    DefiPrep { day: u32, shown: bool },
 }
 
 fn window_conf() -> Conf {
@@ -148,6 +157,30 @@ fn end_tutorial(ctx: &mut Ctx) -> Screen {
     Screen::Menu { t: 0.0 }
 }
 
+/// Le défi n° `day`, joué en Difficile quelle que soit la difficulté choisie. Le niveau est généré une fois
+/// (derrière l'image de préparation), puis gardé pour « Recommencer ».
+fn start_defi(ctx: &mut Ctx, day: u32) -> Screen {
+    let level = match &ctx.defi_cache {
+        Some((d, level)) if *d == day => level.clone(),
+        _ => {
+            let level = defi::level(day);
+            ctx.defi_cache = Some((day, level.clone()));
+            level
+        }
+    };
+    let fails = ctx.save.defi_fails(day);
+    Screen::Play(Box::new(Play::new(level, PlayKind::Defi(day), Skill::Hard, fails, ctx)))
+}
+
+/// Ouvre le défi n° `day` : tout de suite si son niveau est déjà généré, sinon après l'image de préparation.
+fn open_defi(ctx: &mut Ctx, day: u32) -> Screen {
+    if ctx.defi_cache.as_ref().is_some_and(|(d, _)| *d == day) {
+        start_defi(ctx, day)
+    } else {
+        Screen::DefiPrep { day, shown: false }
+    }
+}
+
 fn start_endless(ctx: &mut Ctx, n: u32, fails: u32) -> Screen {
     let skill = ctx.skill();
     let level = generate(&endless_params(n, skill), endless_seed(n, skill));
@@ -203,7 +236,7 @@ async fn main() {
     let music_loader = start_coroutine(Music::load());
     let lang = initial_lang(&save);
     let campaigns = Skill::ALL.iter().map(|&s| campaign(s)).collect();
-    let mut ctx = Ctx { fonts: Fonts { main: font }, audio: Audio::silent(), music: Music::silent(), save, lang, campaigns, toast: None };
+    let mut ctx = Ctx { fonts: Fonts { main: font }, audio: Audio::silent(), music: Music::silent(), save, lang, campaigns, toast: None, defi_cache: None };
     ctx.music.enabled = ctx.save.music;
     let mut audio_ready = false;
     let mut music_ready = false;
@@ -249,6 +282,25 @@ async fn main() {
                     next = Some(Screen::Menu { t: 0.0 });
                 }
             }
+            Screen::Defi(s) => {
+                next = match defi_ui::screen(&mut ctx, s, view, mouse, click) {
+                    Some(defi_ui::DefiNav::Back) => Some(Screen::Menu { t: 0.0 }),
+                    Some(defi_ui::DefiNav::Play(day)) => Some(open_defi(&mut ctx, day)),
+                    None => None,
+                };
+            }
+            Screen::DefiPrep { day, shown } => {
+                // Une image d'abord (la génération peut prendre une fraction de seconde sur un téléphone).
+                play::draw_backdrop(view);
+                let t = tr(ctx.lang, T::DefiPreparing);
+                text_c_outline(&ctx.fonts.main, t, V_W * 0.5, V_H * 0.5, fit_size(&ctx.fonts.main, t, 44.0, 600.0), WHITE, INK);
+                if *shown {
+                    let day = *day;
+                    next = Some(start_defi(&mut ctx, day));
+                } else {
+                    *shown = true;
+                }
+            }
             Screen::Play(p) => {
                 let input = play::PlayInput { pos: mouse, pressed: click.is_some(), released: is_mouse_button_released(MouseButton::Left), down: is_mouse_button_down(MouseButton::Left) };
                 let action = p.update(&mut ctx, input);
@@ -260,7 +312,10 @@ async fn main() {
                     }
                     PlayAction::Home | PlayAction::Skip => {
                         ctx.save.store();
-                        next = Some(Screen::Menu { t: 0.0 });
+                        next = Some(match p.kind {
+                            PlayKind::Defi(day) => Screen::Defi(defi_ui::DefiState::new(&ctx, Some(day))),
+                            _ => Screen::Menu { t: 0.0 },
+                        });
                     }
                     PlayAction::Retry => {
                         let fails = p.fails;
@@ -268,6 +323,7 @@ async fn main() {
                             PlayKind::Campaign(i) => start_campaign(&mut ctx, i, fails),
                             PlayKind::Endless(n) => start_endless(&mut ctx, n, fails),
                             PlayKind::Tutorial(k) => start_tutorial(&mut ctx, k),
+                            PlayKind::Defi(day) => start_defi(&mut ctx, day),
                         });
                     }
                     PlayAction::Next => {
@@ -285,6 +341,7 @@ async fn main() {
                                 start_endless(&mut ctx, n, 0)
                             }
                             PlayKind::Tutorial(k) => start_tutorial(&mut ctx, k + 1),
+                            PlayKind::Defi(day) => Screen::Defi(defi_ui::DefiState::new(&ctx, Some(day))),
                         });
                     }
                 }
@@ -400,13 +457,37 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     let all_done = next.is_none();
     let next_level = next.unwrap_or(n_levels.saturating_sub(1));
     let play_r = Rect::new(150.0, 676.0, 420.0, 110.0);
-    let endless_r = Rect::new(150.0, 808.0, 420.0, 110.0);
+    // La ligne de l'infini est coupée en deux : l'infini et le défi du jour (v0.7).
+    let endless_r = Rect::new(150.0, 808.0, 205.0, 110.0);
+    let defi_r = Rect::new(365.0, 808.0, 205.0, 110.0);
     let levels_r = Rect::new(150.0, 940.0, 205.0, 86.0);
     let shop_r = Rect::new(365.0, 940.0, 205.0, 86.0);
     let sub = if all_done { tr(lang, T::CampaignDone).to_string() } else { fill(tr(lang, T::LevelN), &[&(next_level + 1).to_string()]) };
     big_button(font, play_r, rgb(76, 190, 100), tr(lang, T::Play), &sub, mouse);
     let esub = fill(tr(lang, T::LevelN), &[&ctx.save.endless().to_string()]);
     big_button(font, endless_r, rgb(90, 150, 240), tr(lang, T::Endless), &esub, mouse);
+    // Le défi du jour : son état, ou ce qui l'ouvre (des victoires).
+    let today = defi_ui::today_number();
+    if ctx.save.defi_open() {
+        let d = ctx.save.defi_day(today);
+        match d.filter(|d| d.won()) {
+            Some(d) => {
+                big_button(font, defi_r, rgb(38, 166, 146), tr(lang, T::DefiTitle), " ", mouse);
+                let dy = button_content_dy(pressed_on(defi_r, mouse));
+                for i in 0..3u8 {
+                    icon_star(vec2(defi_r.x + defi_r.w * 0.5 + (i as f32 - 1.0) * 30.0, defi_r.y + defi_r.h * 0.5 + 24.0 + dy), 12.0, if i < d.stars { rgb(255, 214, 64) } else { Color::new(1.0, 1.0, 1.0, 0.45) });
+                }
+            }
+            None => big_button(font, defi_r, rgb(38, 166, 146), tr(lang, T::DefiTitle), &defi_ui::status_text(lang, d), mouse),
+        }
+    } else {
+        button_face(defi_r, rgb(210, 212, 220), false, 30.0);
+        icon_lock(vec2(defi_r.x + 30.0, defi_r.y + 34.0), 30.0, WHITE, 4.0);
+        let t = tr(lang, T::DefiTitle);
+        text_c_outline(font, t, defi_r.x + defi_r.w * 0.5 + 14.0, defi_r.y + 38.0, fit_size(font, t, 30.0, defi_r.w - 70.0), WHITE, rgb(140, 144, 160));
+        let t = fill(tr(lang, T::AfterWins), &[&defi::DEFI_WINS.to_string()]);
+        text_c(font, &t, defi_r.x + defi_r.w * 0.5, defi_r.y + 80.0, fit_size(font, &t, 22.0, defi_r.w - 24.0), WHITE);
+    }
     big_button(font, levels_r, rgb(250, 170, 50), tr(lang, T::Levels), "", mouse);
     big_button(font, shop_r, rgb(236, 90, 120), tr(lang, T::Shop), "", mouse);
     shop::wallet_chip(ctx, V_W - 18.0, 44.0);
@@ -528,6 +609,15 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
         ctx.audio.play(Sfx::Click);
         let n = ctx.save.endless();
         return Some(start_endless(ctx, n, 0));
+    }
+    if defi_r.contains(m) {
+        if !ctx.save.defi_open() {
+            ctx.audio.play(Sfx::NoSlot);
+            ctx.toast = Some((fill(tr(lang, T::AfterWins), &[&defi::DEFI_WINS.to_string()]), 3.0));
+            return None;
+        }
+        ctx.audio.play(Sfx::Click);
+        return Some(Screen::Defi(defi_ui::DefiState::new(ctx, None)));
     }
     if levels_r.contains(m) {
         ctx.audio.play(Sfx::Click);

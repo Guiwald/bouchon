@@ -13,9 +13,18 @@ path = "src/lib.rs"
 name = "bouchon"
 path = "src/main.rs"
 
+# Empreinte des défis du jour, compilée pour le web par scripts/defi_wasm.sh (même niveau en natif et en WASM).
+[[example]]
+name = "defi_empreinte"
+crate-type = ["cdylib"]
+
 [dependencies]
 macroquad = { version = "0.4.16", default-features = false, features = ["audio"] }
 nanoserde = "0.2"
+
+# La date locale du défi du jour (`localtime_r`, src/clock.rs) ; le navigateur la donne par web/bouchon_storage.js.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+libc = "0.2"
 
 # quad-snd (l'audio de macroquad) est copié dans vendor/ pour corriger son backend Android : voir
 # vendor/quad-snd/BOUCHON.md.

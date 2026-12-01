@@ -213,10 +213,7 @@ fn shape(skill: Skill, k: f32, role: Role, garages: usize) -> GenParams {
         colors = colors.saturating_sub(1);
     }
     let colors = colors.clamp(2, if peak { c.max_colors.1 } else { c.max_colors.0 });
-    let mut density = lerp(c.density, k);
-    if role == Role::Breather {
-        density -= 0.1;
-    }
+    let density = shape_density(skill, k, role);
     let long_ratio = lerp(c.long, k);
     let garages = garages.min(c.max_garages);
     let tightness = lerp(c.tightness, k)
@@ -256,6 +253,16 @@ fn shape(skill: Skill, k: f32, role: Role, garages: usize) -> GenParams {
     p
 }
 
+/// Part des cases occupées visée pour une progression `k` et un rôle (une respiration est moins dense).
+fn shape_density(skill: Skill, k: f32, role: Role) -> f32 {
+    let density = lerp(curve(skill).density, unit(k));
+    if role == Role::Breather {
+        density - 0.1
+    } else {
+        density
+    }
+}
+
 /// Bande visée pour la part des parties gagnées par l'anticipateur.
 ///
 /// Facile garde l'ancienne règle : au-delà d'une `tightness` de 0,3, l'anticipateur doit gagner au
@@ -285,8 +292,9 @@ pub fn look_band(skill: Skill, k: f32, role: Role, tightness: f32) -> (f32, f32)
     ((c - half).max(0.02), (c + half).min(1.0))
 }
 
-/// Fixe le nombre de véhicules du parking pour occuper la part `density` des cases.
-fn set_density(p: &mut GenParams, density: f32) {
+/// Fixe le nombre de véhicules du parking pour occuper la part `density` des cases. À rappeler après avoir
+/// changé la grille, les garages ou la part de véhicules longs.
+pub fn set_density(p: &mut GenParams, density: f32) {
     let cells = density * (p.w * p.h) as f32 - (2 * p.garages) as f32;
     let avg_len = 1.0 + p.long_ratio * (1.0 + p.bus_share);
     p.vehicles = (cells / avg_len).max(3.0) as usize;
@@ -353,6 +361,15 @@ pub fn endless_params(n: u32, skill: Skill) -> GenParams {
     }
     set_mechanics(&mut p, skill, mech);
     p
+}
+
+/// Forme du n-ième niveau du mode infini, sans aucune mécanique (ni garage, ni groupes, ni barrières, ni banc),
+/// et la part de cases occupées qu'elle vise. Le défi du jour (v0.7, [`crate::defi`]) part de là. Les paramètres
+/// sont ceux de [`endless_params`] avant les mécaniques et la grande grille des niveaux 45, 55…
+pub fn endless_shape(n: u32, skill: Skill) -> (GenParams, f32) {
+    let n = n.max(1);
+    let (k, r) = (endless_progress(n, skill), role(n, skill));
+    (shape(skill, k, r, 0), shape_density(skill, k, r))
 }
 
 /// Recopie les mécaniques dans les paramètres. En Facile, un niveau à mécanique demande que

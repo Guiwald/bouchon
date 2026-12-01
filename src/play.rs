@@ -2,6 +2,7 @@
 
 use macroquad::prelude::*;
 
+use bouchon::defi::{DEFI_BOOSTERS, DEFI_HINT};
 use bouchon::logic::{Blocker, Cell, Defeat, Dir, GameState, Kind, LevelDef, SitRefusal, TapResult, VState};
 use bouchon::music::{beat_secs, Scene};
 use bouchon::skill::Skill;
@@ -9,7 +10,8 @@ use bouchon::solver::{shuffle_choice, solve_state, Move, Solve};
 
 use crate::gfx::*;
 use crate::i18n::{fill, tr, Lang, T};
-use crate::save::{WinGift, BOOSTERS, BOOSTER_UNLOCK};
+use crate::defi_ui::SharePanel;
+use crate::save::{WinGift, AID_BOOSTER, AID_HINT, AID_UNDO, BOOSTERS, BOOSTER_UNLOCK};
 use crate::sfx::Sfx;
 use crate::Ctx;
 
@@ -370,6 +372,8 @@ pub enum PlayKind {
     Endless(u32),
     /// Écran du tutoriel (`bouchon::campaign::tutorial_levels`), joué à part des campagnes.
     Tutorial(usize),
+    /// Défi du jour n° `day` (v0.7).
+    Defi(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -506,6 +510,12 @@ pub struct Play {
     warn: Option<Warn>,
     /// Bonus qui sauvent la partie perdue, calculés une fois au moment de la défaite.
     rescue_ok: [bool; BOOSTERS],
+    /// Défi du jour : un essai est en cours (il a compté à son premier coup ; une défaite le termine).
+    attempt_open: bool,
+    /// Défi du jour : cette victoire est la première du jour, au premier essai.
+    defi_first: bool,
+    /// Défi du jour : le texte de partage montré (et copié).
+    share: Option<SharePanel>,
 }
 
 impl Play {
@@ -567,6 +577,9 @@ impl Play {
             hint_pulse: 0.0,
             warn: None,
             rescue_ok: [false; BOOSTERS],
+            attempt_open: false,
+            defi_first: false,
+            share: None,
         };
         let bs = p.st.barrier_states();
         p.barrier_shake = vec![0.0; bs.len()];
@@ -613,6 +626,12 @@ impl Play {
             };
             self.tutorial = k == 0;
             self.banner = Some((tr(ctx.lang, text).into(), life));
+            return;
+        }
+        if let PlayKind::Defi(day) = self.kind {
+            if ctx.save.defi_day(day).is_some_and(|d| d.won()) {
+                self.banner = Some((tr(ctx.lang, T::DefiPractice).into(), 5.0));
+            }
             return;
         }
         let PlayKind::Campaign(_) = self.kind else { return };
@@ -675,7 +694,8 @@ impl Play {
     /// Présente, une seule fois, chaque bonus débloqué (pas pendant le tutoriel), au début du niveau qui
     /// suit son déblocage.
     fn booster_intro(&mut self, ctx: &mut Ctx) {
-        if self.in_tutorial() {
+        // Pas dans le défi, où la plupart des bonus ne servent pas : la carte viendra au niveau suivant.
+        if self.in_tutorial() || self.is_defi() {
             return;
         }
         for b in 0..BOOSTERS {
@@ -755,6 +775,9 @@ impl Play {
             *p = (*p - dt).max(0.0);
         }
         self.hint_pulse = (self.hint_pulse - dt).max(0.0);
+        if let Some(p) = &mut self.share {
+            p.t += dt;
+        }
         if let Some(t) = &mut self.hint_card {
             *t += dt;
         }
@@ -868,6 +891,11 @@ impl Play {
                             PlayKind::Campaign(i) => ctx.save.campaign_won(i, self.stars),
                             PlayKind::Endless(n) if n > 0 => ctx.save.endless_won(n, self.stars),
                             PlayKind::Endless(_) | PlayKind::Tutorial(_) => 0,
+                            PlayKind::Defi(day) => {
+                                let (gain, first) = ctx.save.defi_won(day, self.stars, self.aids(), &bouchon::defi::code(&self.level));
+                                self.defi_first = first && ctx.save.defi_day(day).is_some_and(|d| d.first_try());
+                                gain
+                            }
                         };
                         if !matches!(self.kind, PlayKind::Endless(0) | PlayKind::Tutorial(_)) {
                             self.gift = ctx.save.record_win();
@@ -877,6 +905,8 @@ impl Play {
                         ctx.save.buzz(90);
                     } else {
                         self.outcome = Some(Outcome::Lost);
+                        // Défi : la défaite termine l'essai ; « Reprendre là » ou un bonus en commencent un autre.
+                        self.attempt_open = false;
                         self.no_return = self.find_no_return();
                         self.rescue_ok = self.compute_rescue();
                         self.warn = None;
@@ -903,6 +933,33 @@ impl Play {
         matches!(self.kind, PlayKind::Tutorial(_))
     }
 
+    /// Un défi du jour.
+    pub fn is_defi(&self) -> bool {
+        matches!(self.kind, PlayKind::Defi(_))
+    }
+
+    /// Le bonus `b` est-il permis ici ? Dans le défi, seulement ceux de `DEFI_BOOSTERS` (Annuler).
+    fn allowed(&self, b: usize) -> bool {
+        !self.is_defi() || DEFI_BOOSTERS[b]
+    }
+
+    /// Défi du jour : un coup est joué. Au premier coup d'un essai, l'essai compte, et s'écrit tout de suite :
+    /// fermer l'appli avant de perdre ne rend pas un essai gratuit.
+    fn began(&mut self, ctx: &mut Ctx) {
+        if let PlayKind::Defi(day) = self.kind {
+            if !self.attempt_open {
+                self.attempt_open = true;
+                ctx.save.defi_attempt(day);
+                ctx.save.store();
+            }
+        }
+    }
+
+    /// Aides de la partie, notées avec le résultat du défi.
+    fn aids(&self) -> u8 {
+        (self.undone as u8 * AID_UNDO) | (self.hint_taken as u8 * AID_HINT) | (self.boosted as u8 * AID_BOOSTER)
+    }
+
     /// Étoiles encore possibles : 1 après + Place, l'Aimant, la Grue ou Mélanger ; 2 après une annulation
     /// ou si le par a été dépassé ; `HINT_MAX_STARS` au plus après l'indice ; sinon 3.
     fn potential_stars(&self) -> u8 {
@@ -922,10 +979,18 @@ impl Play {
     /// L'indice du siège perdu est proposé : dans les niveaux à groupes (sans groupes, aucun siège ne se
     /// perd), hors du tutoriel, et en Expert si `HINT_IN_EXPERT`.
     fn hint_offered(&self) -> bool {
-        !self.in_tutorial() && self.st.is_grouped() && (HINT_IN_EXPERT || self.skill != Skill::Expert)
+        !self.in_tutorial() && self.st.is_grouped() && (HINT_IN_EXPERT || self.skill != Skill::Expert) && (DEFI_HINT || !self.is_defi())
     }
 
     fn click(&mut self, ctx: &mut Ctx, m: Vec2) -> Option<PlayAction> {
+        // Le texte de partage du défi : un toucher le ferme.
+        if let Some(p) = &self.share {
+            if p.t > 0.3 {
+                ctx.audio.play(Sfx::Click);
+                self.share = None;
+            }
+            return None;
+        }
         // Carte d'un nouveau bonus : seul son bouton répond.
         if let Some(b) = self.intro_card {
             if self.card_t > 0.4 && card_button_rect().contains(m) {
@@ -986,6 +1051,11 @@ impl Play {
                 Outcome::Won => {
                     if r1.contains(m) {
                         ctx.audio.play(Sfx::Click);
+                        // Défi : « Partager » copie le texte et le montre.
+                        if let PlayKind::Defi(day) = self.kind {
+                            self.share = crate::defi_ui::share_panel(ctx, day, &self.level);
+                            return None;
+                        }
                         return Some(PlayAction::Next);
                     }
                     if r2.contains(m) {
@@ -1172,6 +1242,7 @@ impl Play {
         match self.st.sit() {
             Ok(person) => {
                 self.warn = None;
+                self.began(ctx);
                 self.undo.push(before);
                 if self.undo.len() > 60 {
                     self.undo.remove(0);
@@ -1311,6 +1382,7 @@ impl Play {
                 self.measure_peak(&before, Pending::Tap(id));
                 let slot = self.slot_on_screen(id, slot);
                 ctx.save.buzz(15);
+                self.began(ctx);
                 self.undo.push(before);
                 if self.undo.len() > 60 {
                     self.undo.remove(0);
@@ -1479,7 +1551,7 @@ impl Play {
         if self.in_tutorial() {
             return None;
         }
-        let has = |b: usize| ctx.save.booster_unlocked(b) && ctx.save.boosters[b] > 0;
+        let has = |b: usize| self.allowed(b) && ctx.save.booster_unlocked(b) && ctx.save.boosters[b] > 0;
         [B_SLOT, B_MAGNET, B_CRANE, B_UNDO].into_iter().find(|&b| self.rescue_ok[b] && has(b))
     }
 
@@ -1542,6 +1614,8 @@ impl Play {
             ctx.audio.play(Sfx::NoSlot);
             return;
         }
+        // Défi : la défaite a terminé l'essai ; on en commence un nouveau.
+        self.began(ctx);
         if self.resume_paid() {
             ctx.save.boosters[B_UNDO] -= 1;
             ctx.save.store();
@@ -1565,6 +1639,7 @@ impl Play {
 
     fn booster_available(&self, ctx: &Ctx, b: usize) -> bool {
         !self.st.is_won()
+            && self.allowed(b)
             && ctx.save.booster_unlocked(b)
             && ctx.save.boosters[b] > 0
             && match b {
@@ -1582,7 +1657,9 @@ impl Play {
             return true;
         }
         ctx.audio.play(Sfx::NoSlot);
-        if !ctx.save.booster_unlocked(b) {
+        if !self.allowed(b) {
+            self.banner = Some((tr(ctx.lang, T::DefiNotAllowed).into(), 3.0));
+        } else if !ctx.save.booster_unlocked(b) {
             self.banner = Some((fill(tr(ctx.lang, T::BoosterLocked), &[&BOOSTER_UNLOCK[b].to_string()]), 3.0));
         } else if ctx.save.boosters[b] == 0 {
             self.banner = Some((tr(ctx.lang, T::NoBooster).into(), 3.0));
@@ -1654,6 +1731,7 @@ impl Play {
 
     /// Prend une charge du bonus `b`, et la note pour les étoiles.
     fn spend(&mut self, ctx: &mut Ctx, b: usize) {
+        self.began(ctx);
         ctx.save.boosters[b] = ctx.save.boosters[b].saturating_sub(1);
         ctx.save.store();
         if b == B_UNDO {
@@ -2150,6 +2228,9 @@ impl Play {
         if let Some(o) = self.outcome {
             self.draw_outcome(ctx, o);
         }
+        if let Some(p) = &self.share {
+            p.draw(ctx);
+        }
         if self.time < 0.3 {
             let a = 1.0 - ease_in_out(self.time / 0.3);
             draw_rectangle(view.x, view.y, view.w, view.h, alpha(grass(), a));
@@ -2637,6 +2718,7 @@ impl Play {
             PlayKind::Campaign(i) => fill(tr(ctx.lang, T::LevelN), &[&(i + 1).to_string()]),
             PlayKind::Endless(n) => fill(tr(ctx.lang, T::EndlessN), &[&n.to_string()]),
             PlayKind::Tutorial(k) => format!("{} {}/{}", tr(ctx.lang, T::Tutorial), k + 1, bouchon::campaign::tutorial_levels().len()),
+            PlayKind::Defi(day) => fill(tr(ctx.lang, T::DefiN), &[&day.to_string()]),
         };
         // Le titre laisse la place à l'ampoule de l'indice.
         let title_w = if self.hint_offered() { 340.0 } else { 440.0 };
@@ -2690,6 +2772,12 @@ impl Play {
             if self.booster_pulse[b] > 0.0 {
                 let k = self.booster_pulse[b].min(1.0) * (0.6 + 0.4 * (self.time * 7.0).sin());
                 rrect(r.x - 8.0, r.y - 8.0, r.w + 16.0, r.h + 16.0, 28.0, Color::new(1.0, 0.92, 0.35, 0.75 * k));
+            }
+            if !self.allowed(b) {
+                // Défi : un bonus qui n'y est pas permis, grisé et barré, sans sa réserve.
+                draw_booster_face(ctx, r, b, rgb(188, 190, 200), false);
+                draw_line(r.x + 16.0, r.y + r.h - 12.0, r.x + r.w - 16.0, r.y + 12.0, 6.0, Color::new(0.22, 0.24, 0.32, 0.75));
+                continue;
             }
             if !ctx.save.booster_unlocked(b) {
                 // Pas encore débloqué : cadenas et progression (victoires / seuil).
@@ -2900,14 +2988,33 @@ impl Play {
                     WinGift::Star => Some((tr(ctx.lang, T::ReserveStar).to_string(), rgb(214, 128, 20))),
                     WinGift::None => None,
                 };
+                // Défi : le premier essai (et son étoile), ou l'essai de la première victoire ; le code du niveau.
+                let defi = match self.kind {
+                    PlayKind::Defi(day) => ctx.save.defi_day(day).map(|d| {
+                        if self.defi_first {
+                            fill(tr(ctx.lang, T::DefiFirstTryBonus), &[&bouchon::defi::DEFI_FIRST_TRY_STARS.to_string()])
+                        } else if d.first_try() {
+                            tr(ctx.lang, T::DefiFirstTry).to_string()
+                        } else {
+                            fill(tr(ctx.lang, T::DefiWonIn), &[&d.won_at.to_string()])
+                        }
+                    }),
+                    _ => None,
+                };
+                let gift_y = if defi.is_some() { cy + 330.0 } else { cy + 316.0 };
+                if let Some(t) = &defi {
+                    text_c(font, t, V_W * 0.5, cy + 296.0, fit_size(font, t, 26.0, 480.0), rgb(40, 120, 60));
+                    let code = fill(tr(ctx.lang, T::DefiCode), &[&bouchon::defi::code(&self.level)]);
+                    text_c(font, &code, V_W * 0.5, cy + 556.0, 20.0, shade(INK, 1.8));
+                }
                 if let Some((t, col)) = gift {
-                    text_c(font, &t, V_W * 0.5, cy + 316.0, fit_size(font, &t, 26.0, 480.0), col);
+                    text_c(font, &t, V_W * 0.5, gift_y, fit_size(font, &t, 26.0, 480.0), col);
                 }
                 button_face(r1, rgb(76, 190, 100), false, 26.0);
-                let t = tr(ctx.lang, T::Next);
+                let t = tr(ctx.lang, if self.is_defi() { T::DefiShare } else { T::Next });
                 text_c_outline(font, t, r1.x + r1.w * 0.5, r1.y + r1.h * 0.5 - 7.0, fit_size(font, t, 36.0, r1.w - 30.0), WHITE, rgb(40, 120, 60));
                 button_face(r2, rgb(150, 160, 190), false, 26.0);
-                let t = tr(ctx.lang, T::Menu);
+                let t = tr(ctx.lang, if self.is_defi() { T::DefiCalendar } else { T::Menu });
                 text_c_outline(font, t, r2.x + r2.w * 0.5, r2.y + r2.h * 0.5 - 7.0, fit_size(font, t, 30.0, r2.w - 30.0), WHITE, rgb(80, 90, 120));
                 button_face(r3, rgb(90, 150, 240), false, 26.0);
                 let t = tr(ctx.lang, T::Replay);

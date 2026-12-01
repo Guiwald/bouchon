@@ -1,6 +1,7 @@
 //! Sauvegarde de la progression : localStorage sur le web, un fichier JSON ailleurs.
 
 use bouchon::campaign::CAMPAIGN_VERSION;
+use bouchon::defi::{DEFI_FIRST_TRY_STARS, DEFI_VERSION, DEFI_WINS};
 use bouchon::skill::Skill;
 
 const SKILLS: usize = Skill::COUNT;
@@ -71,6 +72,62 @@ pub struct SaveData {
     /// Par difficulté : progression dans le chapitre 3 (v0.5 ; index du niveau suivant, 60 au départ).
     #[nserde(default)]
     pub unlocked3: Vec<u32>,
+    /// Défi du jour (v0.7) : un résultat par jour joué, dans l'ordre des numéros.
+    #[nserde(default)]
+    pub defi: Vec<DefiDay>,
+}
+
+/// Résultat du défi d'un jour (v0.7, `docs/idees/defi_du_jour.md`, §5).
+#[derive(Clone, Debug, Default, PartialEq, SerJson, DeJson)]
+pub struct DefiDay {
+    /// Numéro du défi (le n° 1 est le 01/12/2026).
+    pub day: u32,
+    /// Essais commencés : un essai compte dès son premier coup.
+    #[nserde(default)]
+    pub tries: u32,
+    /// Essai de la première victoire (0 : pas encore réussi).
+    #[nserde(default)]
+    pub won_at: u32,
+    /// Étoiles de la première victoire (le résultat officiel, celui du partage).
+    #[nserde(default)]
+    pub first_stars: u8,
+    /// Meilleures étoiles (l'entraînement peut les améliorer).
+    #[nserde(default)]
+    pub stars: u8,
+    /// Aides de la première victoire : [`AID_UNDO`], [`AID_HINT`], [`AID_BOOSTER`].
+    #[nserde(default)]
+    pub aids: u8,
+    /// `DEFI_VERSION` du niveau de la première victoire.
+    #[nserde(default)]
+    pub ver: u32,
+    /// Code court du niveau de la première victoire (`bouchon::defi::code`), repris par le partage.
+    #[nserde(default)]
+    pub code: String,
+}
+
+/// Aides d'une victoire au défi : Annuler ou « Reprendre là », l'indice du siège perdu, un bonus fort.
+pub const AID_UNDO: u8 = 1;
+pub const AID_HINT: u8 = 2;
+pub const AID_BOOSTER: u8 = 4;
+
+impl DefiDay {
+    pub fn won(&self) -> bool {
+        self.won_at > 0
+    }
+
+    /// Réussi au premier essai.
+    pub fn first_try(&self) -> bool {
+        self.won_at == 1
+    }
+
+    /// Étoiles déjà payées pour ce jour : les meilleures, plus celles du premier essai.
+    fn paid(&self) -> u32 {
+        if self.won() {
+            self.stars as u32 + if self.first_try() { DEFI_FIRST_TRY_STARS } else { 0 }
+        } else {
+            0
+        }
+    }
 }
 
 /// Niveaux du chapitre 1 ; le chapitre 2 suit.
@@ -141,6 +198,7 @@ impl Default for SaveData {
             music: true,
             music_init: true,
             unlocked3: vec![CHAPTER2_END as u32; SKILLS],
+            defi: Vec::new(),
         }
     }
 }
@@ -348,6 +406,68 @@ impl SaveData {
         self.star_wallet += n;
         self.stars_earned += n;
         n
+    }
+
+    /// Le défi du jour est-il ouvert ? Il faut [`DEFI_WINS`] victoires.
+    pub fn defi_open(&self) -> bool {
+        self.wins >= DEFI_WINS
+    }
+
+    /// Résultat du défi n° `day`, s'il a été joué.
+    pub fn defi_day(&self, day: u32) -> Option<&DefiDay> {
+        self.defi.binary_search_by_key(&day, |d| d.day).ok().map(|i| &self.defi[i])
+    }
+
+    fn defi_mut(&mut self, day: u32) -> &mut DefiDay {
+        let i = match self.defi.binary_search_by_key(&day, |d| d.day) {
+            Ok(i) => i,
+            Err(i) => {
+                self.defi.insert(i, DefiDay { day, ..Default::default() });
+                i
+            }
+        };
+        &mut self.defi[i]
+    }
+
+    /// Un essai du défi n° `day` commence (son premier coup). Après la première victoire, c'est de
+    /// l'entraînement : rien ne change.
+    pub fn defi_attempt(&mut self, day: u32) {
+        let d = self.defi_mut(day);
+        if !d.won() {
+            d.tries += 1;
+        }
+    }
+
+    /// Essais perdus du défi n° `day` avant celui qui commence (0 une fois réussi) : ils règlent le coup de
+    /// pouce gradué.
+    pub fn defi_fails(&self, day: u32) -> u32 {
+        self.defi_day(day).filter(|d| !d.won()).map_or(0, |d| d.tries)
+    }
+
+    /// Défi n° `day` gagné avec `stars` étoiles et les aides `aids`. La première victoire fixe le résultat
+    /// officiel ; ensuite, seules les meilleures étoiles bougent. Seule l'amélioration paie, une fois par jour,
+    /// plus [`DEFI_FIRST_TRY_STARS`] au premier essai. Renvoie les étoiles gagnées, et si c'est la première
+    /// victoire du jour.
+    pub fn defi_won(&mut self, day: u32, stars: u8, aids: u8, code: &str) -> (u32, bool) {
+        let d = self.defi_mut(day);
+        let before = d.paid();
+        let first = !d.won();
+        if first {
+            d.won_at = d.tries.max(1);
+            d.tries = d.won_at;
+            d.first_stars = stars;
+            d.aids = aids;
+            d.ver = DEFI_VERSION;
+            d.code = code.to_string();
+        }
+        d.stars = d.stars.max(stars);
+        let gain = d.paid() - before;
+        (self.add_stars(gain), first)
+    }
+
+    /// Défis réussis parmi les n° `from` à `to`.
+    pub fn defi_won_between(&self, from: u32, to: u32) -> u32 {
+        self.defi.iter().filter(|d| d.day >= from && d.day <= to && d.won()).count() as u32
     }
 
     /// Une difficulté est-elle ouverte ? Expert demande `EXPERT_STARS` étoiles gagnées.
@@ -578,7 +698,7 @@ mod tests {
             // Elle a joué : le tutoriel est marqué comme vu (v0.4.1).
             // 14 victoires : la Grue (18) et Mélanger (25) ne sont pas encore débloqués (v0.6).
             let base = old.strip_suffix('}').unwrap().replace(r#"["tap","bonus_undo"]"#, r#"["tap","bonus_undo","tuto"]"#).replace(r#""boosters":[5,5,4]"#, r#""boosters":[5,5,4,0,0]"#);
-            assert_eq!(s.serialize_json(), format!(r#"{base},"music":{sound},"music_init":true,"unlocked3":[60,60,60,60]}}"#));
+            assert_eq!(s.serialize_json(), format!(r#"{base},"music":{sound},"music_init":true,"unlocked3":[60,60,60,60],"defi":[]}}"#));
             // Ce qui compte, lu par le jeu.
             assert_eq!((s.sk(), s.unlocked(), s.endless(), s.wins, s.star_wallet, s.stars_earned), (2, 12, 3, 14, 39, 42));
             assert_eq!((s.level_stars(1), s.boosters.clone(), s.owned.len()), (3, vec![5, 5, 4, 0, 0], 2));
@@ -600,7 +720,7 @@ mod tests {
         let mut s = SaveData::deserialize_json(v042).expect("sauvegarde v0.4.2 illisible");
         s.upgrade();
         let base = v042.strip_suffix('}').unwrap().replace(r#""boosters":[5,5,4]"#, r#""boosters":[5,5,4,2,2]"#);
-        assert_eq!(s.serialize_json(), format!(r#"{base},"unlocked3":[60,60,60,60]}}"#));
+        assert_eq!(s.serialize_json(), format!(r#"{base},"unlocked3":[60,60,60,60],"defi":[]}}"#));
         let old = SaveData::deserialize_json(v042).unwrap();
         // Réglages, porte-monnaie, bonus, cosmétiques, conseils.
         assert_eq!((s.sk(), s.lang.as_str(), s.sound, s.symbols, s.fast, s.music, s.no_vibrate), (1, "fr", true, false, true, false, false));
@@ -634,6 +754,73 @@ mod tests {
         let mut again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
         assert!(!again.upgrade());
         assert_eq!(again.serialize_json(), s.serialize_json());
+    }
+
+    /// Une sauvegarde de la v0.6.0, produite par son code (`testdata/README.md`), se charge sans rien perdre : la
+    /// sauvegarde à jour est la même, avec la liste des défis (vide) ajoutée à la fin. Rien d'autre ne bouge :
+    /// réglages, porte-monnaie, les cinq bonus, cosmétiques, conseils, progression, mode infini.
+    #[test]
+    fn v060_save_loads_without_loss() {
+        let v060 = include_str!("../testdata/save_v0.6.0.json").trim();
+        let mut s = SaveData::deserialize_json(v060).expect("sauvegarde v0.6.0 illisible");
+        assert!(!s.upgrade(), "rien à mettre à jour");
+        assert_eq!(s.serialize_json(), format!(r#"{},"defi":[]}}"#, v060.strip_suffix('}').unwrap()));
+        let old = SaveData::deserialize_json(v060).unwrap();
+        assert_eq!((s.sk(), s.lang.as_str(), s.sound, s.symbols, s.fast, s.music, s.no_vibrate), (3, "fr", true, false, true, false, true));
+        assert_eq!((s.wins, s.star_wallet, s.stars_earned, s.boosters.clone()), (160, 493, 379, vec![3, 2, 5, 5, 3]));
+        assert_eq!((s.owned.clone(), s.equipped.clone(), s.hints.len()), (old.owned.clone(), old.equipped.clone(), 14));
+        assert!(s.seen("hint") && s.seen("bonus_crane") && s.seen("bonus_shuffle") && s.skill_open(Skill::Expert.index()));
+        for sk in 0..SKILLS {
+            s.skill = sk as u8;
+            for i in 0..80 {
+                assert_eq!((s.is_done(i), s.level_stars(i)), (old.done[sk].get(i) == Some(&true), old.stars[sk].get(i).copied().unwrap_or(0)), "{sk} {i}");
+            }
+            assert_eq!((s.endless(), s.unlocked(), s.endless_best[sk]), (old.endless[sk], old.unlocked[sk], old.endless_best[sk]));
+            assert_eq!((s.unlocked2[sk], s.unlocked3[sk]), (old.unlocked2[sk], old.unlocked3[sk]));
+        }
+        // 160 victoires : le défi est ouvert, encore vierge.
+        assert!(s.defi_open() && s.defi.is_empty() && s.defi_day(1).is_none());
+        // Enregistrée puis relue : plus rien ne bouge.
+        let mut again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
+        assert!(!again.upgrade());
+        assert_eq!(again.serialize_json(), s.serialize_json());
+    }
+
+    /// Le défi : un essai compte dès son premier coup ; la première victoire fixe le résultat officiel ; seule
+    /// l'amélioration paie, une fois par jour, plus une étoile au premier essai.
+    #[test]
+    fn defi_attempts_and_stars() {
+        let mut s = SaveData::default();
+        assert!(!s.defi_open());
+        s.wins = DEFI_WINS;
+        assert!(s.defi_open());
+        // Jour 3 : réussi du premier coup avec 2 étoiles (2 + 1), puis 3 étoiles à l'entraînement (+ 1).
+        s.defi_attempt(3);
+        assert_eq!(s.defi_won(3, 2, AID_UNDO, "a3f9"), (2 + DEFI_FIRST_TRY_STARS, true));
+        s.defi_attempt(3);
+        assert_eq!(s.defi_won(3, 3, 0, "a3f9"), (1, false));
+        assert_eq!(s.defi_won(3, 3, 0, "a3f9"), (0, false));
+        let d = s.defi_day(3).unwrap();
+        assert_eq!((d.tries, d.won_at, d.first_stars, d.stars, d.aids, d.ver, d.code.as_str()), (1, 1, 2, 3, AID_UNDO, DEFI_VERSION, "a3f9"));
+        assert!(d.first_try() && d.won());
+        // Jour 1 : deux essais perdus (le coup de pouce les compte), réussi au troisième avec 3 étoiles.
+        for _ in 0..2 {
+            s.defi_attempt(1);
+        }
+        assert_eq!(s.defi_fails(1), 2);
+        s.defi_attempt(1);
+        assert_eq!(s.defi_won(1, 3, 0, "0b12"), (3, true));
+        assert_eq!(s.defi_fails(1), 0);
+        let d = s.defi_day(1).unwrap();
+        assert_eq!((d.tries, d.won_at, d.first_try()), (3, 3, false));
+        // Les jours restent rangés ; le compte des réussites.
+        s.defi_attempt(2);
+        assert_eq!(s.defi.iter().map(|d| d.day).collect::<Vec<_>>(), vec![1, 2, 3]);
+        assert_eq!(s.defi_won_between(1, 31), 2);
+        assert_eq!((s.star_wallet, s.stars_earned), (2 + DEFI_FIRST_TRY_STARS + 1 + 3, 2 + DEFI_FIRST_TRY_STARS + 1 + 3));
+        // Aller et retour JSON.
+        let again = SaveData::deserialize_json(&s.serialize_json()).unwrap();
+        assert_eq!(again.defi, s.defi);
     }
 
     /// Le chapitre 3 a sa propre progression : un niveau gagné n'ouvre que le suivant du chapitre 3.
@@ -716,7 +903,7 @@ mod tests {
         let v050 = include_str!("../testdata/save_v0.5.0.json").trim();
         let mut s = SaveData::deserialize_json(v050).expect("sauvegarde v0.5.0 illisible");
         assert!(s.upgrade());
-        let expected = v050.replace(r#""boosters":[3,2,5]"#, r#""boosters":[3,2,5,2,2]"#);
+        let expected = format!(r#"{},"defi":[]}}"#, v050.replace(r#""boosters":[3,2,5]"#, r#""boosters":[3,2,5,2,2]"#).strip_suffix('}').unwrap());
         assert_eq!(s.serialize_json(), expected);
         let old = SaveData::deserialize_json(v050).unwrap();
         // Réglages, porte-monnaie, bonus, cosmétiques, conseils.

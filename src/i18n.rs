@@ -174,11 +174,42 @@ pub enum T {
     HintAgain,
     SeatLost,
     SeatsLost,
+    DefiTitle,
+    DefiN,
+    DefiToPlay,
+    DefiTries,
+    DefiTriesOne,
+    DefiIntro,
+    DefiFirstTry,
+    DefiWonIn,
+    DefiShareFirst,
+    DefiShareTries,
+    DefiMonthCount,
+    DefiPreparing,
+    DefiShare,
+    DefiCopied,
+    DefiNotCopied,
+    DefiCalendar,
+    DefiNotAllowed,
+    DefiFirstTryBonus,
+    DefiPractice,
+    DefiCode,
+    Months,
+    Weekdays,
+    ModPlace,
+    ModBench,
+    ModBarriers,
+    ModGroups,
+    ModGarages,
+    ModBuses,
+    ModCars,
+    ModBigLot,
+    ModSmallLot,
 }
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 112] = [
+    pub const ALL: [T; 143] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -291,7 +322,50 @@ impl T {
         T::HintAgain,
         T::SeatLost,
         T::SeatsLost,
+        T::DefiTitle,
+        T::DefiN,
+        T::DefiToPlay,
+        T::DefiTries,
+        T::DefiTriesOne,
+        T::DefiIntro,
+        T::DefiFirstTry,
+        T::DefiWonIn,
+        T::DefiShareFirst,
+        T::DefiShareTries,
+        T::DefiMonthCount,
+        T::DefiPreparing,
+        T::DefiShare,
+        T::DefiCopied,
+        T::DefiNotCopied,
+        T::DefiCalendar,
+        T::DefiNotAllowed,
+        T::DefiFirstTryBonus,
+        T::DefiPractice,
+        T::DefiCode,
+        T::Months,
+        T::Weekdays,
+        T::ModPlace,
+        T::ModBench,
+        T::ModBarriers,
+        T::ModGroups,
+        T::ModGarages,
+        T::ModBuses,
+        T::ModCars,
+        T::ModBigLot,
+        T::ModSmallLot,
     ];
+}
+
+/// Nom du mois `m` (1 à 12), avec une majuscule (titre du calendrier).
+pub fn month_name(lang: Lang, m: u32) -> String {
+    let name = tr(lang, T::Months).split(',').nth(m.clamp(1, 12) as usize - 1).unwrap_or("");
+    let mut c = name.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// Initiales des jours de la semaine, du lundi au dimanche.
+pub fn weekday_initials(lang: Lang) -> Vec<&'static str> {
+    tr(lang, T::Weekdays).split(',').collect()
 }
 
 /// Remplace les `{}` successifs par les arguments.
@@ -1093,6 +1167,223 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (HintFirst, Es) => "Una ayudita: empieza por el vehículo que brilla.",
         (HintFirst, Va) => "Una ajudeta: comença pel vehicle que brilla.",
         (HintFirst, Ga) => "Cúnamh beag: tosaigh leis an bhfeithicil atá ag lonrú.",
+
+        (DefiTitle, Fr) => "Défi du jour",
+        (DefiTitle, En) => "Daily challenge",
+        (DefiTitle, It) => "Sfida del giorno",
+        (DefiTitle, Es) => "Reto del día",
+        (DefiTitle, Va) => "Repte del dia",
+        (DefiTitle, Ga) => "Dúshlán an lae",
+
+        (DefiN, Fr) => "Défi n° {}",
+        (DefiN, En) => "Challenge #{}",
+        (DefiN, It) => "Sfida n. {}",
+        (DefiN, Es) => "Reto n.º {}",
+        (DefiN, Va) => "Repte núm. {}",
+        (DefiN, Ga) => "Dúshlán uimh. {}",
+
+        (DefiToPlay, Fr) => "À jouer",
+        (DefiToPlay, En) => "To play",
+        (DefiToPlay, It) => "Da giocare",
+        (DefiToPlay, Es) => "Por jugar",
+        (DefiToPlay, Va) => "Per jugar",
+        (DefiToPlay, Ga) => "Le himirt",
+
+        (DefiTries, Fr) => "{} essais",
+        (DefiTries, En) => "{} tries",
+        (DefiTries, It) => "{} tentativi",
+        (DefiTries, Es) => "{} intentos",
+        (DefiTries, Va) => "{} intents",
+        (DefiTries, Ga) => "{} iarracht",
+
+        (DefiTriesOne, Fr) => "1 essai",
+        (DefiTriesOne, En) => "1 try",
+        (DefiTriesOne, It) => "1 tentativo",
+        (DefiTriesOne, Es) => "1 intento",
+        (DefiTriesOne, Va) => "1 intent",
+        (DefiTriesOne, Ga) => "1 iarracht",
+
+        (DefiIntro, Fr) => "Un niveau par jour, le même pour tout le monde. Essais illimités : c'est ton premier essai qui compte.",
+        (DefiIntro, En) => "One level a day, the same for everyone. Unlimited tries: your first try is the one that counts.",
+        (DefiIntro, It) => "Un livello al giorno, uguale per tutti. Tentativi illimitati: conta il tuo primo tentativo.",
+        (DefiIntro, Es) => "Un nivel al día, el mismo para todos. Intentos ilimitados: cuenta tu primer intento.",
+        (DefiIntro, Va) => "Un nivell al dia, el mateix per a tothom. Intents il·limitats: compta el teu primer intent.",
+        (DefiIntro, Ga) => "Leibhéal amháin sa lá, an ceann céanna do chách. Iarrachtaí gan teorainn: is í do chéad iarracht a chomhairtear.",
+
+        (DefiFirstTry, Fr) => "Réussi du premier coup !",
+        (DefiFirstTry, En) => "Done on the first try!",
+        (DefiFirstTry, It) => "Riuscito al primo colpo!",
+        (DefiFirstTry, Es) => "¡Conseguido a la primera!",
+        (DefiFirstTry, Va) => "Aconseguit a la primera!",
+        (DefiFirstTry, Ga) => "Déanta ar an gcéad iarracht!",
+
+        (DefiWonIn, Fr) => "Réussi en {} essais",
+        (DefiWonIn, En) => "Done in {} tries",
+        (DefiWonIn, It) => "Riuscito in {} tentativi",
+        (DefiWonIn, Es) => "Conseguido en {} intentos",
+        (DefiWonIn, Va) => "Aconseguit en {} intents",
+        (DefiWonIn, Ga) => "Déanta i {} iarracht",
+
+        (DefiShareFirst, Fr) => "du premier coup",
+        (DefiShareFirst, En) => "on the first try",
+        (DefiShareFirst, It) => "al primo colpo",
+        (DefiShareFirst, Es) => "a la primera",
+        (DefiShareFirst, Va) => "a la primera",
+        (DefiShareFirst, Ga) => "ar an gcéad iarracht",
+
+        (DefiShareTries, Fr) => "en {} essais",
+        (DefiShareTries, En) => "in {} tries",
+        (DefiShareTries, It) => "in {} tentativi",
+        (DefiShareTries, Es) => "en {} intentos",
+        (DefiShareTries, Va) => "en {} intents",
+        (DefiShareTries, Ga) => "i {} iarracht",
+
+        (DefiMonthCount, Fr) => "Réussis : {} sur {}",
+        (DefiMonthCount, En) => "Done: {} of {}",
+        (DefiMonthCount, It) => "Riusciti: {} su {}",
+        (DefiMonthCount, Es) => "Conseguidos: {} de {}",
+        (DefiMonthCount, Va) => "Aconseguits: {} de {}",
+        (DefiMonthCount, Ga) => "Déanta: {} as {}",
+
+        (DefiPreparing, Fr) => "Préparation du défi…",
+        (DefiPreparing, En) => "Preparing the challenge…",
+        (DefiPreparing, It) => "Preparazione della sfida…",
+        (DefiPreparing, Es) => "Preparando el reto…",
+        (DefiPreparing, Va) => "Preparant el repte…",
+        (DefiPreparing, Ga) => "Ag ullmhú an dúshláin…",
+
+        (DefiShare, Fr) => "Partager",
+        (DefiShare, En) => "Share",
+        (DefiShare, It) => "Condividi",
+        (DefiShare, Es) => "Compartir",
+        (DefiShare, Va) => "Compartir",
+        (DefiShare, Ga) => "Roinn",
+
+        (DefiCopied, Fr) => "Copié !",
+        (DefiCopied, En) => "Copied!",
+        (DefiCopied, It) => "Copiato!",
+        (DefiCopied, Es) => "¡Copiado!",
+        (DefiCopied, Va) => "Copiat!",
+        (DefiCopied, Ga) => "Cóipeáilte!",
+
+        (DefiNotCopied, Fr) => "Copie impossible ici : recopie le texte ci-dessus.",
+        (DefiNotCopied, En) => "Couldn't copy here: copy the text above by hand.",
+        (DefiNotCopied, It) => "Impossibile copiare qui: ricopia il testo qui sopra.",
+        (DefiNotCopied, Es) => "No se puede copiar aquí: copia a mano el texto de arriba.",
+        (DefiNotCopied, Va) => "No es pot copiar ací: copia a mà el text de dalt.",
+        (DefiNotCopied, Ga) => "Ní féidir cóipeáil anseo: cóipeáil an téacs thuas de láimh.",
+
+        (DefiCalendar, Fr) => "Calendrier",
+        (DefiCalendar, En) => "Calendar",
+        (DefiCalendar, It) => "Calendario",
+        (DefiCalendar, Es) => "Calendario",
+        (DefiCalendar, Va) => "Calendari",
+        (DefiCalendar, Ga) => "Féilire",
+
+        (DefiNotAllowed, Fr) => "Pas de ce bonus dans le défi : tout le monde joue avec les mêmes outils.",
+        (DefiNotAllowed, En) => "This bonus isn't allowed in the challenge: everyone plays with the same tools.",
+        (DefiNotAllowed, It) => "Questo bonus non vale nella sfida: tutti giocano con gli stessi strumenti.",
+        (DefiNotAllowed, Es) => "Este bonus no vale en el reto: todos juegan con las mismas herramientas.",
+        (DefiNotAllowed, Va) => "Aquest bonus no val en el repte: tothom juga amb les mateixes eines.",
+        (DefiNotAllowed, Ga) => "Níl an bónas seo ceadaithe sa dúshlán: imríonn cách leis na huirlisí céanna.",
+
+        (DefiFirstTryBonus, Fr) => "Premier essai : + {} étoile",
+        (DefiFirstTryBonus, En) => "First try: + {} star",
+        (DefiFirstTryBonus, It) => "Primo tentativo: + {} stella",
+        (DefiFirstTryBonus, Es) => "Primer intento: + {} estrella",
+        (DefiFirstTryBonus, Va) => "Primer intent: + {} estrela",
+        (DefiFirstTryBonus, Ga) => "Céad iarracht: + {} réalta",
+
+        (DefiPractice, Fr) => "Entraînement : le résultat de ce défi est déjà noté.",
+        (DefiPractice, En) => "Practice: this challenge's result is already recorded.",
+        (DefiPractice, It) => "Allenamento: il risultato di questa sfida è già registrato.",
+        (DefiPractice, Es) => "Entrenamiento: el resultado de este reto ya está guardado.",
+        (DefiPractice, Va) => "Entrenament: el resultat d'aquest repte ja està guardat.",
+        (DefiPractice, Ga) => "Cleachtadh: tá toradh an dúshláin seo taifeadta cheana.",
+
+        (DefiCode, Fr) => "Code {}",
+        (DefiCode, En) => "Code {}",
+        (DefiCode, It) => "Codice {}",
+        (DefiCode, Es) => "Código {}",
+        (DefiCode, Va) => "Codi {}",
+        (DefiCode, Ga) => "Cód {}",
+
+        (Months, Fr) => "janvier,février,mars,avril,mai,juin,juillet,août,septembre,octobre,novembre,décembre",
+        (Months, En) => "January,February,March,April,May,June,July,August,September,October,November,December",
+        (Months, It) => "gennaio,febbraio,marzo,aprile,maggio,giugno,luglio,agosto,settembre,ottobre,novembre,dicembre",
+        (Months, Es) => "enero,febrero,marzo,abril,mayo,junio,julio,agosto,septiembre,octubre,noviembre,diciembre",
+        (Months, Va) => "gener,febrer,març,abril,maig,juny,juliol,agost,setembre,octubre,novembre,desembre",
+        (Months, Ga) => "Eanáir,Feabhra,Márta,Aibreán,Bealtaine,Meitheamh,Iúil,Lúnasa,Meán Fómhair,Deireadh Fómhair,Samhain,Nollaig",
+
+        (Weekdays, Fr) => "L,M,M,J,V,S,D",
+        (Weekdays, En) => "M,T,W,T,F,S,S",
+        (Weekdays, It) => "L,M,M,G,V,S,D",
+        (Weekdays, Es) => "L,M,X,J,V,S,D",
+        (Weekdays, Va) => "dl,dt,dc,dj,dv,ds,dg",
+        (Weekdays, Ga) => "Lu,Má,Cé,Dé,Ao,Sa,Do",
+
+        (ModPlace, Fr) => "Une place de plus, mais une couleur de plus.",
+        (ModPlace, En) => "One more space, but one more colour.",
+        (ModPlace, It) => "Un posto in più, ma un colore in più.",
+        (ModPlace, Es) => "Una plaza más, pero un color más.",
+        (ModPlace, Va) => "Una plaça més, però un color més.",
+        (ModPlace, Ga) => "Spás breise, ach dath breise freisin.",
+
+        (ModBench, Fr) => "Le banc, mais une place de moins.",
+        (ModBench, En) => "The bench, but one space fewer.",
+        (ModBench, It) => "La panchina, ma un posto in meno.",
+        (ModBench, Es) => "El banco, pero una plaza menos.",
+        (ModBench, Va) => "El banc, però una plaça menys.",
+        (ModBench, Ga) => "An binse, ach spás amháin níos lú.",
+
+        (ModBarriers, Fr) => "Des barrières qui se lèvent vite, mais il y en a deux.",
+        (ModBarriers, En) => "Barriers that lift quickly, but there are two.",
+        (ModBarriers, It) => "Sbarre che si alzano presto, ma sono due.",
+        (ModBarriers, Es) => "Barreras que se levantan rápido, pero hay dos.",
+        (ModBarriers, Va) => "Barreres que s'alcen prompte, però n'hi ha dues.",
+        (ModBarriers, Ga) => "Bacainní a ardaíonn go tapa, ach tá dhá cheann acu ann.",
+
+        (ModGroups, Fr) => "Une couleur de moins, mais des groupes de voyageurs.",
+        (ModGroups, En) => "One colour fewer, but travellers in groups.",
+        (ModGroups, It) => "Un colore in meno, ma viaggiatori in gruppo.",
+        (ModGroups, Es) => "Un color menos, pero viajeros en grupo.",
+        (ModGroups, Va) => "Un color menys, però viatgers en grup.",
+        (ModGroups, Ga) => "Dath amháin níos lú, ach taistealaithe i ngrúpaí.",
+
+        (ModGarages, Fr) => "Pas de bus, mais trois garages.",
+        (ModGarages, En) => "No buses, but three garages.",
+        (ModGarages, It) => "Niente autobus, ma tre garage.",
+        (ModGarages, Es) => "Sin autobuses, pero tres garajes.",
+        (ModGarages, Va) => "Sense autobusos, però tres garatges.",
+        (ModGarages, Ga) => "Gan bhusanna, ach trí gharáiste.",
+
+        (ModBuses, Fr) => "Moins de véhicules, mais des bus partout.",
+        (ModBuses, En) => "Fewer vehicles, but buses everywhere.",
+        (ModBuses, It) => "Meno veicoli, ma autobus ovunque.",
+        (ModBuses, Es) => "Menos vehículos, pero autobuses por todas partes.",
+        (ModBuses, Va) => "Menys vehicles, però autobusos per tot arreu.",
+        (ModBuses, Ga) => "Níos lú feithiclí, ach busanna i ngach áit.",
+
+        (ModCars, Fr) => "Que des voitures, mais une couleur de plus.",
+        (ModCars, En) => "Only cars, but one more colour.",
+        (ModCars, It) => "Solo auto, ma un colore in più.",
+        (ModCars, Es) => "Solo coches, pero un color más.",
+        (ModCars, Va) => "Només cotxes, però un color més.",
+        (ModCars, Ga) => "Carranna amháin, ach dath breise.",
+
+        (ModBigLot, Fr) => "Un grand parking, mais plus de véhicules.",
+        (ModBigLot, En) => "A big car park, but more vehicles.",
+        (ModBigLot, It) => "Un parcheggio grande, ma più veicoli.",
+        (ModBigLot, Es) => "Un aparcamiento grande, pero más vehículos.",
+        (ModBigLot, Va) => "Un aparcament gran, però més vehicles.",
+        (ModBigLot, Ga) => "Carrchlós mór, ach níos mó feithiclí.",
+
+        (ModSmallLot, Fr) => "Un petit parking, mais plein à craquer.",
+        (ModSmallLot, En) => "A small car park, but packed full.",
+        (ModSmallLot, It) => "Un parcheggio piccolo, ma pieno zeppo.",
+        (ModSmallLot, Es) => "Un aparcamiento pequeño, pero a reventar.",
+        (ModSmallLot, Va) => "Un aparcament xicotet, però de gom a gom.",
+        (ModSmallLot, Ga) => "Carrchlós beag, ach é lán go doras.",
     }
 }
 
@@ -1118,6 +1409,17 @@ mod tests {
                 assert!(face.glyph_index(ch).is_some(), "glyphe manquant {ch:?} dans le nom de {lang:?}");
             }
         }
+    }
+
+    #[test]
+    fn months_and_weekdays() {
+        for lang in Lang::ALL {
+            assert_eq!(tr(lang, T::Months).split(',').count(), 12, "{lang:?}");
+            assert_eq!(weekday_initials(lang).len(), 7, "{lang:?}");
+        }
+        assert_eq!(month_name(Lang::Fr, 12), "Décembre");
+        assert_eq!(month_name(Lang::Ga, 9), "Meán Fómhair");
+        assert_eq!(month_name(Lang::Va, 3), "Març");
     }
 
     #[test]
