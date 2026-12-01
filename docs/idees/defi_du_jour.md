@@ -2,8 +2,9 @@
 
 Spécification écrite avant le code, comme le demande `docs/v1.0.md` §2. L'idée vient de C16
 (`docs/idees/recherche_claude.md`) ; le cadre, de `docs/v1.0.md` §2.4. Écrite le 01/12/2026, sur la v0.6.0.
-Les quatre questions qui changent la façon de jouer sont posées à Guillaume (§9). Chaque réponse se règle par
-une constante. Le reste est tranché ici, avec sa raison.
+Les quatre questions qui changent la façon de jouer ont été posées à Guillaume (§9) : **le 01/12/2026, il a
+suivi les quatre recommandations.** Chaque réponse se règle par une constante en tête de `src/defi.rs`. Le reste
+est tranché ici, avec sa raison. Ce qui a été mesuré en v0.7 est au §12.
 
 **En bref.**
 - **Un niveau par jour, le même pour tous**, en natif comme sur le web. Il ne dépend que de la date.
@@ -15,7 +16,7 @@ une constante. Le reste est tranché ici, avec sa raison.
   - Aucun modificateur ne revient deux jours de suite.
 - **Essais illimités.** Le jeu note le nombre d'essais, la réussite au premier essai et les étoiles.
 - **Une archive** : un calendrier où chaque jour passé se rejoue, avec les jours réussis.
-- **Un partage sans rien dévoiler** : un bouton copie « Bouchon ! Défi n° 12 · 12 décembre 2026 / ★★☆ en 3 essais ».
+- **Un partage sans rien dévoiler** : un bouton copie « Bouchon ! Défi n° 12 · 12/12/2026 · a3f9 / ★★☆ en 3 essais ».
 - **La base de la future Tournée du jour** : même date, même graine, même calendrier (§10).
 
 ## 1. Le jour et sa graine
@@ -206,7 +207,8 @@ une constante. Le reste est tranché ici, avec sa raison.
     - « Jouer », et « Partager » s'il est réussi.
   - **Dessous, le calendrier du mois** : 7 colonnes, du lundi au dimanche, et des flèches pour changer de mois,
     de décembre 2026 au mois en cours.
-  - **Sous la grille** : « 12 défis réussis en décembre ».
+  - **Sous la grille** : « Réussis : 12 sur 31 » (les jours réussis, sur les jours déjà ouverts du mois). Une
+    phrase avec le nom du mois changerait de forme selon la langue (le génitif irlandais, par exemple).
   - Toucher un jour passé le met dans la carte.
   - Pas de série de jours consécutifs : une série punit le jour manqué, et l'archive ne la réparerait pas. Le
     compte du mois la remplace.
@@ -237,12 +239,15 @@ une constante. Le reste est tranché ici, avec sa raison.
 - **Le texte** (en français ; traduit dans la langue du joueur) :
 
   ```
-  Bouchon ! Défi n° 12 · 12 décembre 2026 · a3f9
+  Bouchon ! Défi n° 12 · 12/12/2026 · a3f9
   ★★☆ en 3 essais
   https://guiwald.github.io/bouchon/
   ```
 
   Au premier essai, la deuxième ligne devient « ★★★ du premier coup ».
+- **La date est écrite en chiffres** (jour/mois/année), pas avec le nom du mois : en castillan et en valencien, le
+  nom du mois demanderait une préposition (« de diciembre », « d'abril »). Les six langues écrivent le jour avant
+  le mois. Le nom du mois reste dans le titre du calendrier.
 - **Rien n'y dévoile le niveau** : ni la grille, ni les couleurs, ni les coups, ni le par. Seulement :
   - le numéro et la date ;
   - le code du niveau (§2) ;
@@ -285,9 +290,12 @@ Posées le 01/12/2026, en un seul lot.
 | Question | Recommandation | Constante |
 |---|---|---|
 | 1. La date : locale ou universelle ? | **locale** | `DEFI_LOCAL_DATE` |
-| 2. Un générateur qui évolue : comment figer le défi ? | **figer par un test** | `DEFI_VERSION`, `DEFI_KEEP_LEVELS` |
+| 2. Un générateur qui évolue : comment figer le défi ? | **figer par un test** | `DEFI_VERSION` (et le test `DEFIS_2027`) |
 | 3. Les étoiles : combien ? | **jusqu'à 4 par jour** : 1 à 3 comme en campagne, + 1 au premier essai | `DEFI_FIRST_TRY_STARS` |
-| 4. Les bonus, Mélanger, la Grue et l'indice dans le défi ? | **Annuler et l'indice oui ; + Place, Aimant, Grue, Mélanger non** | `DEFI_BOOSTERS` |
+| 4. Les bonus, Mélanger, la Grue et l'indice dans le défi ? | **Annuler et l'indice oui ; + Place, Aimant, Grue, Mélanger non** | `DEFI_BOOSTERS`, `DEFI_HINT` |
+
+**Le 01/12/2026, Guillaume a répondu « OK » aux quatre** : les recommandations s'appliquent. Les niveaux joués ne
+sont donc pas gardés dans la sauvegarde (la clé `bouchon_defi_niveaux_v1` du §8 n'existe pas).
 
 **Question 1 : la date.**
 - **Locale** : le défi change à minuit chez le joueur, et le calendrier suit celui du téléphone. Une même date
@@ -391,3 +399,65 @@ joués sans équipement, et un premier essai officiel. Elle reprendra :
 - **La sauvegarde témoin de la v0.6.0** se produit avant de toucher à `save.rs`, par le code du commit `b24f6d2`,
   dans une copie jetable (méthode de `testdata/README.md`).
 - **Taille** : M.
+
+## 12. Ce qui a été mesuré et vérifié en v0.7
+
+- **Les 396 défis de la période** (n° 1 à 396, du 01/12/2026 au 31/12/2027) sont tous prouvés par le solveur et
+  rejoués gagnants dans le moteur, gagnables avec leur par, et ils ont ce que leurs modificateurs annoncent.
+  - Il a fallu 4 graines de rechange en tout, sur les 396 jours.
+  - Le pire temps de génération, en natif, est de 145 ms.
+- **Le même niveau en natif et en WASM.** `scripts/defi_wasm.sh` compile l'exemple `defi_empreinte` pour le web et
+  le lance sous Node 22. L'empreinte des 396 défis est `0x0FAE1933262CF4CB` des deux côtés : c'est celle que fige le
+  test `DEFIS_2027`. Sous Node, les 396 défis prennent 11 s, soit 28 ms par défi en moyenne.
+- **La difficulté** (test `defi::calibrate`, l'anticipateur sur 40 parties par niveau). Repère : le vrai niveau 22
+  de l'infini Difficile donne 0,60.
+
+| Modificateur | Jours | Anticipateur | Remarque |
+|---|---|---|---|
+| tous les défis | 396 | 0,60 | |
+| 1. Une place de plus | 56 | 0,59 | |
+| 2. Le banc | 56 | 0,51 | |
+| 3. Les barrières | 57 | 0,65 | bande abaissée de 0,1 (0,69 avant) |
+| 4. Les groupes | 57 | 0,49 | |
+| 5. Les garages | 56 | 0,60 | |
+| 6. Les bus | 57 | 0,62 | bande abaissée de 0,1 (0,68 avant) |
+| 7. Que des voitures | 57 | 0,59 | |
+| 8. Le grand parking | 56 | 0,54 | |
+| 9. Le petit parking | 56 | 0,66 | bande abaissée de 0,1, sans effet mesurable |
+
+  - Les modificateurs 3, 6 et 9 sortaient plus faciles que les autres. Le générateur vise un peu plus dur ces
+    jours-là (`LOOK_SHIFT`, 0,1). L'écart restant, de 0,49 à 0,66, est de l'ordre de celui qui sépare les niveaux
+    de l'infini entre eux.
+  - Les modificateurs gardés sont les 9 de la spécification ; aucun n'a été écarté.
+- **Dans le navigateur intégré** (version web locale, téléphone de 450 × 800) :
+  - le menu, avec la ligne coupée en « Mode infini » et « Défi du jour » ;
+  - la carte de la première visite ;
+  - le défi n° 1, joué jusqu'à la victoire au premier essai (+ 3 étoiles : 2, plus 1 pour le premier essai) ;
+  - les quatre bonus forts grisés et barrés ;
+  - le texte de partage, avec « Copié ! » ;
+  - le calendrier, avec la case réussie (coche, étoiles, médaille « 1 ») ;
+  - avec une date simulée au 13/12/2026, l'archive des jours 1 à 13 et les deux modificateurs du week-end ;
+  - l'écran en irlandais.
+- **Sur Android**, sur un émulateur à moi (Android 15, port 5600), avec l'APK construit par la CI sur la branche
+  `v0.7` et signé de la clé de release :
+  - le jeu démarre, le menu montre « Défi du jour » ;
+  - la carte de la première visite, le calendrier, la case réussie ;
+  - « Partager » copie sans planter (`setClipboardText`) et montre « Copié ! » ;
+  - le défi n° 1 est exactement le même niveau que dans le navigateur (même grille, mêmes véhicules, même file).
+- **Les traductions nouvelles** ont été relues par Gemini : quatre corrections (trois en italien, « sfida » est
+  féminin ; une en irlandais, « An chéad iarracht »).
+- **La date locale** sur ordinateur : `localtime_r` donne la date de `date` dans le fuseau du Mac, et le 30/11 sous
+  `TZ=Pacific/Honolulu` (test temporaire, retiré).
+- **La sauvegarde de la v0.6.0** (`testdata/save_v0.6.0.json`) se charge sans rien perdre ; la liste des défis
+  s'ajoute à la fin (test `v060_save_loads_without_loss`). Les sauvegardes des v0.3.2, v0.4.2 et v0.5.0 aussi.
+
+## 13. Ce qui reste à voir
+
+- **La copie sur Android** passe par `setClipboardText` de l'activité de miniquad. Elle a marché sur l'émulateur
+  (sans erreur, « Copié ! ») ; le contenu du presse-papiers n'a pas été relu, ni essayé sur le téléphone de
+  Guillaume.
+- **La copie dans Safari** n'a pas été essayée : Safari est le plus strict sur `navigator.clipboard`. Le texte
+  reste affiché dans tous les cas.
+- **La version bureau** a tourné sans planter avec une sauvegarde de test, mais ce Mac n'autorise pas de capture
+  d'écran : son affichage n'a pas été regardé. Il est le même code que la version web.
+- **Le bouton Retour d'Android** n'est géré sur aucun écran (point 7 du §4 de `docs/v1.0.md`, pour la 0.9).

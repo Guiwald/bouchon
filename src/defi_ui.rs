@@ -113,7 +113,7 @@ impl SharePanel {
         let font = &ctx.fonts.main;
         let k = ease_out_back((self.t / 0.3).min(1.0));
         draw_rectangle(-1000.0, -1000.0, 3000.0, 4000.0, Color::new(0.06, 0.07, 0.15, 0.5 * (self.t / 0.2).min(1.0)));
-        let card = Rect::new(50.0, 390.0 + (1.0 - k) * 300.0, V_W - 100.0, 470.0);
+        let card = Rect::new(50.0, 380.0 + (1.0 - k) * 300.0, V_W - 100.0, 500.0);
         rrect(card.x + 4.0, card.y + 10.0, card.w, card.h, 34.0, Color::new(0.0, 0.0, 0.1, 0.25));
         rrect(card.x, card.y, card.w, card.h, 34.0, rgb(255, 250, 240));
         let x = V_W * 0.5;
@@ -132,7 +132,7 @@ impl SharePanel {
         text_c(font, &self.tail, x0 + 104.0 + (w - 104.0) * 0.5, paper.y + 96.0, size, INK);
         text_c(font, SITE, x, paper.y + 152.0, fit_size(font, SITE, 22.0, paper.w - 30.0), shade(INK, 1.6));
         let (msg, col) = if self.copied { (tr(ctx.lang, T::DefiCopied), rgb(40, 140, 70)) } else { (tr(ctx.lang, T::DefiNotCopied), rgb(190, 70, 50)) };
-        text_wrap_c(font, msg, x, card.y + 312.0, 26.0, card.w - 60.0, col);
+        text_wrap_c(font, msg, x, card.y + 316.0, 26.0, card.w - 60.0, col);
         let r = Rect::new(card.x + card.w * 0.5 - 150.0, card.y + card.h - 90.0, 300.0, 70.0);
         button_face(r, rgb(76, 190, 100), false, 24.0);
         let t = tr(ctx.lang, T::GotIt);

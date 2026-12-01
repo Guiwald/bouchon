@@ -1212,14 +1212,14 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
 
         (DefiFirstTry, Fr) => "Réussi du premier coup !",
         (DefiFirstTry, En) => "Done on the first try!",
-        (DefiFirstTry, It) => "Riuscito al primo colpo!",
+        (DefiFirstTry, It) => "Superata al primo colpo!",
         (DefiFirstTry, Es) => "¡Conseguido a la primera!",
         (DefiFirstTry, Va) => "Aconseguit a la primera!",
         (DefiFirstTry, Ga) => "Déanta ar an gcéad iarracht!",
 
         (DefiWonIn, Fr) => "Réussi en {} essais",
         (DefiWonIn, En) => "Done in {} tries",
-        (DefiWonIn, It) => "Riuscito in {} tentativi",
+        (DefiWonIn, It) => "Superata in {} tentativi",
         (DefiWonIn, Es) => "Conseguido en {} intentos",
         (DefiWonIn, Va) => "Aconseguit en {} intents",
         (DefiWonIn, Ga) => "Déanta i {} iarracht",
@@ -1240,7 +1240,7 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
 
         (DefiMonthCount, Fr) => "Réussis : {} sur {}",
         (DefiMonthCount, En) => "Done: {} of {}",
-        (DefiMonthCount, It) => "Riusciti: {} su {}",
+        (DefiMonthCount, It) => "Superate: {} su {}",
         (DefiMonthCount, Es) => "Conseguidos: {} de {}",
         (DefiMonthCount, Va) => "Aconseguits: {} de {}",
         (DefiMonthCount, Ga) => "Déanta: {} as {}",
@@ -1292,7 +1292,7 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (DefiFirstTryBonus, It) => "Primo tentativo: + {} stella",
         (DefiFirstTryBonus, Es) => "Primer intento: + {} estrella",
         (DefiFirstTryBonus, Va) => "Primer intent: + {} estrela",
-        (DefiFirstTryBonus, Ga) => "Céad iarracht: + {} réalta",
+        (DefiFirstTryBonus, Ga) => "An chéad iarracht: + {} réalta",
 
         (DefiPractice, Fr) => "Entraînement : le résultat de ce défi est déjà noté.",
         (DefiPractice, En) => "Practice: this challenge's result is already recorded.",

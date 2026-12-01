@@ -62,6 +62,12 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   lieu de 5. Le chapitre 2 (niveaux 41 à 60) s'ouvre au niveau 40, ou avec 60 étoiles dans le chapitre 1 ; le
   chapitre 3 (niveaux 61 à 80, le banc) au niveau 60, ou avec 30 étoiles dans le chapitre 2. En mode infini,
   le banc arrive au niveau 31 (36 en Facile, 11 en Expert), un niveau sur trois.
+- **Défi du jour** (après 10 victoires) : un niveau par jour, le même pour tout le monde, en Difficile, avec 1
+  modificateur en semaine et 2 le week-end, chacun présenté comme un compromis (« Le banc, mais une place de
+  moins »). Essais illimités : un essai compte dès son premier coup, et la réussite au premier essai rapporte
+  une étoile de plus (jusqu'à 4 par jour, seule l'amélioration paie). Seuls Annuler et l'indice y sont permis.
+  Un calendrier garde chaque jour depuis le n° 1 (01/12/2026), rejouable ; « Partager » copie un texte sans
+  rien dévoiler du niveau (numéro, date, code du niveau, étoiles, essais). Le défi suit la date locale.
 - **Six langues** : français, anglais, italien, castillan, valencien et irlandais (gaeilge). La langue du
   navigateur est choisie au premier lancement ; on la change depuis le menu.
 
@@ -81,6 +87,9 @@ python3 -m http.server -d dist 8795
 - `src/logic.rs` : les règles, sans rendu (testées).
 - `src/solver.rs`, `src/gen.rs`, `src/campaign.rs` : solveur, générateur procédural, campagnes
   (`assets/levels_*.json`, régénérées par `cargo run --release --example genlevels`, voir `docs/levels.md`).
+- `src/defi.rs` : le défi du jour (date, graine, modificateurs, niveau, empreinte) ; `src/defi_ui.rs` son écran,
+  `src/clock.rs` la date locale et la copie. `./scripts/defi_wasm.sh` vérifie que les défis sont les mêmes en
+  WASM qu'en natif. Les choix sont dans `docs/idees/defi_du_jour.md`.
 - `testdata/` : sauvegardes témoins produites par le code d'une version publiée (chargées par les tests).
 - `src/music.rs` : la musique, synthétisée par le code, et son mélange (sans macroquad, testée). Les choix sont
   dans `docs/idees/musique.md`.
