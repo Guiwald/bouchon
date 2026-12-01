@@ -776,7 +776,7 @@ impl Play {
         }
         self.hint_pulse = (self.hint_pulse - dt).max(0.0);
         if let Some(p) = &mut self.share {
-            p.t += dt;
+            p.update(dt);
         }
         if let Some(t) = &mut self.hint_card {
             *t += dt;

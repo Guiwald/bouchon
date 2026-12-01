@@ -22,6 +22,18 @@ pub fn today() -> Date {
 extern "C" {
     fn bouchon_today() -> u32;
     fn bouchon_copy(ptr: *const u8, len: u32) -> u32;
+    fn bouchon_copy_state() -> u32;
+}
+
+/// Où en est la copie du texte de partage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Copy {
+    /// Le navigateur n'a pas encore répondu.
+    Pending,
+    Done,
+    /// Le navigateur a refusé (jamais ailleurs).
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    Failed,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -42,15 +54,32 @@ fn local() -> Option<Date> {
     }
 }
 
-/// Copie `text` dans le presse-papiers. `false` si la plateforme n'a pas pu (le texte reste affiché à l'écran).
-pub fn copy_text(text: &str) -> bool {
+/// Copie `text` dans le presse-papiers. Le navigateur répond plus tard : suivre [`copy_state`].
+pub fn copy_text(text: &str) -> Copy {
     #[cfg(target_arch = "wasm32")]
     {
-        unsafe { bouchon_copy(text.as_ptr(), text.len() as u32) != 0 }
+        unsafe { bouchon_copy(text.as_ptr(), text.len() as u32) };
+        copy_state()
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
         macroquad::miniquad::window::clipboard_set(text);
-        true
+        Copy::Done
+    }
+}
+
+/// Où en est la dernière copie (ailleurs que dans le navigateur, elle est faite tout de suite).
+pub fn copy_state() -> Copy {
+    #[cfg(target_arch = "wasm32")]
+    {
+        match unsafe { bouchon_copy_state() } {
+            2 => Copy::Done,
+            3 => Copy::Failed,
+            _ => Copy::Pending,
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Copy::Done
     }
 }

@@ -88,7 +88,7 @@ pub struct SharePanel {
     head: String,
     tail: String,
     stars: u8,
-    copied: bool,
+    copied: clock::Copy,
     pub t: f32,
 }
 
@@ -107,6 +107,14 @@ impl SharePanel {
         let copied = clock::copy_text(&text);
         let head = text.lines().next().unwrap_or("").to_string();
         SharePanel { head, tail: how(lang, d), stars: d.first_stars, copied, t: 0.0 }
+    }
+
+    /// Avance l'animation, et lit la réponse du navigateur à la copie.
+    pub fn update(&mut self, dt: f32) {
+        self.t += dt;
+        if self.copied == clock::Copy::Pending {
+            self.copied = clock::copy_state();
+        }
     }
 
     pub fn draw(&self, ctx: &Ctx) {
@@ -131,7 +139,11 @@ impl SharePanel {
         }
         text_c(font, &self.tail, x0 + 104.0 + (w - 104.0) * 0.5, paper.y + 96.0, size, INK);
         text_c(font, SITE, x, paper.y + 152.0, fit_size(font, SITE, 22.0, paper.w - 30.0), shade(INK, 1.6));
-        let (msg, col) = if self.copied { (tr(ctx.lang, T::DefiCopied), rgb(40, 140, 70)) } else { (tr(ctx.lang, T::DefiNotCopied), rgb(190, 70, 50)) };
+        let (msg, col) = match self.copied {
+            clock::Copy::Done => (tr(ctx.lang, T::DefiCopied), rgb(40, 140, 70)),
+            clock::Copy::Failed => (tr(ctx.lang, T::DefiNotCopied), rgb(190, 70, 50)),
+            clock::Copy::Pending => ("…", shade(INK, 1.6)),
+        };
         text_wrap_c(font, msg, x, card.y + 316.0, 26.0, card.w - 60.0, col);
         let r = Rect::new(card.x + card.w * 0.5 - 150.0, card.y + card.h - 90.0, 300.0, 70.0);
         button_face(r, rgb(76, 190, 100), false, 24.0);
@@ -294,7 +306,7 @@ pub fn screen(ctx: &mut Ctx, st: &mut DefiState, view: Rect, mouse: Vec2, click:
         draw_intro(ctx, *t);
     }
     if let Some(p) = &mut st.share {
-        p.t += dt;
+        p.update(dt);
         p.draw(ctx);
     }
     let m = click?;

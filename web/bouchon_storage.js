@@ -1,6 +1,8 @@
 // Plugin miniquad : sauvegarde de Bouchon ! dans le localStorage du navigateur.
 (function () {
     var pending = null;
+    // Copie du texte de partage : 0 rien, 1 en cours, 2 copié, 3 refusé (lu par le jeu à chaque image).
+    var copy_state = 0;
     function str(ptr, len) {
         return new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len));
     }
@@ -47,17 +49,22 @@
             var d = new Date();
             return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
         };
-        // Copie du texte de partage, juste après le toucher : 1 si la copie a été demandée au navigateur.
+        // Copie du texte de partage, juste après le toucher. Le résultat arrive plus tard : bouchon_copy_state.
         importObject.env.bouchon_copy = function (p, l) {
             var text = str(p, l);
+            copy_state = 1;
             try {
                 if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
-                    navigator.clipboard.writeText(text).catch(function () { copy_fallback(text); });
+                    navigator.clipboard.writeText(text).then(
+                        function () { copy_state = 2; },
+                        function () { copy_state = copy_fallback(text) ? 2 : 3; });
                     return 1;
                 }
             } catch (e) { }
-            return copy_fallback(text) ? 1 : 0;
+            copy_state = copy_fallback(text) ? 2 : 3;
+            return 1;
         };
+        importObject.env.bouchon_copy_state = function () { return copy_state; };
         importObject.env.bouchon_storage_set = function (kp, kl, vp, vl) {
             try { window.localStorage.setItem(str(kp, kl), str(vp, vl)); } catch (e) { }
         };

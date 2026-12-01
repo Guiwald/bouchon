@@ -269,6 +269,9 @@ est tranché ici, avec sa raison. Ce qui a été mesuré en v0.7 est au §12.
     - Safari est le plus strict sur ce point : à essayer.
 - **Le secours** : après « Partager », un panneau montre toujours le texte. « Copié ! » s'y affiche quand la
   plateforme a pu copier. Si la copie échoue, on peut encore le lire ou en faire une capture.
+  - Sur le web, le navigateur répond plus tard : le panneau montre « … », puis le vrai résultat
+    (`bouchon_copy_state`). Si `navigator.clipboard` refuse, le jeu essaie la copie à l'ancienne
+    (`execCommand`).
 
 ## 8. La sauvegarde
 
@@ -442,10 +445,17 @@ joués sans équipement, et un premier essai officiel. Elle reprendra :
   `v0.7` et signé de la clé de release :
   - le jeu démarre, le menu montre « Défi du jour » ;
   - la carte de la première visite, le calendrier, la case réussie ;
-  - « Partager » copie sans planter (`setClipboardText`) et montre « Copié ! » ;
-  - le défi n° 1 est exactement le même niveau que dans le navigateur (même grille, mêmes véhicules, même file).
+  - « Partager » copie (`setClipboardText`) : la bulle du presse-papiers d'Android montre le texte copié,
+    « Bouchon ! Défi n° 1 · 01/12/2026 · c243 ★★☆ du pr… » ;
+  - le défi n° 1 est exactement le même niveau que dans le navigateur (même grille, mêmes véhicules, même file) ;
+  - l'horloge de l'émulateur mise au 02/12/2026 à 0 h 30, heure de Madrid : le jeu montre le défi n° 2 (la date
+    universelle aurait encore donné le n° 1).
+  - Sur cet émulateur en rendu logiciel, une image prend jusqu'à 1,5 s : un toucher instantané (`input tap`) s'y
+    perd, sur tous les écrans du jeu, pas seulement ceux du défi. Un appui de 150 ms passe.
 - **Les traductions nouvelles** ont été relues par Gemini : quatre corrections (trois en italien, « sfida » est
   féminin ; une en irlandais, « An chéad iarracht »).
+- **La copie sur le web** : le texte transmis au navigateur est exactement celui du §7. Le navigateur intégré
+  refuse `navigator.clipboard.writeText` ; la copie à l'ancienne réussit, et le panneau le dit.
 - **La date locale** sur ordinateur : `localtime_r` donne la date de `date` dans le fuseau du Mac, et le 30/11 sous
   `TZ=Pacific/Honolulu` (test temporaire, retiré).
 - **La sauvegarde de la v0.6.0** (`testdata/save_v0.6.0.json`) se charge sans rien perdre ; la liste des défis
@@ -453,9 +463,10 @@ joués sans équipement, et un premier essai officiel. Elle reprendra :
 
 ## 13. Ce qui reste à voir
 
-- **La copie sur Android** passe par `setClipboardText` de l'activité de miniquad. Elle a marché sur l'émulateur
-  (sans erreur, « Copié ! ») ; le contenu du presse-papiers n'a pas été relu, ni essayé sur le téléphone de
-  Guillaume.
+- **La copie sur le téléphone de Guillaume** : elle a marché sur l'émulateur (Android 15), pas encore essayée sur
+  son téléphone.
+- **Le temps de génération sur un téléphone** n'a pas été mesuré : l'émulateur en rendu logiciel est trop lent
+  pour faire foi. L'image « Préparation du défi… » s'affiche pendant ce temps.
 - **La copie dans Safari** n'a pas été essayée : Safari est le plus strict sur `navigator.clipboard`. Le texte
   reste affiché dans tous les cas.
 - **La version bureau** a tourné sans planter avec une sauvegarde de test, mais ce Mac n'autorise pas de capture
