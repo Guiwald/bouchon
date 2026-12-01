@@ -452,6 +452,14 @@ joués sans équipement, et un premier essai officiel. Elle reprendra :
     universelle aurait encore donné le n° 1).
   - Sur cet émulateur en rendu logiciel, une image prend jusqu'à 1,5 s : un toucher instantané (`input tap`) s'y
     perd, sur tous les écrans du jeu, pas seulement ceux du défi. Un appui de 150 ms passe.
+- **Sur l'APK publié** (`bouchon-v0.7.0.apk` de la Release, même émulateur), après la sortie :
+  - le jeu se lance et affiche v0.7.0 ;
+  - ouvrir le défi et revenir sans jouer ne compte aucun essai ;
+  - six coups perdants : « Bouchon ! », et l'essai a compté dès le premier coup (`tries` 1) ; la carte dit
+    « 1 essai » et la case porte le petit cercle vide ;
+  - un coup, « Recommencer », un coup : 3 essais ;
+  - une défaite, puis « Reprendre là » : un essai de plus (5), une charge d'Annuler dépensée (3 → 2), la partie
+    reprend au dernier état gagnable, plafonnée à ★★.
 - **Les traductions nouvelles** ont été relues par Gemini : quatre corrections (trois en italien, « sfida » est
   féminin ; une en irlandais, « An chéad iarracht »).
 - **La copie sur le web** : le texte transmis au navigateur est exactement celui du §7. Le navigateur intégré
