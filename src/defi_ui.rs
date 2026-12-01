@@ -287,6 +287,22 @@ pub fn status_text(lang: Lang, d: Option<&DefiDay>) -> String {
     }
 }
 
+/// Le bouton Retour d'Android, ou Échap (v0.9) : il ferme d'abord la carte de présentation ou le texte de
+/// partage, comme un toucher ; sinon, il renvoie `true` pour revenir au menu.
+pub fn back(ctx: &mut Ctx, st: &mut DefiState) -> bool {
+    if let Some(t) = st.intro {
+        if t > 0.4 {
+            ctx.audio.play(Sfx::Click);
+            st.intro = None;
+            ctx.save.mark_seen(SEEN);
+            ctx.save.store();
+        }
+        return false;
+    }
+    ctx.audio.play(Sfx::Click);
+    st.share.take().is_none()
+}
+
 /// L'écran du défi. Renvoie ce qu'il faut faire en le quittant.
 pub fn screen(ctx: &mut Ctx, st: &mut DefiState, view: Rect, mouse: Vec2, click: Option<Vec2>) -> Option<DefiNav> {
     let dt = get_frame_time().min(0.05);

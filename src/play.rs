@@ -1729,6 +1729,32 @@ impl Play {
         self.shuffle_preview = None;
     }
 
+    /// Le bouton Retour d'Android, ou Échap (v0.9) : il ferme d'abord ce qui est ouvert par-dessus, comme un
+    /// toucher le ferait (le texte de partage, la carte d'un bonus, la carte de l'indice laissée pour plus tard,
+    /// l'avertissement du siège perdu, la Grue ou le mélange en attente) ; sinon, il fait comme le bouton Maison.
+    pub fn back(&mut self, ctx: &mut Ctx) -> PlayAction {
+        if self.share.is_some() {
+            self.share = None;
+        } else if let Some(b) = self.intro_card {
+            if self.card_t <= 0.4 {
+                return PlayAction::None;
+            }
+            self.intro_card = None;
+            self.booster_pulse[b] = 3.0;
+        } else if self.hint_card.is_some() {
+            self.hint_card = None;
+        } else if self.warn.is_some() {
+            self.warn = None;
+        } else if self.crane_mode || self.shuffle_preview.is_some() {
+            self.cancel_modes();
+        } else {
+            ctx.audio.play(Sfx::Click);
+            return PlayAction::Home;
+        }
+        ctx.audio.play(Sfx::Click);
+        PlayAction::None
+    }
+
     /// Prend une charge du bonus `b`, et la note pour les étoiles.
     fn spend(&mut self, ctx: &mut Ctx, b: usize) {
         self.began(ctx);

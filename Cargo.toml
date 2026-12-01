@@ -69,6 +69,9 @@ name = "android.permission.VIBRATE"
 
 [package.metadata.android.application_attributes]
 "android:roundIcon" = "@mipmap/ic_launcher_round"
+# Retour prédictif désactivé : sinon, Android 16 et plus (cible API 36) n'envoie plus la touche Retour au jeu et
+# ferme l'appli. Le jeu gère Retour lui-même (src/back_button.rs, v0.9).
+"android:enableOnBackInvokedCallback" = "false"
 
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "portrait"

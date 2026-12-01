@@ -1,5 +1,6 @@
 //! Bouchon ! — application (menus, écrans, boucle principale).
 
+mod back_button;
 mod clock;
 mod cosmetics;
 mod defi_ui;
@@ -264,21 +265,34 @@ async fn main() {
         let mouse = cam.screen_to_world(Vec2::from(mouse_position()));
         let click = if is_mouse_button_pressed(MouseButton::Left) { Some(mouse) } else { None };
         clear_background(grass());
+        // Le bouton Retour d'Android, ou Échap : voir `back_button`.
+        let back = back_button::pressed();
 
         let mut next: Option<Screen> = None;
         match &mut screen {
             Screen::Menu { t } => {
                 *t += get_frame_time();
                 next = menu(&mut ctx, *t, view, mouse, click);
+                if back && next.is_none() {
+                    back_button::leave_app();
+                }
             }
             Screen::Levels { page } => {
                 next = levels(&mut ctx, page, view, mouse, click);
+                if back && next.is_none() {
+                    ctx.audio.play(Sfx::Click);
+                    next = Some(Screen::Menu { t: 0.0 });
+                }
             }
             Screen::Langs => {
                 next = langs(&mut ctx, view, mouse, click);
+                if back && next.is_none() {
+                    ctx.audio.play(Sfx::Click);
+                    next = Some(Screen::Menu { t: 0.0 });
+                }
             }
             Screen::Shop(s) => {
-                if shop::shop(&mut ctx, s, view, mouse, click) {
+                if shop::shop(&mut ctx, s, view, mouse, click) || (back && shop::back(&mut ctx, s)) {
                     next = Some(Screen::Menu { t: 0.0 });
                 }
             }
@@ -286,6 +300,7 @@ async fn main() {
                 next = match defi_ui::screen(&mut ctx, s, view, mouse, click) {
                     Some(defi_ui::DefiNav::Back) => Some(Screen::Menu { t: 0.0 }),
                     Some(defi_ui::DefiNav::Play(day)) => Some(open_defi(&mut ctx, day)),
+                    None if back && defi_ui::back(&mut ctx, s) => Some(Screen::Menu { t: 0.0 }),
                     None => None,
                 };
             }
@@ -303,7 +318,10 @@ async fn main() {
             }
             Screen::Play(p) => {
                 let input = play::PlayInput { pos: mouse, pressed: click.is_some(), released: is_mouse_button_released(MouseButton::Left), down: is_mouse_button_down(MouseButton::Left) };
-                let action = p.update(&mut ctx, input);
+                let mut action = p.update(&mut ctx, input);
+                if back && action == PlayAction::None {
+                    action = p.back(&mut ctx);
+                }
                 p.draw(&ctx, view, mouse);
                 match action {
                     PlayAction::None => {}

@@ -66,6 +66,17 @@ pub fn wallet_chip(ctx: &Ctx, right: f32, y: f32) {
     text_c(font, &t, r.x + 44.0 + (w - 56.0) * 0.5, y, 28.0, INK);
 }
 
+/// Le bouton Retour d'Android, ou Échap (v0.9) : il retire d'abord l'article choisi ; sinon, il renvoie `true`
+/// pour revenir au menu, comme le bouton Retour de la boutique.
+pub fn back(ctx: &mut Ctx, s: &mut ShopState) -> bool {
+    ctx.audio.play(Sfx::Click);
+    if s.sel.take().is_some() {
+        return false;
+    }
+    ctx.save.store();
+    true
+}
+
 /// Renvoie `true` pour revenir au menu.
 pub fn shop(ctx: &mut Ctx, s: &mut ShopState, view: Rect, mouse: Vec2, click: Option<Vec2>) -> bool {
     let dt = get_frame_time();
