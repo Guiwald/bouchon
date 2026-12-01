@@ -1800,9 +1800,29 @@ mod tests {
     /// niveaux qui n'en ont pas.
     const ENDLESS_WITHOUT_BENCH: u64 = 0x0E10_D649_584E_F139;
 
-    /// Mode infini, niveaux 1 à 60 dans les quatre difficultés : valides, résolubles, lisibles, et
-    /// assez rapides (vérifié en mode release seulement). Un niveau à banc garde son banc et le banc y
-    /// fait gagner une place ; les niveaux sans banc sont ceux de la v0.4.2.
+    /// Les niveaux du mode infini que le jeu sert (graine `endless_seed`, comme `main.rs`), du 1 au 100
+    /// dans chaque difficulté : jamais le niveau de secours, valides, prouvés par le solveur et rejoués
+    /// gagnants dans le moteur. Le 100 dépasse la fin de la rampe et l'arrivée de chaque mécanique. En
+    /// debug, un niveau sur cinq.
+    #[test]
+    fn game_endless_levels_are_proven_and_replayed() {
+        let step = if cfg!(debug_assertions) { 5 } else { 1 };
+        for skill in Skill::ALL {
+            for n in (1..=100).step_by(step) {
+                let (level, info) = generate_info(&endless_params(n, skill), endless_seed(n, skill));
+                assert!(info.stage < 3, "{skill:?} {n} : niveau de secours");
+                level.validate().unwrap_or_else(|e| panic!("{skill:?} {n} : {e:?}"));
+                match solver::solve(&level, 300_000) {
+                    Solve::Solved(p) => assert!(solver::replay(&level, &p), "{skill:?} {n}"),
+                    r => panic!("{skill:?} {n} : {r:?} : {}", level.to_json()),
+                }
+            }
+        }
+    }
+
+    /// Mode infini, niveaux 1 à 60 dans les quatre difficultés (graines de test) : valides, résolubles,
+    /// lisibles, et assez rapides (vérifié en mode release seulement). Un niveau à banc garde son banc et
+    /// le banc y fait gagner une place ; les niveaux sans banc sont ceux de la v0.4.2.
     #[test]
     fn endless_levels_valid_solvable_and_fast() {
         let mut print = 0xCBF2_9CE4_8422_2325u64;

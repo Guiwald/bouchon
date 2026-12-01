@@ -27,6 +27,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Tests
         run: cargo test --release
+      - name: Tests du mixeur audio (vendor/quad-snd, le jeu sans sortie audio)
+        run: cargo test -p quad-snd --release mixer
       - name: Build web
         run: ./scripts/build_web.sh
       - uses: actions/upload-pages-artifact@v3

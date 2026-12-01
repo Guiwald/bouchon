@@ -175,11 +175,16 @@ mod tests {
     use crate::gen::{bench_counts, chapter2_mechanics, chapter3_mechanics, grouped_mask};
     use crate::logic::{Blocker, Defeat, GameState, SitRefusal, TapResult};
 
+    /// Le tutoriel et les niveaux faits main (41, 46, 61) : valides, prouvés par le solveur et rejoués
+    /// gagnants dans le moteur.
     #[test]
     fn tutorials_are_valid_and_solvable() {
         for l in tutorial_levels().iter().chain(chapter2_intro_levels().iter()).chain(std::iter::once(&bench_intro_level())) {
             l.validate().unwrap();
-            assert!(matches!(solver::solve(&l, 10_000), Solve::Solved(_)));
+            match solver::solve(l, 10_000) {
+                Solve::Solved(p) => assert!(solver::replay(l, &p), "{}", l.to_json()),
+                r => panic!("{r:?} : {}", l.to_json()),
+            }
         }
     }
 
