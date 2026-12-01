@@ -1,5 +1,6 @@
 // Retours — le calque des versions web : ouvre la page d'avis par-dessus le jeu, sans le quitter.
-// À charger par la page du jeu : <script src="https://retours.guiwald.me/calque.js"></script>
+// Partie du module Retours (dossier `retours/`, copié tel quel). Un jeu le sert avec lui (copié dans sa version web,
+// pour qu'il marche hors ligne) ; une simple page web peut aussi le charger depuis https://retours.guiwald.me/calque.js.
 //
 //   Retours.ouvrir({ app: 'notoca', nom: 'Notoca', version: '1.3.0', contexte: 'niveau 12', canvas: '#glcanvas' })
 //   Retours.ouvert()        → true tant que le calque est ouvert (le jeu se met en pause)
@@ -7,15 +8,19 @@
 //
 // Jeux macroquad / miniquad : le script se déclare aussi comme greffon miniquad, avec deux fonctions pour le Rust :
 //   retours_ouvrir(ptr, len)  : ouvre le calque ; la chaîne est un JSON {app, nom, version, contexte, langue, couleur}
-//   retours_ouvert() -> u32   : 1 tant que le calque est ouvert
+//   retours_ouvert() -> u32   : 1 tant que le calque est ouvert, et encore une image après sa fermeture
 // (miniquad_add_plugin doit exister : charger ce script après mq_js_bundle.js et avant load("….wasm")).
 (function () {
   'use strict';
   // Essais en local : la page du jeu peut poser window.RETOURS_ADRESSE et window.RETOURS_RELAIS avant ce script
   // (ex. le faux relais, http://127.0.0.1:8790/). Ne jamais les laisser dans une version publiée.
   var ADRESSE = window.RETOURS_ADRESSE || 'https://retours.guiwald.me/';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var calque = null;
+  // Après la fermeture, le calque compte encore comme ouvert le temps d'une image : le clic ou la touche qui l'a
+  // fermé ne revient pas dans le jeu (un Échap pris pour « Retour », un relâchement de clic sur la grille).
+  var grace = false;
+  function ouvertOuPresque() { return !!calque || grace; }
 
   function lien(o) {
     o = o || {};
@@ -91,12 +96,19 @@
       else if (ev.data.retours === 'envoye') { if (o.surEnvoi) try { o.surEnvoi(); } catch (e) { /* rien */ } }
       else if (ev.data.retours === 'fermer') fermer();
     }
-    function surTouche(ev) { if (ev.key === 'Escape') fermer(); }
+    function surTouche(ev) {
+      if (ev.key !== 'Escape') return;
+      // L'Échap ferme le calque, et lui seul : le jeu ne le reçoit pas.
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      fermer();
+    }
     function fermer() {
       if (!calque) return;
       window.removeEventListener('message', surMessage);
       window.removeEventListener('keydown', surTouche, true);
       fond.remove(); calque = null;
+      grace = true;
+      requestAnimationFrame(function () { requestAnimationFrame(function () { grace = false; }); });
       if (avantFocus && avantFocus.focus) try { avantFocus.focus(); } catch (e) { /* rien */ }
       if (o.surFermeture) try { o.surFermeture(); } catch (e) { /* rien */ }
     }
@@ -108,7 +120,7 @@
     setTimeout(function () { try { cadre.focus(); } catch (e) { /* rien */ } }, 50);
   }
 
-  window.Retours = { ouvrir: ouvrir, ouvert: function () { return !!calque; }, fermer: function () { if (calque) calque.fermer(); }, lien: lien, version: VERSION };
+  window.Retours = { ouvrir: ouvrir, ouvert: ouvertOuPresque, fermer: function () { if (calque) calque.fermer(); }, lien: lien, version: VERSION };
 
   // Greffon miniquad (macroquad) : le Rust appelle retours_ouvrir(json) et lit retours_ouvert() à chaque image.
   if (typeof window.miniquad_add_plugin === 'function') {
@@ -121,7 +133,7 @@
           o.canvas = o.canvas || '#glcanvas';
           setTimeout(function () { ouvrir(o); }, 0);   // hors de l'image en cours du jeu
         };
-        importObject.env.retours_ouvert = function () { return calque ? 1 : 0; };
+        importObject.env.retours_ouvert = function () { return ouvertOuPresque() ? 1 : 0; };
       }
     });
   }

@@ -1,5 +1,6 @@
 //! Bouchon ! — application (menus, écrans, boucle principale).
 
+mod avis; // module-retours : le bouton « Donner mon avis » de Bouchon ! et le contexte de l'avis
 mod back_button;
 mod clock;
 mod cosmetics;
@@ -8,12 +9,7 @@ mod gfx;
 mod haptics;
 mod i18n;
 mod play;
-// « Donner mon avis » (v1.1) : le module commun Retours (`~/Projets/retours/integration/`), copié tel quel.
-// Chaque plateforme n'en prend qu'une partie : le reste est du code mort pour elle.
-#[allow(dead_code)]
-mod retours;
-#[cfg(target_os = "android")]
-mod retours_android;
+mod retours; // module-retours : le module commun, copié tel quel (src/retours/)
 mod save;
 mod sfx;
 mod shop;
@@ -46,8 +42,6 @@ pub struct Ctx {
     pub toast: Option<(String, f32)>,
     /// Dernier défi généré (son numéro et son niveau) : « Recommencer » ne le regénère pas.
     pub defi_cache: Option<(u32, LevelDef)>,
-    /// La dernière partie jouée depuis le lancement, décrite pour « Donner mon avis » (v1.1).
-    pub derniere_partie: Option<String>,
 }
 
 impl Ctx {
@@ -245,7 +239,7 @@ async fn main() {
     let music_loader = start_coroutine(Music::load());
     let lang = initial_lang(&save);
     let campaigns = Skill::ALL.iter().map(|&s| campaign(s)).collect();
-    let mut ctx = Ctx { fonts: Fonts { main: font }, audio: Audio::silent(), music: Music::silent(), save, lang, campaigns, toast: None, defi_cache: None, derniere_partie: None };
+    let mut ctx = Ctx { fonts: Fonts { main: font }, audio: Audio::silent(), music: Music::silent(), save, lang, campaigns, toast: None, defi_cache: None };
     ctx.music.enabled = ctx.save.music;
     let mut audio_ready = false;
     let mut music_ready = false;
@@ -253,8 +247,6 @@ async fn main() {
 
     // Premier lancement : le tutoriel.
     let mut screen = if ctx.save.seen(save::TUTORIAL) { Screen::Menu { t: 0.0 } } else { start_tutorial(&mut ctx, 0) };
-    // La page « Donner mon avis » était-elle ouverte à l'image d'avant ? (v1.1)
-    let mut avis_avant = false;
     loop {
         if !audio_ready && loader.is_done() {
             if let Some(mut a) = loader.retrieve() {
@@ -277,21 +269,13 @@ async fn main() {
         clear_background(grass());
         // Le bouton Retour d'Android, ou Échap : voir `back_button`.
         let back = back_button::pressed();
-        // « Donner mon avis » (v1.1) : tant que la page d'avis est ouverte par-dessus le jeu (web), le jeu est
-        // en pause : ni toucher, ni touche, ni temps qui passe, et la musique se tait (le joueur peut parler).
-        // Une image de plus après la fermeture : l'Échap qui ferme la page ne revient pas en Retour dans le jeu.
-        // Sous Android, l'onglet de la page met l'activité en pause, comme un appel entrant.
-        let avis = retours::ouvert();
-        let en_pause = avis || avis_avant;
-        avis_avant = avis;
-        let (click, back) = if en_pause { (None, false) } else { (click, back) };
+        let avis_ouvert = retours::ouvert(); // module-retours : page d'avis ouverte (web, et une image de plus) : le jeu est en pause
+        let (click, back) = if avis_ouvert { (None, false) } else { (click, back) }; // module-retours : ni toucher ni touche
 
         let mut next: Option<Screen> = None;
         match &mut screen {
             Screen::Menu { t } => {
-                if !en_pause {
-                    *t += get_frame_time();
-                }
+                *t += get_frame_time();
                 next = menu(&mut ctx, *t, view, mouse, click);
                 if back && next.is_none() {
                     back_button::leave_app();
@@ -338,7 +322,7 @@ async fn main() {
             }
             Screen::Play(p) => {
                 let input = play::PlayInput { pos: mouse, pressed: click.is_some(), released: is_mouse_button_released(MouseButton::Left), down: is_mouse_button_down(MouseButton::Left) };
-                let mut action = if en_pause { PlayAction::None } else { p.update(&mut ctx, input) };
+                let mut action = p.update(&mut ctx, input);
                 if back && action == PlayAction::None {
                     action = p.back(&mut ctx);
                 }
@@ -386,21 +370,17 @@ async fn main() {
             }
         }
         if let Some(s) = next {
-            // La partie qu'on quitte devient « la dernière partie » de l'avis.
-            if let Screen::Play(p) = &screen {
-                ctx.derniere_partie = Some(partie_avis(&ctx, p));
-            }
+            if let Screen::Play(p) = &screen { avis::noter_partie(&ctx, p); } // module-retours : la partie qu'on quitte, pour l'avis
             screen = s;
         }
         let scene = match &screen {
             Screen::Play(p) => p.music_scene(),
             _ => Scene { menu: true, ..Default::default() },
         };
-        // Pendant l'avis, la musique s'efface (sans toucher au réglage du joueur), puis revient.
-        let musique = ctx.music.enabled;
-        ctx.music.enabled = musique && !en_pause;
+        let musique = ctx.music.enabled; // module-retours : pendant l'avis, la musique s'efface (le joueur peut parler)…
+        ctx.music.enabled &= !avis_ouvert; // module-retours
         ctx.music.update(get_frame_time(), scene);
-        ctx.music.enabled = musique;
+        ctx.music.enabled = musique; // module-retours : … sans toucher à son réglage
         next_frame().await
     }
 }
@@ -617,16 +597,8 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
         };
         text_c(font, label, r.x + 34.0 + (r.w - 34.0) * 0.5 + 8.0, r.y + r.h * 0.5 + dy, fit_size(font, label, 25.0, r.w - 84.0), INK);
     }
-    // « Donner mon avis » (v1.1, module Retours) : discret, sous les réglages ; jamais sur l'aire de jeu.
-    let avis_r = avis_rect(font, lang);
-    let avis_pressed = pressed_on(avis_r, mouse);
-    button_face(avis_r, rgb(255, 255, 255), avis_pressed, 21.0);
-    let dy = button_content_dy(avis_pressed);
-    icon_bubble(vec2(avis_r.x + 34.0, avis_r.y + avis_r.h * 0.5 + dy), INK);
-    let label = tr(lang, T::Feedback);
-    text_c(font, label, avis_r.x + 58.0 + (avis_r.w - 76.0) * 0.5, avis_r.y + avis_r.h * 0.5 + dy, fit_size(font, label, 22.0, avis_r.w - 76.0), INK);
-    // La version, à droite du bouton.
-    text_c(font, concat!("v", env!("CARGO_PKG_VERSION")), (avis_r.x + avis_r.w + V_W) * 0.5, avis_r.y + avis_r.h * 0.5 - 4.0, 18.0, Color::new(0.1, 0.2, 0.1, 0.5));
+    text_c(font, concat!("v", env!("CARGO_PKG_VERSION")), V_W * 0.5, 1240.0, 18.0, Color::new(0.1, 0.2, 0.1, 0.5));
+    if avis::bouton(ctx, mouse, click) { return None; } // module-retours : « Donner mon avis », sous les réglages
 
     if is_key_pressed(KeyCode::D) {
         let level = demo_level();
@@ -651,11 +623,6 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     if help_rect().contains(m) {
         ctx.audio.play(Sfx::Click);
         return Some(start_tutorial(ctx, 0));
-    }
-    if avis_r.contains(m) {
-        ctx.audio.play(Sfx::Click);
-        ouvrir_avis(ctx);
-        return None;
     }
     if play_r.contains(m) {
         ctx.audio.play(Sfx::Click);
@@ -725,102 +692,6 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
 /// Bouton « ? » du menu : le tutoriel.
 fn help_rect() -> Rect {
     Rect::new(18.0, 16.0, 56.0, 56.0)
-}
-
-// ---------------------------------------------------------------------------------------------------
-// « Donner mon avis » (v1.1, module Retours : `~/Projets/retours/integration/`)
-// ---------------------------------------------------------------------------------------------------
-
-/// Le bouton « Donner mon avis », sous les réglages du menu.
-fn avis_rect(font: &Font, lang: Lang) -> Rect {
-    let w = (text_size(font, tr(lang, T::Feedback), 22.0).x + 96.0).clamp(250.0, 420.0);
-    Rect::new(V_W * 0.5 - w * 0.5, 1226.0, w, 44.0)
-}
-
-/// Une bulle de dialogue, l'icône du bouton.
-fn icon_bubble(c: Vec2, col: Color) {
-    rrect(c.x - 15.0, c.y - 12.0, 30.0, 21.0, 7.0, col);
-    draw_triangle(vec2(c.x - 10.0, c.y + 7.0), vec2(c.x - 2.0, c.y + 7.0), vec2(c.x - 12.0, c.y + 15.0), col);
-    for dx in [-7.0, 0.0, 7.0] {
-        draw_circle(c.x + dx, c.y - 1.5, 2.2, WHITE);
-    }
-}
-
-/// Ouvre la page d'avis : sur le web, un calque par-dessus le jeu (avec l'image du jeu) ; sous Android, un
-/// onglet Chrome partiel qui monte du bas ; sur ordinateur, le navigateur. Rien ne tourne avant ce clic
-/// (le démarrage reste celui de la v0.9, à cause du Samsung A16).
-fn ouvrir_avis(ctx: &Ctx) {
-    let contexte = contexte_avis(ctx);
-    let avis = retours::Avis {
-        app: "bouchon",
-        nom: "Bouchon !",
-        version: env!("CARGO_PKG_VERSION"),
-        commit: env!("RETOURS_COMMIT"),
-        plateforme: retours::plateforme(),
-        contexte: &contexte,
-        langue: langue_avis(ctx.lang),
-        couleur: "4CBE64",
-    };
-    #[cfg(target_arch = "wasm32")]
-    retours::ouvrir_calque(&avis);
-    #[cfg(target_os = "android")]
-    retours_android::ouvrir(&retours::lien(&avis));
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-    retours::ouvrir_navigateur(&retours::lien(&avis));
-}
-
-/// La langue de la page : celle du jeu si la page l'a (français, castillan, anglais), sinon celle du téléphone.
-fn langue_avis(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Fr => "fr",
-        Lang::Es => "es",
-        Lang::En => "en",
-        _ => "",
-    }
-}
-
-/// Ce qui part avec l'avis : l'écran, la dernière partie, puis la progression. En français : c'est lu par
-/// Guillaume et par les agents qui reçoivent l'avis, pas par le joueur.
-fn contexte_avis(ctx: &Ctx) -> String {
-    let mut s = String::from("menu · ");
-    match &ctx.derniere_partie {
-        Some(p) => s.push_str(&format!("dernière partie : {p}")),
-        None => s.push_str("aucune partie depuis le lancement"),
-    }
-    let n = ctx.campaign().len();
-    let camp = match ctx.save.next_level(n) {
-        Some(i) => format!("campagne au niveau {}/{n} (chapitre {})", i + 1, chapter_of(i) + 1),
-        None => format!("campagne finie ({n} niveaux)"),
-    };
-    s.push_str(&format!(
-        "\ndifficulté {} · {camp} · infini au niveau {} · {} étoile(s) · langue {}",
-        skill_names(Lang::Fr)[ctx.save.sk()],
-        ctx.save.endless(),
-        ctx.save.stars_earned,
-        ctx.lang.code()
-    ));
-    if ctx.save.defi_open() {
-        let today = defi_ui::today_number();
-        let etat = match ctx.save.defi_day(today) {
-            Some(d) if d.won() => format!("gagné, {} étoile(s)", d.stars),
-            Some(_) => "commencé".to_string(),
-            None => "pas joué".to_string(),
-        };
-        s.push_str(&format!(" · défi du jour n° {today} : {etat}"));
-    }
-    s
-}
-
-/// Une partie qu'on quitte, décrite pour l'avis : le mode, le niveau, la difficulté, comment elle a fini.
-fn partie_avis(ctx: &Ctx, p: &Play) -> String {
-    let skill = if p.is_defi() { Skill::Hard } else { ctx.skill() };
-    let mode = match p.kind {
-        PlayKind::Campaign(i) => format!("campagne, chapitre {}, niveau {}", chapter_of(i) + 1, i + 1),
-        PlayKind::Endless(n) => format!("infini, niveau {n}"),
-        PlayKind::Tutorial(k) => format!("tutoriel, écran {}", k + 1),
-        PlayKind::Defi(day) => format!("défi du jour n° {day}"),
-    };
-    format!("{mode} ({}) · {} · {} échec(s) avant cet essai", skill_names(Lang::Fr)[skill.index()], p.issue_avis(), p.fails)
 }
 
 // ---------------------------------------------------------------------------------------------------

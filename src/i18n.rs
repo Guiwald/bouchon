@@ -205,13 +205,11 @@ pub enum T {
     ModCars,
     ModBigLot,
     ModSmallLot,
-    /// Le bouton « Donner mon avis » du menu (v1.1, module Retours).
-    Feedback,
 }
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 144] = [
+    pub const ALL: [T; 143] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -355,7 +353,6 @@ impl T {
         T::ModCars,
         T::ModBigLot,
         T::ModSmallLot,
-        T::Feedback,
     ];
 }
 
@@ -390,12 +387,6 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
     use Lang::*;
     use T::*;
     match (t, lang) {
-        (Feedback, Fr) => "Donner mon avis",
-        (Feedback, En) => "Send feedback",
-        (Feedback, It) => "Dai il tuo parere",
-        (Feedback, Es) => "Dar mi opinión",
-        (Feedback, Va) => "Donar la meua opinió",
-        (Feedback, Ga) => "Seol aiseolas",
         (Tagline, Fr) => "Sors les voitures, embarque la foule.",
         (Tagline, En) => "Get the cars out, board the crowd.",
         (Tagline, It) => "Fai uscire le auto, fai salire la folla.",

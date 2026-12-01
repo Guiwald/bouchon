@@ -1,8 +1,7 @@
 //! Retours — sous Android, ouvre la page d'avis dans un onglet Chrome personnalisé **partiel** : un panneau qui
 //! monte du bas de l'écran, le jeu reste visible au-dessus et vivant dessous ; le retour ou la croix y ramène.
 //! Pour un jeu macroquad (miniquad 0.4) : JNI brut, sans Java à injecter, dans le style de `bouchon/src/haptics.rs`.
-//! À copier dans `src/retours_android.rs`, puis : `#[cfg(target_os = "android")] mod retours_android;`
-//! et, au clic : `retours_android::ouvrir(&retours::lien(&avis));`
+//! Partie du module Retours (`mod.rs` l'appelle depuis `retours::ouvrir`) : rien à faire chez l'hôte.
 //!
 //! - Chrome 107 et plus montre le panneau partiel (hauteur de départ : 72 % de l'écran, que le joueur peut agrandir).
 //!   Ailleurs, ou si Chrome refuse le panneau, la page s'ouvre en onglet personnalisé plein écran, puis en simple
@@ -14,9 +13,6 @@
 use macroquad::miniquad::native::android::{attach_jni_env, ndk_sys, ACTIVITY};
 use ndk_sys::{jint, jobject, JNIEnv};
 use std::ffi::CString;
-
-/// Couleur de la barre de l'onglet (ARGB). Mettre celle du jeu : l'herbe de Bouchon ! (`theme-color` du web).
-pub const COULEUR_BARRE: u32 = 0xFF80_C468;
 
 struct Locales {
     env: *mut JNIEnv,
@@ -47,20 +43,21 @@ fn c(s: &str) -> CString {
     CString::new(s).unwrap()
 }
 
-/// Ouvre `url` (rendue par `retours::lien`). Rend vrai si une activité s'est ouverte.
-pub fn ouvrir(url: &str) -> bool {
+/// Ouvre `url` (rendue par `retours::lien`) ; `barre` : la couleur de la barre du panneau (ARGB). Rend vrai si une
+/// activité s'est ouverte.
+pub fn ouvrir(url: &str, barre: u32) -> bool {
     unsafe {
         let env = attach_jni_env();
         if env.is_null() || (*env).is_null() || ACTIVITY.is_null() {
             return false;
         }
-        ouvrir_dans(env, ACTIVITY, url, true).is_some() || ouvrir_dans(env, ACTIVITY, url, false).is_some()
+        ouvrir_dans(env, ACTIVITY, url, barre, true).is_some() || ouvrir_dans(env, ACTIVITY, url, barre, false).is_some()
     }
 }
 
 /// `onglet` : vrai = onglet personnalisé partiel (startActivityForResult, exigé par Chrome pour le panneau partiel
 /// sans session) ; faux = simple ACTION_VIEW (le navigateur par défaut).
-unsafe fn ouvrir_dans(env: *mut JNIEnv, activite: jobject, url: &str, onglet: bool) -> Option<()> {
+unsafe fn ouvrir_dans(env: *mut JNIEnv, activite: jobject, url: &str, barre: u32, onglet: bool) -> Option<()> {
     let f = &**env;
     let find_class = f.FindClass?;
     let get_method = f.GetMethodID?;
@@ -149,7 +146,7 @@ unsafe fn ouvrir_dans(env: *mut JNIEnv, activite: jobject, url: &str, onglet: bo
     for (cle, valeur) in [
         ("androidx.browser.customtabs.extra.INITIAL_ACTIVITY_HEIGHT_PX", hauteur),
         ("androidx.browser.customtabs.extra.ACTIVITY_HEIGHT_RESIZE_BEHAVIOR", 0), // le joueur peut agrandir
-        ("android.support.customtabs.extra.TOOLBAR_COLOR", COULEUR_BARRE as jint),
+        ("android.support.customtabs.extra.TOOLBAR_COLOR", barre as jint),
         ("androidx.browser.customtabs.extra.SHARE_STATE", 2),                    // pas de bouton « partager »
         ("android.support.customtabs.extra.TITLE_VISIBILITY", 0),
     ] {

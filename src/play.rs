@@ -937,16 +937,8 @@ impl Play {
     pub fn is_defi(&self) -> bool {
         matches!(self.kind, PlayKind::Defi(_))
     }
-
-    /// Comment la partie s'est finie, pour « Donner mon avis » (v1.1) : gagnée et ses étoiles, perdue, ou
-    /// quittée en cours. En français : lu par Guillaume et par les agents qui reçoivent l'avis.
-    pub fn issue_avis(&self) -> String {
-        match self.outcome {
-            Some(Outcome::Won) => format!("gagnée, {} étoile(s)", self.stars),
-            Some(Outcome::Lost) => "perdue".to_string(),
-            None => "quittée en cours".to_string(),
-        }
-    }
+    /// module-retours : comment la partie a fini, pour le contexte de « Donner mon avis » (`src/avis.rs`).
+    pub fn issue_avis(&self) -> String { match self.outcome { Some(Outcome::Won) => format!("gagnée, {} étoile(s)", self.stars), Some(Outcome::Lost) => "perdue".to_string(), None => "quittée en cours".to_string() } } // module-retours
 
     /// Le bonus `b` est-il permis ici ? Dans le défi, seulement ceux de `DEFI_BOOSTERS` (Annuler).
     fn allowed(&self, b: usize) -> bool {
