@@ -586,6 +586,79 @@ pub fn icon_plus(c: Vec2, s: f32, col: Color, th: f32) {
     draw_line(c.x, c.y - s * 0.3, c.x, c.y + s * 0.3, th, col);
 }
 
+/// Arc de cercle (angles en radians, sens horaire à l'écran).
+fn arc(c: Vec2, r: f32, a0: f32, a1: f32, th: f32, col: Color) {
+    let n = 12;
+    for i in 0..n {
+        let t0 = a0 + (a1 - a0) * i as f32 / n as f32;
+        let t1 = a0 + (a1 - a0) * (i + 1) as f32 / n as f32;
+        draw_line(c.x + r * t0.cos(), c.y + r * t0.sin(), c.x + r * t1.cos(), c.y + r * t1.sin(), th, col);
+    }
+}
+
+/// Grue : la flèche, le câble et le crochet.
+pub fn icon_crane(c: Vec2, s: f32, col: Color, th: f32) {
+    let top = c.y - s * 0.4;
+    draw_line(c.x - s * 0.42, top, c.x + s * 0.3, top, th, col);
+    draw_line(c.x - s * 0.42, top, c.x - s * 0.42, c.y + s * 0.42, th, col);
+    draw_line(c.x + s * 0.12, top, c.x + s * 0.12, c.y - s * 0.02, th * 0.8, col);
+    let hc = vec2(c.x + s * 0.04, c.y + s * 0.14);
+    let r = s * 0.15;
+    draw_line(c.x + s * 0.12, c.y - s * 0.03, hc.x + r, hc.y, th, col);
+    arc(hc, r, 0.0, std::f32::consts::PI * 1.15, th, col);
+}
+
+/// Crochet seul, accroché à `c` (au-dessus d'un véhicule que la grue peut prendre).
+pub fn icon_hook(c: Vec2, s: f32, col: Color, th: f32) {
+    let hc = vec2(c.x - s * 0.08, c.y + s * 0.5);
+    let r = s * 0.2;
+    draw_line(c.x, c.y, c.x, c.y + s * 0.28, th, col);
+    draw_line(c.x, c.y + s * 0.28, hc.x + r, hc.y, th, col);
+    arc(hc, r, 0.0, std::f32::consts::PI * 1.15, th, col);
+}
+
+/// Mélanger : deux flèches qui se croisent.
+pub fn icon_shuffle(c: Vec2, s: f32, col: Color, th: f32) {
+    let (x0, x1) = (c.x - s * 0.4, c.x + s * 0.24);
+    let (y0, y1) = (c.y - s * 0.22, c.y + s * 0.22);
+    let mid = (x0 + x1) * 0.5;
+    for (ya, yb) in [(y1, y0), (y0, y1)] {
+        draw_line(x0, ya, mid - s * 0.12, ya, th, col);
+        draw_line(mid - s * 0.12, ya, mid + s * 0.12, yb, th, col);
+        draw_line(mid + s * 0.12, yb, x1, yb, th, col);
+        let tip = vec2(c.x + s * 0.44, yb);
+        draw_triangle(tip, tip + vec2(-s * 0.22, -s * 0.15), tip + vec2(-s * 0.22, s * 0.15), col);
+    }
+}
+
+/// Ampoule (l'indice), avec ses rayons quand elle est allumée.
+pub fn icon_bulb(c: Vec2, s: f32, col: Color, glass: Color, lit: bool) {
+    let g = vec2(c.x, c.y - s * 0.1);
+    let r = s * 0.27;
+    if lit {
+        for k in 0..7 {
+            let a = std::f32::consts::PI * (1.0 + k as f32 / 6.0);
+            let d = vec2(a.cos(), a.sin());
+            let p = g + d * (r + s * 0.08);
+            let q = g + d * (r + s * 0.2);
+            draw_line(p.x, p.y, q.x, q.y, s * 0.06, col);
+        }
+    }
+    draw_circle(g.x, g.y, r, col);
+    draw_circle(g.x, g.y, r - s * 0.06, glass);
+    rrect(c.x - s * 0.14, c.y + s * 0.18, s * 0.28, s * 0.1, s * 0.03, col);
+    rrect(c.x - s * 0.11, c.y + s * 0.3, s * 0.22, s * 0.08, s * 0.03, col);
+}
+
+/// Siège barré (siège perdu) : dossier, assise, pieds, et un trait.
+pub fn icon_seat_lost(c: Vec2, s: f32, col: Color, bar: Color) {
+    rrect(c.x - s * 0.28, c.y - s * 0.38, s * 0.2, s * 0.56, s * 0.08, col);
+    rrect(c.x - s * 0.28, c.y + s * 0.04, s * 0.58, s * 0.16, s * 0.06, col);
+    draw_line(c.x - s * 0.2, c.y + s * 0.2, c.x - s * 0.2, c.y + s * 0.4, s * 0.08, col);
+    draw_line(c.x + s * 0.24, c.y + s * 0.2, c.x + s * 0.24, c.y + s * 0.4, s * 0.08, col);
+    draw_line(c.x - s * 0.42, c.y + s * 0.42, c.x + s * 0.42, c.y - s * 0.42, s * 0.12, bar);
+}
+
 /// Cadre d'un rectangle arrondi (coin haut-gauche `x, y`), épais de `thick` vers l'intérieur. Deux triangles
 /// par segment, sans recouvrement : la transparence reste uniforme.
 pub fn rrect_ring(x: f32, y: f32, w: f32, h: f32, r: f32, thick: f32, color: Color) {

@@ -213,7 +213,7 @@ fn draw(ctx: &Ctx, s: &ShopState, view: Rect, mouse: Vec2) {
     if let Some(p) = s.sel {
         let (name, price) = match p {
             Pick::Item(k) => (cosmetics::ITEMS[k].name(lang), cosmetics::ITEMS[k].price),
-            Pick::Booster(b) => ([tr(lang, T::Undo), tr(lang, T::PlusSlot), tr(lang, T::Magnet)][b], BOOSTER_PRICE),
+            Pick::Booster(b) => (play::booster_name(lang, b), BOOSTER_PRICE),
         };
         let r = buy_rect();
         let afford = ctx.save.star_wallet >= price;
