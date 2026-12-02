@@ -10,7 +10,7 @@ Ce document dit vers où emmener *Bouchon !* après la 1.0, et dans quel ordre. 
 - **B1 à B16** sont les briques de code de `faisabilite.md`, §7.
 - **[1], [2]…** renvoient aux sources du §11.
 - **T1 à T23** sont les éléments de la méta, détaillés dans `meta/proposition.md`. Les mesures de la méta sont dans `meta/mesures.md`, son économie dans `meta/economie.md`.
-- **Les chiffres mesurés** viennent de `faisabilite.md`. Ils ont été pris sur la **v0.3.1**, sur un Mac M1 Max. **L'étape 0 les a refaits le 01/12/2026 sur la v0.9.0**, le code de la 1.0, avec le banc, Mélanger et la Grue (`etape0/rapport.md`) : ils tiennent, sauf au 7ᵉ niveau, qui a maintenant un banc. Les chiffres de la v0.9.0 sont donnés quand ils changent.
+- **Les chiffres mesurés** viennent de `faisabilite.md`. Ils ont été pris sur la **v0.3.1**, sur un Mac M1 Max. **L'étape 0 les a refaits le 01/12/2026 sur la v0.9.0**, le code de la 1.0, avec le banc, Mélanger et la Grue (`etape0/rapport.md`) : ils tiennent, sauf au 7ᵉ niveau, qui a maintenant un banc. Le 02/12/2026, Guillaume a décidé de retirer ce banc de la Tournée tant que le quartier Arrêt de car n'existe pas (§5.17). Les chiffres de la v0.9.0 sont donnés quand ils changent.
 - **(calcul)** signale un chiffre que j'ai calculé moi-même. Les durées de jeu sont des **hypothèses** : rien dans le dépôt ne les mesure.
 
 ---
@@ -46,6 +46,7 @@ Ce document dit vers où emmener *Bouchon !* après la 1.0, et dans quel ordre. 
   3. la liaison des reliques dès l'étape 3, sous la forme d'une règle unique (question 23) ;
   4. une seule marge à la fois, et le Deuxième souffle limité au quartier où on le prend (question 24) ;
   5. la Mascotte donne le choix entre deux reliques de ligne tirées parmi les quartiers de la run (question 25).
+- **Ce que Guillaume a décidé le 02/12/2026, après l'étape 0** : pas de banc dans la Tournée tant que le quartier Arrêt de car n'existe pas (§5.17).
 
 ---
 
@@ -425,7 +426,7 @@ Chaque élément donne ses numéros d'idée, sa règle en 2 à 4 phrases, son ef
 - **La forme des niveaux.** Elle suit la rampe du mode infini Difficile, avec 5 places ouvertes et 2 cadenassées, comme le défi du jour de la 1.0. Le niveau i de la Tournée (i de 1 à 8) prend la grille, les couleurs et les véhicules du niveau **7 + 5(i − 1)** de cette rampe, soit du 7ᵉ au 42ᵉ.
   - **Pourquoi pas 6 + 5i**, la première version de ce plan. Dans la rampe, tout niveau 6, 11, 16… est une **respiration** : une couleur de moins, une densité et une tension plus basses. Avec 6 + 5i, les 8 niveaux seraient des respirations. À bande égale, la run se gagne alors 67,9 % du temps au lieu de 48,4 % (mesuré, `meta/mesures.md`, §2.4).
   - **La bande seule ne fixe donc pas la difficulté** : elle se choisit avec la rampe. La difficulté vient surtout de la bande visée de la run.
-- **Solveur et générateur.** Chaque profondeur reçoit ses paramètres, avec une bande visée fixée par la run. Le pic a `tier` 1, l'heure de pointe `tier` 2. Une fonction publique construit ces paramètres, sans toucher à `endless_params` (B2). La graine d'un niveau dérive de la graine de run et de son index. Rien ne change dans le solveur.
+- **Solveur et générateur.** Chaque profondeur reçoit ses paramètres, avec une bande visée fixée par la run. Le pic a `tier` 1, l'heure de pointe `tier` 2. Une fonction publique construit ces paramètres, sans toucher à `endless_params` (B2). Elle retire le banc que la rampe pose au 7ᵉ niveau (§5.17, décidé le 02/12/2026). La graine d'un niveau dérive de la graine de run et de son index. Rien ne change dans le solveur.
 - **Étape** : 1.
 
 ### 5.2 La patience (C10, G9)
@@ -612,8 +613,8 @@ Les chercheurs ont écrit avant `docs/v1.0.md`. Ils faisaient du banc une reliqu
 - **Solveur et générateur.**
   - En genre de rue : rien de plus que la v0.5.0, qui a mis le banc dans le mode infini (`docs/idees/banc.md`, §4, question 2). Le quartier pose `GenParams::bench` sur ses niveaux. Le générateur ne garde un banc que s'il fait gagner une place sur le par ; sinon, le niveau sort sans banc. Il faut donc relire le niveau livré et regénérer, comme pour un garage perdu (B2).
   - **Le banc dans la rampe de la Tournée** (v0.5.0, `src/gen.rs`, `endless_mechanics`). En Difficile, le mode infini met le banc à partir du niveau 30, un niveau sur trois. Le premier niveau à banc est le 31, puisque le 30 est un gros pic ; suivent le 34, le 37, le 40… La Tournée prend les niveaux 7, 12, 17, 22, 27, 32, 37 et 42 de cette rampe (§5.1). Les trois derniers (32, 37, 42) sont dans la zone du banc, mais **seul le 37, le 7ᵉ niveau de la Tournée, est un niveau à banc**. Il y garde ses groupes et perd son garage.
-  - Sans quartier Arrêt de car, une Tournée a donc au plus un niveau à banc. Un quartier qui pose sa mécanique sur ce niveau doit compter le banc parmi les deux mécaniques permises (§5.12).
-  - **Remesuré à l'étape 0** (v0.9.0, `etape0/rapport.md`, §1 et §6) : le 7ᵉ niveau a un banc dans 374 cas sur 375. Il garde ses groupes et perd son garage. L'anticipateur y gagne 0,655 de ses parties, contre 0,704 en v0.3.2 : c'est le niveau le plus dur de la run, sous la bande visée. La base passe de 49,6 % à 46,6 %. Trois parades, à choisir par Guillaume : (a) pas de banc sur la rampe de la Tournée tant que le quartier Arrêt de car n'existe pas ; (b) relever d'environ 0,05 la bande des niveaux à banc [estimation] ; (c) garder ce pic et l'annoncer. **Par prudence, en attendant sa réponse : (a)**, qui ne change rien qu'on n'ait mesuré.
+  - **Décidé par Guillaume le 02/12/2026 : pas de banc dans la Tournée tant que le quartier Arrêt de car n'existe pas.** Les paramètres de la run retirent le banc de ce 7ᵉ niveau (B2) : il redevient celui de la v0.4.2, avec ses groupes et son garage [à vérifier en codant B2]. Avant ce quartier, une Tournée n'a donc aucun niveau à banc. Ensuite, un quartier qui pose sa mécanique sur un niveau à banc doit compter le banc parmi les deux mécaniques permises (§5.12).
+  - **Remesuré à l'étape 0** (v0.9.0, `etape0/rapport.md`, §1 et §6) : le 7ᵉ niveau a un banc dans 374 cas sur 375. Il garde ses groupes et perd son garage. L'anticipateur y gagne 0,655 de ses parties, contre 0,704 en v0.3.2 : c'est le niveau le plus dur de la run, sous la bande visée. La base passe de 49,6 % à 46,6 %. Trois parades étaient possibles : (a) pas de banc sur la rampe de la Tournée tant que le quartier Arrêt de car n'existe pas ; (b) relever d'environ 0,05 la bande des niveaux à banc [estimation] ; (c) garder ce pic et l'annoncer. **Guillaume a choisi (a) le 02/12/2026** : elle ne change rien qu'on n'ait mesuré, et la base attendue redevient 49,6 % [à vérifier en codant B2].
   - En relique : le banc est facultatif, donc la preuve « sans rien » tient. Après la 1.0, le modèle du solveur devrait le connaître, et l'indice et la frise rester justes. C'est une estimation sur du code qui n'existe pas encore, à vérifier à l'étape 0. Et son gain sur un niveau qui n'a pas été fait pour lui n'est pas mesuré. Il faut le mesurer comme +1 place.
 - **Étape** : 3 (genre de rue), plus tard (relique). Décision au §9, question 8.
 
@@ -726,7 +727,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - **génération sur ordinateur**, un fil, machine au repos (nuit du 02/12, trois passages) : p50 21 ms, **p95 40 ms**, max 53 ms. **La cible de 50 ms est tenue.** Le 01/12, sous forte charge, les temps étaient gonflés (p95 53 à 71 ms) ;
   - **sur téléphone, estimé** : un téléphone d'entrée de gamme est 3,3 à 3,5 fois plus lent sur un fil (Geekbench 6). Soit p50 vers 0,07 s, p95 vers 0,14 s, pire cas vers 0,2 s ; 1,5 fois plus dans le navigateur [estimation]. C'est sous le seuil de 0,3 s : générer derrière une transition suffit sans doute, sans fil à part. L'écran de mesure (B11) n'est pas fait : il passe au début de l'étape 1, et il tranchera ;
   - **la table des runs et l'effet d'une place** : presque les chiffres de la v0.3.1 (§4.3) ;
-  - **la base de la Tournée** : 46,6 % au lieu de 49,6 %, à cause du banc au 7ᵉ niveau (§5.17 : trois parades, (a) par prudence) ;
+  - **la base de la Tournée** : 46,6 % au lieu de 49,6 %, à cause du banc au 7ᵉ niveau. Guillaume a décidé le 02/12/2026 de retirer ce banc de la Tournée tant que le quartier Arrêt de car n'existe pas (§5.17) : la base attendue redevient 49,6 % [à vérifier en codant B2] ;
   - **la Grue et Mélanger** : relus par le solveur (§4.2 ; les solutions trouvées sont rejouées dans le moteur, les cas « prouvés perdus » reposent sur la lecture du code) ;
   - **les lectures de la réserve globale** dans `play.rs` : 13 lignes pour 5 bonus. La brique B5 reste M ;
   - **pas refaits** : l'écran sur le téléphone (B11), le balayage des bandes de `meta/mesures.md` (§8).
@@ -737,7 +738,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
   - 8 niveaux en trois quartiers, sans règle de quartier (C1, G1).
   - 3 points de patience ; une défaite ou un abandon coûte un point et fait rejouer le niveau (C10, G9).
   - Une carte parmi trois entre deux niveaux, tirée de quatre : Place de secours, Une couleur de moins, Un point de patience, Rue chargée (§5.8).
-  - Une bande visée imposée par la run, de 0,70 à 0,80 au départ, avec la rampe 7 + 5i (§5.1).
+  - Une bande visée imposée par la run, de 0,70 à 0,80 au départ, avec la rampe 7 + 5i (§5.1), sans le banc qu'elle pose au 7ᵉ niveau (§5.17, décidé le 02/12/2026).
   - Le compteur de kilomètres au bilan (T10) : rien à acheter encore. Le stockage des positions perdues, pour le Rétroviseur (T17).
   - Pendant la run : bonus masqués, indice retiré, « Reprendre là » retiré, « Rejouer » masqué.
   - Une sauvegarde entre deux niveaux, sous sa propre clé, avec le niveau en cours et les cartes proposées.
@@ -748,7 +749,7 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 - **Ce qu'elle teste.** La structure, la durée, la difficulté ressentie et le poids de la patience. **Pas** l'usage des bonus, qui sont masqués : c'est l'étape 2.
 - **Dépend de** : l'étape 0.
 - **Ce qu'on mesure avec les bots, et la cible.** Un exemple jetable, avec `difficulty()` tel quel, sur 1 000 runs :
-  - sans carte, la réussite de run de l'anticipateur est entre 45 % et 55 % (mesuré sur la v0.3.2 : 49,6 %, `meta/mesures.md` ; sur la v0.9.0 : 46,6 %, `etape0/rapport.md`) : c'est la seule cible chiffrée de l'étape ;
+  - sans carte, la réussite de run de l'anticipateur est entre 45 % et 55 % (mesuré sur la v0.3.2 : 49,6 %, `meta/mesures.md` ; sur la v0.9.0, avec le banc au 7ᵉ niveau : 46,6 %, `etape0/rapport.md` ; sans lui, comme décidé le 02/12/2026, on attend 49,6 % [à vérifier]) : c'est la seule cible chiffrée de l'étape ;
   - avec des cartes tirées au hasard, la réussite est **à mesurer**. Elle montera : une carte de patience vaut un échec permis de plus, soit environ 69 % à 0,74 par niveau avant toute Place de secours (calcul) ;
   - on vérifie le signe de chaque carte : la Place de secours et le point de patience augmentent la réussite, la Rue chargée la baisse ;
   - 100 % des niveaux prouvés, 0 niveau de secours, et chaque niveau livré a ce que sa carte annonce.
@@ -923,19 +924,19 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 | **On contourne la sanction** en tuant l'appli. | La patience devient gratuite. | La pénalité s'écrit au constat de la défaite. Écriture après chaque coup (B8). | Étapes 1 et 2 |
 | **Les traductions** : 30 à 60 clés, soit 180 à 360 lignes en six langues. | Du coût et du retard. | Peu de textes, des icônes, les annonces plus tard. | Toutes |
 | **Le générateur change pendant une run.** | Un autre niveau à la reprise. | Garder le `LevelDef` en cours et les choix proposés dans la sauvegarde. | Étape 1 |
-| **Le banc s'ajoute aux mécaniques d'un quartier.** La v0.5.0 l'a mis dans le mode infini, et il tombe au 7ᵉ niveau de la Tournée. | Trois mécaniques sur un niveau, ou un banc qui ne sert à rien. | Au plus deux mécaniques, banc compris ; relire le niveau livré et regénérer (§5.17). | Étapes 2 et 3 |
+| **Le banc s'ajoute aux mécaniques d'un quartier.** La v0.5.0 l'a mis dans le mode infini, et il tombe au 7ᵉ niveau de la Tournée. | Trois mécaniques sur un niveau, ou un banc qui ne sert à rien. | Pas de banc dans la Tournée tant que le quartier Arrêt de car n'existe pas (décidé le 02/12/2026) ; ensuite, au plus deux mécaniques, banc compris ; relire le niveau livré et regénérer (§5.17). | Étapes 2 et 3 |
 | **Mélanger est tiré au hasard dans la 1.0.** | Du hasard de sortie au milieu d'un niveau. | Une permutation choisie, ou un aperçu avant de valider (§9). | 1.0 (v0.6) |
 | **Le ton devient scolaire.** | Le jeu se transforme en leçon. | Les règles du §6.3 : une notion par run, tout se ferme d'un toucher. | Étape 6 |
 | **La Tournée ressemble à un jeu précis.** | Le jeu perd son originalité. | Des principes ; pas de carte à nœuds ni d'échelle numérotée ; les mots du jeu. | Toutes |
 | **La Tournée du jour diffère selon les choix.** | Le partage ne compare plus rien. | Paramètres fixés par la date, la profondeur et la rue ; reliques après génération ; pas de panneaux. | Étape 5 |
-| **Les mesures de la v0.3.1 ne tiennent plus.** | Un plan mal réglé. | L'étape 0, faite le 01/12/2026 sur la v0.9.0 : elles tiennent, sauf le 7ᵉ niveau, qui a un banc (`etape0/rapport.md`). | Étape 0 |
+| **Les mesures de la v0.3.1 ne tiennent plus.** | Un plan mal réglé. | L'étape 0, faite le 01/12/2026 sur la v0.9.0 : elles tiennent, sauf le 7ᵉ niveau, qui a un banc (`etape0/rapport.md`) ; ce banc est retiré de la Tournée (décidé le 02/12/2026, §5.17). | Étape 0 |
 | **Le plan grossit sans fin.** | Rien ne sort. | Chaque étape est jouable seule. S'arrêter après l'étape 3 donne déjà une Tournée complète. | Toutes |
 
 ---
 
 ## 9. Les décisions laissées à Guillaume
 
-Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2 et 3 ont été décidées par Guillaume le 29/11/2026 ; les questions 13, 14 et 18 le 30/11/2026, puis les questions 21 à 25 le même jour.** La question 2 lui a été reposée sous la forme de la question 13.
+Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2 et 3 ont été décidées par Guillaume le 29/11/2026 ; les questions 13, 14 et 18 le 30/11/2026, puis les questions 21 à 25 le même jour.** La question 2 lui a été reposée sous la forme de la question 13. Le 02/12/2026, il a retiré le banc de la rampe de la Tournée (§5.17) ; la question 8 reste ouverte.
 
 ### 9.1 Les questions de la première version
 
@@ -984,7 +985,7 @@ Chaque question est fermée. Ma recommandation est en gras. **Les questions 1, 2
    - (b) Seulement comme genre de rue.
    - (c) Pas de banc dans la Tournée.
 
-   *Pourquoi (a)* : c'est gratuit, puisque la v0.5.0 a mis le banc dans le mode infini (`docs/idees/banc.md`, §4). En Difficile, la rampe de la Tournée n'en donne qu'au 7ᵉ niveau (§5.17) : un quartier à banc est le seul moyen d'en faire un décor.
+   *Pourquoi (a)* : c'est gratuit, puisque la v0.5.0 a mis le banc dans le mode infini (`docs/idees/banc.md`, §4). En Difficile, la rampe de la Tournée n'en donne qu'au 7ᵉ niveau, et Guillaume a décidé le 02/12/2026 de l'y retirer tant que le quartier Arrêt de car n'existe pas (§5.17) : un quartier à banc est le seul moyen d'en faire un décor.
 9. **La difficulté au choix : comment ?**
    - (a) **Des panneaux à composer.**
    - (b) Une échelle de paliers numérotés.

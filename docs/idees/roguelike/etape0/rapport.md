@@ -13,7 +13,7 @@ Le 01/12/2026, sur le code de la **v0.9.0**, la candidate 1.0 (commit `46305f5`,
 | Temps de génération sur ordinateur | p50 **21 ms**, p95 **40 ms**, max **53 ms**, un fil, machine au repos | p95 ≤ 50 ms : **tenue** |
 | Temps sur téléphone | **estimé** : p50 vers 0,07 s, p95 vers 0,14 s, pire cas vers 0,2 s sur un téléphone d'entrée de gamme ; 1,5 fois plus dans le navigateur | « Si le p95 dépasse 0,3 s » : sans doute non ; à mesurer sur le téléphone (B11) |
 | La table des runs, l'effet d'une place | presque les mêmes chiffres qu'en v0.3.1 (§2) | refaites |
-| La base de la Tournée | **46,6 % ± 0,5** de runs gagnées (49,6 % en v0.3.2) : le 7ᵉ niveau a maintenant un banc | entre 45 % et 55 % : **tenue** |
+| La base de la Tournée | **46,6 % ± 0,5** de runs gagnées (49,6 % en v0.3.2) : le 7ᵉ niveau a maintenant un banc. Décidé le 02/12 : pas de banc dans la Tournée (§1) | entre 45 % et 55 % : **tenue** |
 | Grue et Mélanger relus par le solveur | **oui** : `Model::from_state` relit la couleur de chaque véhicule, et 26 295 solutions trouvées après un bonus se rejouent et gagnent dans le moteur | à vérifier : **vérifié** (les cas « prouvés perdus » reposent sur la lecture du code) |
 | Lectures de la réserve globale dans `play.rs` | **13 lignes** (13 en v0.3.1), pour 5 bonus | à compter : la brique B5 reste M |
 | Le banc dans le mode infini | **oui** depuis la v0.5.0 : en Difficile, le 7ᵉ niveau de la Tournée a un banc (374 sur 375) | à savoir : **oui** |
@@ -38,12 +38,12 @@ Le protocole de `../meta/mesures.md` (§1), refait à l'identique : 1 000 runs d
 
 **Ce qui a changé : le banc.** Le 7ᵉ niveau de la Tournée (n = 37) est un niveau à banc depuis la v0.5.0. Il garde ses groupes et perd son garage (31,8 véhicules au lieu de 33,7). L'anticipateur y gagne **0,655** de ses parties, contre 0,704 en v0.3.2 : c'est le niveau le plus dur de la run, sous la bande visée, et 13,3 % des runs y meurent. Les sept autres niveaux sont ceux de la v0.4.2, comme le promet la v0.5.0 : mêmes taux à 0,01 près dans l'étude de la variété (§6). Le banc ne durcit pas tous les quartiers : il pèse là où il s'ajoute aux groupes (§6).
 
-**Ce que ça change.** La base reste dans la cible de l'étape 1 (45 à 55 %). Mais le 7ᵉ niveau devient un pic qu'on n'a pas voulu. Trois parades, à choisir par Guillaume :
+**Ce que ça change.** La base reste dans la cible de l'étape 1 (45 à 55 %). Mais le 7ᵉ niveau devient un pic qu'on n'a pas voulu. Trois parades :
 - (a) **pas de banc sur la rampe de la Tournée** tant que le quartier Arrêt de car n'existe pas : le 7ᵉ niveau redevient celui de la v0.4.2 (des groupes et un garage), et la base celle de la v0.3.2, mesurée (49,6 %), à condition que les paramètres de la run calculent ce niveau sans banc, garage compris [à vérifier en codant B2]. Le banc reste un décor, comme le prévoit le plan (§5.17, question 8, encore ouverte) ;
 - (b) relever d'environ 0,05 la bande des niveaux à banc [estimation, non mesuré] ;
 - (c) garder ce pic et l'annoncer.
 
-Par prudence, en attendant sa réponse, je retiens (a) : elle ne change rien qu'on n'ait mesuré.
+**Décidé par Guillaume le 02/12/2026 : (a).** Pas de banc dans la Tournée tant que le quartier Arrêt de car n'existe pas. Elle ne change rien qu'on n'ait mesuré ; reste à vérifier, en codant B2, que le 7ᵉ niveau retrouve son garage.
 
 ## 2. La table des runs et l'effet d'une place
 
@@ -159,13 +159,14 @@ L'étude de la variété (`../variete/proposition.md`, §4.8) est refaite sur la
 
 **Ce que ça change.**
 - **Les conclusions de l'étude tiennent, mesurées comme modélisées** : les décors changent ce qu'on voit, la valeur d'une place dépend du quartier, la levée partielle des groupes garde la preuve et se renforce avec une place, et la main suit le décor.
-- **Les écarts de difficulté entre décors grandissent un peu** (écart type 4,1 au lieu de 3,5), surtout parce que le banc durcit le 7ᵉ niveau des quartiers à groupes. Avec la parade (a) du §1 (pas de banc sur la rampe), ils redeviendraient ceux de la v0.3.2 [à vérifier]. Le décalage de bande par quartier reste nécessaire dans les deux cas.
+- **Les écarts de difficulté entre décors grandissent un peu** (écart type 4,1 au lieu de 3,5), surtout parce que le banc durcit le 7ᵉ niveau des quartiers à groupes. Avec la parade (a) du §1, décidée le 02/12/2026 (pas de banc sur la rampe), ils redeviendraient ceux de la v0.3.2 [à vérifier]. Le décalage de bande par quartier reste nécessaire dans les deux cas.
 
 ## 7. Ce qui n'est pas fait
 
 - **L'écran de mesure sur le téléphone** (B11) : du code et le téléphone de Guillaume. Il passe au début de l'étape 1.
 - **Le balayage des bandes** (`../meta/mesures.md`, §8) et la bande qui donne deux runs sur trois : non refaits. Ils servent au réglage de l'étape 1, qui se fait sur Guillaume.
 - **Les temps sur une machine au repos** : faits la nuit du 02/12 (§3).
+- **La rampe sans banc** (décidée le 02/12/2026, §1) : vérifier, en codant B2, que le 7ᵉ niveau retrouve ses groupes et son garage, et la base ses 49,6 %.
 
 ## Les outils
 
