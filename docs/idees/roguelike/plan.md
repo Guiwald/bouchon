@@ -723,13 +723,13 @@ Les tailles suivent `faisabilite.md` : S, quelques jours ; M, une à deux semain
 - **Pour passer à l'étape 1.** Les tableaux sont refaits. Si le p95 mesuré sur son téléphone dépasse 0,3 s, la génération pendant le niveau précédent (un fil sur Android) entre dans l'étape 1.
 - **Fait le 01/12/2026, sur la v0.9.0** (`etape0/rapport.md`) :
   - **preuve** : 100 % des 3 000 niveaux générés aux réglages de run, et des 32 000 niveaux générés pour la base (56 000 mesures) ; **0 niveau de secours**, aucun paramètre assoupli ;
-  - **génération sur ordinateur**, un fil : p50 22 à 24 ms, p95 53 à 71 ms, max 0,3 s, mais sur une machine très chargée par d'autres travaux. Corrigé de l'attente, le p95 serait vers 43 ms [estimation] : la cible de 50 ms est sans doute tenue, à confirmer sur une machine au repos ;
-  - **sur téléphone, estimé** : un téléphone d'entrée de gamme est 3,3 à 3,5 fois plus lent sur un fil (Geekbench 6). Soit p50 vers 0,08 s, p95 vers 0,15 à 0,25 s, pire cas vers 1 s ; 1,5 fois plus dans le navigateur [estimation]. L'écran de mesure (B11) n'est pas fait : il passe au début de l'étape 1, et **la génération derrière une transition entre dans l'étape 1** dès maintenant, par prudence ;
+  - **génération sur ordinateur**, un fil, machine au repos (nuit du 02/12, trois passages) : p50 21 ms, **p95 40 ms**, max 53 ms. **La cible de 50 ms est tenue.** Le 01/12, sous forte charge, les temps étaient gonflés (p95 53 à 71 ms) ;
+  - **sur téléphone, estimé** : un téléphone d'entrée de gamme est 3,3 à 3,5 fois plus lent sur un fil (Geekbench 6). Soit p50 vers 0,07 s, p95 vers 0,14 s, pire cas vers 0,2 s ; 1,5 fois plus dans le navigateur [estimation]. C'est sous le seuil de 0,3 s : générer derrière une transition suffit sans doute, sans fil à part. L'écran de mesure (B11) n'est pas fait : il passe au début de l'étape 1, et il tranchera ;
   - **la table des runs et l'effet d'une place** : presque les chiffres de la v0.3.1 (§4.3) ;
   - **la base de la Tournée** : 46,6 % au lieu de 49,6 %, à cause du banc au 7ᵉ niveau (§5.17 : trois parades, (a) par prudence) ;
   - **la Grue et Mélanger** : relus par le solveur (§4.2 ; les solutions trouvées sont rejouées dans le moteur, les cas « prouvés perdus » reposent sur la lecture du code) ;
   - **les lectures de la réserve globale** dans `play.rs` : 13 lignes pour 5 bonus. La brique B5 reste M ;
-  - **pas refaits** : l'écran sur le téléphone (B11), le balayage des bandes de `meta/mesures.md` (§8), les temps sur une machine au repos.
+  - **pas refaits** : l'écran sur le téléphone (B11), le balayage des bandes de `meta/mesures.md` (§8).
 
 ### 7.3 Étape 1 : la Tournée nue (M) — la plus petite tranche jouable
 

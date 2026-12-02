@@ -2,7 +2,7 @@
 
 Le 01/12/2026, sur le code de la **v0.9.0**, la candidate 1.0 (commit `46305f5`, code identique au tag `v0.9.0`). Le plan (`../plan.md`, §7.2) demande de refaire sur la 1.0 les mesures prises sur la v0.3.1 et la v0.3.2, avant d'écrire la moindre ligne de la Tournée. Ce document les donne ; le plan est mis à jour.
 
-**Comment lire les chiffres.** Comme dans `../meta/mesures.md` : **(mesuré)** vient des bots ; **(mesuré + calcul)** recompose une run niveau par niveau ; **[estimation]**, personne ne l'a mesuré. Mac M1 Max, 10 cœurs. **La machine était très chargée par d'autres travaux** (charge moyenne de 300 à 500) : les temps sont des bornes hautes.
+**Comment lire les chiffres.** Comme dans `../meta/mesures.md` : **(mesuré)** vient des bots ; **(mesuré + calcul)** recompose une run niveau par niveau ; **[estimation]**, personne ne l'a mesuré. Mac M1 Max, 10 cœurs. Le 01/12, la machine était très chargée par d'autres travaux (charge moyenne de 300 à 500) ; **les temps du §3 ont été refaits la nuit du 02/12, sur une machine au repos** (charge de 10 à 16).
 
 ## En bref
 
@@ -10,8 +10,8 @@ Le 01/12/2026, sur le code de la **v0.9.0**, la candidate 1.0 (commit `46305f5`,
 |---|---|---|
 | Preuve aux réglages de la run | **100 %** : 3 000 niveaux sur un seul fil, et les 32 000 niveaux générés pour la base (56 000 mesures, toutes variantes) | 100 % sur 3 000 générations : **tenue** |
 | Niveaux de secours | **0**, et aucun paramètre assoupli | 0 : **tenue** |
-| Temps de génération sur ordinateur | p50 **22 à 24 ms**, p95 **53 à 71 ms**, max 0,3 s, un fil, sous forte charge | p95 ≤ 50 ms : **pas tenue sous charge** ; le temps processeur la tient sans doute (§3) |
-| Temps sur téléphone | **estimé** : p50 vers 0,08 s, p95 vers 0,2 s, pire cas vers 1 s sur un téléphone d'entrée de gamme ; 1,5 fois plus dans le navigateur | « Si le p95 dépasse 0,3 s » : à mesurer sur le téléphone (B11) |
+| Temps de génération sur ordinateur | p50 **21 ms**, p95 **40 ms**, max **53 ms**, un fil, machine au repos | p95 ≤ 50 ms : **tenue** |
+| Temps sur téléphone | **estimé** : p50 vers 0,07 s, p95 vers 0,14 s, pire cas vers 0,2 s sur un téléphone d'entrée de gamme ; 1,5 fois plus dans le navigateur | « Si le p95 dépasse 0,3 s » : sans doute non ; à mesurer sur le téléphone (B11) |
 | La table des runs, l'effet d'une place | presque les mêmes chiffres qu'en v0.3.1 (§2) | refaites |
 | La base de la Tournée | **46,6 % ± 0,5** de runs gagnées (49,6 % en v0.3.2) : le 7ᵉ niveau a maintenant un banc | entre 45 % et 55 % : **tenue** |
 | Grue et Mélanger relus par le solveur | **oui** : `Model::from_state` relit la couleur de chaque véhicule, et 26 295 solutions trouvées après un bonus se rejouent et gagnent dans le moteur | à vérifier : **vérifié** (les cas « prouvés perdus » reposent sur la lecture du code) |
@@ -64,32 +64,33 @@ Le protocole de `../faisabilite.md` (§2 et §3) : 40 runs de 10 niveaux de la r
 
 ## 3. La génération et la preuve
 
-3 000 niveaux de la Tournée (375 runs de 8 niveaux, réglages de la run), générés et prouvés **sur un seul fil**, deux fois.
+3 000 niveaux de la Tournée (375 runs de 8 niveaux, réglages de la run), générés et prouvés **sur un seul fil** : deux fois le 01/12 sous forte charge, puis trois fois la nuit du 02/12 sur une machine au repos.
 
-| | Premier passage | Second passage |
-|---|---|---|
-| Charge de la machine | 390 à 470 | 290 à 380 |
-| Génération : p50 ; p95 ; max | 23,7 ms ; 71,3 ms ; 300 ms | 22,5 ms ; 53,0 ms ; 335 ms |
-| Niveau le plus lent (p95) | le 7ᵉ, à banc : 96,5 ms | – |
-| Étapes du générateur | 3 000 « demandée », 0 assoupli, 0 secours | idem |
-| Preuve à 300 000 nœuds | 3 000 gagnables, 0 perdu, 0 inconnu | idem |
+| | 01/12, premier passage | 01/12, second passage | **Nuit du 02/12, trois passages** |
+|---|---|---|---|
+| Charge de la machine | 390 à 470 | 290 à 380 | **9,6 à 16,3** |
+| Temps réel ; temps processeur | – | 73,6 s ; 59,7 s | **62,5 à 63,8 s ; 62,3 à 63,0 s** |
+| Génération : p50 ; p95 ; max | 23,7 ms ; 71,3 ms ; 300 ms | 22,5 ms ; 53,0 ms ; 335 ms | **20,7 à 21,0 ms ; 39,5 à 40,0 ms ; 49 à 53 ms** |
+| Niveaux les plus lents (p95) | le 7ᵉ, à banc : 96,5 ms | – | le 5ᵉ, le 7ᵉ (à banc), le 6ᵉ et le 8ᵉ : 41 à 42 ms |
+| Étapes du générateur | 3 000 « demandée », 0 assoupli, 0 secours | idem | idem |
+| Preuve à 300 000 nœuds | 3 000 gagnables, 0 perdu, 0 inconnu | idem | idem |
 
 (mesuré ; `outils/resultats_generation.txt`)
 
-- **Le temps processeur.** Au second passage, le processeur n'a travaillé que 59,7 s sur 73,6 s : les temps sont gonflés d'environ un quart par l'attente. Corrigé de ce rapport, le p95 serait vers 43 ms, sous la cible de 50 ms [estimation]. À refaire sur une machine au repos.
-- **La v0.3.1** donnait 7 à 48 ms selon la configuration (`../faisabilite.md`, §1) : la génération n'a pas ralenti de façon visible ; le banc coûte au 7ᵉ niveau.
-- **La preuve est quasi gratuite** : p50 sous 0,1 ms, p95 0,2 ms, max 22 ms. Le générateur la fait déjà.
+- **Au repos, la cible est tenue.** Le temps réel égale le temps processeur à 1 % près : rien n'attend. Le p95 est de 40 ms, sous les 50 ms du plan, et les trois passages concordent à 0,5 ms près. L'estimation du 01/12 (vers 43 ms) était juste ; les pires cas de 0,3 s venaient de la charge.
+- **La v0.3.1** donnait 7 à 48 ms selon la configuration (`../faisabilite.md`, §1) : la génération n'a pas ralenti. Le 7ᵉ niveau, à banc, n'est pas plus lent que le 5ᵉ.
+- **La preuve est quasi gratuite** : p50 sous 0,1 ms, p95 0,1 ms, max 8 ms au repos. Le générateur la fait déjà.
 
 ### Le téléphone, estimé
 
 Le plan demande un écran de mesure en debug, sur le téléphone de Guillaume (brique B11). Il n'est pas fait : il demande du code et le téléphone. En attendant, une estimation [estimation] :
 - **le rapport des processeurs** : un M1 Max fait environ 2 400 points en Geekbench 6 sur un cœur (résultats publiés sur browser.geekbench.com) ; un téléphone d'entrée de gamme comme le Galaxy A16 5G, environ 680 à 735 (relevés publiés pour l'A16 5G et son jumeau F16, version de Geekbench pas toujours dite). Soit un téléphone **3,3 à 3,5 fois plus lent** sur un fil ;
-- **la Tournée native sur Android** : p50 vers **0,08 s**, p95 vers **0,15 à 0,25 s**, pire cas vers **1 s** ;
-- **dans le navigateur du téléphone** (WASM), environ 1,5 fois plus [estimation] : p95 vers 0,25 à 0,35 s.
+- **la Tournée native sur Android**, à partir des temps au repos : p50 vers **0,07 s**, p95 vers **0,14 s**, pire cas vers **0,2 s** ;
+- **dans le navigateur du téléphone** (WASM), environ 1,5 fois plus [estimation] : p95 vers 0,2 s, pire cas vers 0,3 s.
 
 *Sources du rapport des processeurs, vues par une recherche web, pages non rouvertes :* les résultats publiés du M1 Max sur https://browser.geekbench.com (Geekbench 6) ; https://www.gsmarena.com/samsung_galaxy_f16_5g_runs_geekbench_reveals_its_chipset-news-65978.php (le F16 5G, même puce que l'A16 5G : 678 sur un cœur, Geekbench 6.3) ; https://www.91mobiles.com/samsung-galaxy-a16-price-in-india?ty=benchmark-scores (l'A16 5G : 735, version non dite).
 
-**Ce que j'en tire, prudemment.** Le p95 est près du seuil de 0,3 s que fixe le plan pour générer pendant le niveau précédent, surtout dans le navigateur. Je garde la règle du plan : mesurer sur le téléphone de Guillaume au début de l'étape 1 (B11), et générer derrière une transition dès l'étape 1, puisque le pire cas dépasse la seconde.
+**Ce que j'en tire, prudemment.** Le p95 estimé reste sous le seuil de 0,3 s que fixe le plan pour générer pendant le niveau précédent, même dans le navigateur. Générer derrière une transition suffit sans doute, sans fil à part. La mesure sur le téléphone de Guillaume, au début de l'étape 1 (B11), tranchera.
 
 ## 4. La Grue et Mélanger
 
@@ -164,7 +165,7 @@ L'étude de la variété (`../variete/proposition.md`, §4.8) est refaite sur la
 
 - **L'écran de mesure sur le téléphone** (B11) : du code et le téléphone de Guillaume. Il passe au début de l'étape 1.
 - **Le balayage des bandes** (`../meta/mesures.md`, §8) et la bande qui donne deux runs sur trois : non refaits. Ils servent au réglage de l'étape 1, qui se fait sur Guillaume.
-- **Les temps sur une machine au repos** : à refaire quand la machine est libre.
+- **Les temps sur une machine au repos** : faits la nuit du 02/12 (§3).
 
 ## Les outils
 
