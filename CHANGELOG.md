@@ -9,9 +9,14 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
-## 1.0.0 — à venir
+## 1.0.0 — 02/12/2026 : la première version complète
 
-La 0.9 validée par la check-list d'essai sur téléphone (`docs/v1.0.md`, §4), sans autre changement.
+La 0.9.0 validée par Guillaume sur son téléphone le 02/12/2026, sans autre changement : le code est celui de la
+0.9.0, seul le numéro change.
+
+- Deux points de la check-list d'essai (`docs/v1.0.md`, §4) n'ont pas été passés exprès : la fluidité sur une
+  grosse grille d'Expert (point 6) et une demi-heure de jeu d'affilée (point 8). Ils se vérifieront en jouant ;
+  un défaut trouvé là donnerait une 1.0.1.
 
 ## 0.9.0 — 01/12/2026 : la candidate de la 1.0
 
