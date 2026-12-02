@@ -19,16 +19,10 @@ use crate::{defi_ui, skill_names, Ctx};
 /// La dernière partie quittée depuis le lancement, décrite pour le contexte de l'avis.
 static DERNIERE_PARTIE: Mutex<Option<String>> = Mutex::new(None);
 
-/// Le libellé du bouton, dans les six langues du jeu.
+/// Le libellé du bouton, celui du module, le même dans toutes les créations (« Donner mon avis », « Dar mi
+/// opinión »…), dans les six langues du jeu.
 fn libelle(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Fr => "Donner mon avis",
-        Lang::En => "Send feedback",
-        Lang::It => "Dai il tuo parere",
-        Lang::Es => "Dar mi opinión",
-        Lang::Va => "Donar la meua opinió",
-        Lang::Ga => "Seol aiseolas",
-    }
+    retours::libelle(lang.code())
 }
 
 /// Le bouton, sous les réglages du menu : aligné sur leur première colonne, à gauche de la version, qui reste au
@@ -76,8 +70,10 @@ fn ouvrir(ctx: &Ctx) {
         version: env!("CARGO_PKG_VERSION"),
         contexte: &contexte,
         langue: langue(ctx.lang),
-        // Le vert du bouton Jouer ; sous Android, c'est aussi la couleur de la barre du panneau.
+        // Le vert du bouton Jouer, pour la page.
         couleur: "4CBE64",
+        // Sous Android, la barre du panneau : le vert de l'herbe (`theme-color` du web).
+        barre: "80C468",
         ..Default::default()
     });
 }
@@ -147,7 +143,7 @@ fn partie(ctx: &Ctx, p: &Play) -> String {
 mod tests {
     use super::*;
 
-    /// Le libellé s'écrit avec la police du jeu, dans chaque langue.
+    /// Le libellé du module s'écrit avec la police du jeu, dans chaque langue du jeu.
     #[test]
     fn libelles_dans_la_police() {
         let face = ttf_parser::Face::parse(include_bytes!("../assets/fonts/LilitaOne-Regular.ttf"), 0).expect("police");
@@ -155,6 +151,22 @@ mod tests {
             for ch in libelle(lang).chars() {
                 assert!(ch == ' ' || face.glyph_index(ch).is_some(), "glyphe manquant {ch:?} ({lang:?})");
             }
+        }
+    }
+
+    /// Les libellés du module sont ceux que Bouchon ! affichait en v1.1 avec le module 1.1.0 : rien ne change à l'écran.
+    #[test]
+    fn libelles_inchanges() {
+        let avant = [
+            (Lang::Fr, "Donner mon avis"),
+            (Lang::En, "Send feedback"),
+            (Lang::It, "Dai il tuo parere"),
+            (Lang::Es, "Dar mi opinión"),
+            (Lang::Va, "Donar la meua opinió"),
+            (Lang::Ga, "Seol aiseolas"),
+        ];
+        for (lang, texte) in avant {
+            assert_eq!(libelle(lang), texte, "{lang:?}");
         }
     }
 }

@@ -15,12 +15,23 @@
   // Essais en local : la page du jeu peut poser window.RETOURS_ADRESSE et window.RETOURS_RELAIS avant ce script
   // (ex. le faux relais, http://127.0.0.1:8790/). Ne jamais les laisser dans une version publiée.
   var ADRESSE = window.RETOURS_ADRESSE || 'https://retours.guiwald.me/';
-  var VERSION = '1.1.0';
+  var VERSION = '1.3.0';
   var calque = null;
   // Après la fermeture, le calque compte encore comme ouvert le temps d'une image : le clic ou la touche qui l'a
   // fermé ne revient pas dans le jeu (un Échap pris pour « Retour », un relâchement de clic sur la grille).
-  var grace = false;
+  var grace = false, tour = 0;
   function ouvertOuPresque() { return !!calque || grace; }
+  // La pause se lève deux images après la fermeture. Dans un onglet caché, le navigateur ne donne plus d'image : elle
+  // se lève tout de suite (le jeu ne tourne pas, aucun geste ne peut lui revenir).
+  function leverLaGrace() {
+    var mien = ++tour;
+    grace = true;
+    function lever() { if (mien === tour) { grace = false; document.removeEventListener('visibilitychange', siCache); } }
+    function siCache() { if (document.hidden) lever(); }
+    if (document.hidden) { setTimeout(lever, 0); return; }
+    document.addEventListener('visibilitychange', siCache);
+    requestAnimationFrame(function () { requestAnimationFrame(lever); });
+  }
 
   function lien(o) {
     o = o || {};
@@ -51,16 +62,34 @@
         window.requestAnimationFrame = raf;
         return raf.call(window, function (t) { cb(t); prendre(); });
       };
-      setTimeout(function () { if (window.requestAnimationFrame !== raf) window.requestAnimationFrame = raf; prendre(); }, 400);
+      // Un jeu qui ne dessine pas d'autre image dans les 400 ms : on prend ce qu'il y a. Sauf dans un onglet caché, où
+      // le jeu ne tourne pas et son tampon est vide : l'image viendra au retour de l'onglet, à la première image.
+      function auBout() {
+        if (fini) return;
+        if (document.hidden) {
+          document.addEventListener('visibilitychange', function revenu() {
+            if (document.hidden) return;
+            document.removeEventListener('visibilitychange', revenu);
+            setTimeout(auBout, 400);
+          });
+          return;
+        }
+        if (window.requestAnimationFrame !== raf) window.requestAnimationFrame = raf;
+        prendre();
+      }
+      setTimeout(auBout, 400);
     });
   }
-  // Une image d'une seule couleur (tampon déjà vidé) ne vaut pas la peine d'être jointe.
+  // Un tampon déjà vidé (WebGL sans preserveDrawingBuffer, lu hors d'une image) est entièrement transparent quand le
+  // contexte a un canal alpha, ce qui est le cas de miniquad (mesuré avec macroquad 0.4.16) : il ne vaut pas la peine
+  // d'être joint. Un écran de jeu, même d'une seule couleur, est opaque : il l'est. (Jusqu'à la
+  // 1.1.0, une image d'une seule couleur à 16 × 16 était jetée : un fond uni avec du texte fin passait pour vide.)
   function vide(canvas) {
     try {
       var c = document.createElement('canvas'); c.width = 16; c.height = 16;
       var g = c.getContext('2d'); g.drawImage(canvas, 0, 0, 16, 16);
       var p = g.getImageData(0, 0, 16, 16).data;
-      for (var i = 4; i < p.length; i += 4) { if (p[i] !== p[0] || p[i + 1] !== p[1] || p[i + 2] !== p[2]) return false; }
+      for (var i = 3; i < p.length; i += 4) { if (p[i] !== 0) return false; }
       return true;
     } catch (e) { return false; }
   }
@@ -88,7 +117,8 @@
     fond.appendChild(cadre);
     var avantFocus = document.activeElement;
     var pret = false, donnee;
-    function envoyerImage() { if (pret && donnee) cadre.contentWindow.postMessage({ retours: 'image', data: donnee }, origine); }
+    // (Le cadre peut être fermé avant que l'image arrive : elle n'est alors envoyée nulle part.)
+    function envoyerImage() { if (pret && donnee && cadre.contentWindow) cadre.contentWindow.postMessage({ retours: 'image', data: donnee }, origine); }
     image.then(function (d) { donnee = d; envoyerImage(); });
     function surMessage(ev) {
       if (ev.source !== cadre.contentWindow || ev.origin !== origine || !ev.data) return;
@@ -107,8 +137,7 @@
       window.removeEventListener('message', surMessage);
       window.removeEventListener('keydown', surTouche, true);
       fond.remove(); calque = null;
-      grace = true;
-      requestAnimationFrame(function () { requestAnimationFrame(function () { grace = false; }); });
+      leverLaGrace();
       if (avantFocus && avantFocus.focus) try { avantFocus.focus(); } catch (e) { /* rien */ }
       if (o.surFermeture) try { o.surFermeture(); } catch (e) { /* rien */ }
     }

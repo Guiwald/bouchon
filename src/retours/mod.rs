@@ -1,24 +1,25 @@
-//! Retours 1.1.0 — le bouton « Donner mon avis » d'une création (module Retours, `~/Projets/retours/integration/`).
+//! Retours 1.3.0 — le bouton « Donner mon avis » d'une création (module Retours, `~/Projets/retours/integration/`).
 //!
 //! **Ce dossier se copie tel quel dans `src/retours/` du projet hôte, et ne s'y modifie jamais.** Pour le mettre à
 //! jour, on recopie le dossier entier. Il ne demande ni dépendance, ni `build.rs`, ni changement de la CI.
 //!
-//! Brancher (voir `integration/README.md`, « Brancher et débrancher ») :
+//! Brancher (voir `LISEZMOI.md`) : l'hôte **ajoute** des lignes et n'en modifie aucune. Chacune porte en commentaire
+//! le marqueur du module, que liste `git grep -n 'module-retour[s]'` (ce dossier ne l'écrit jamais d'un seul tenant,
+//! pour que la commande ne trouve que les lignes de l'hôte) :
 //!
 //! ```ignore
-//! mod retours; // module-retours : le bouton « Donner mon avis »
+//! mod retours;
 //!
-//! // module-retours : au clic sur le bouton (menu ou pause, jamais sur l'aire de jeu)
+//! // au clic sur le bouton (menu ou pause, jamais sur l'aire de jeu)
 //! retours::ouvrir(&retours::Avis { app: "notoca", nom: "Notoca", version: env!("CARGO_PKG_VERSION"),
 //!                                  contexte: &ctx, langue: "fr", couleur: "2B4C7E", ..Default::default() });
 //!
-//! // module-retours : à chaque image, le jeu ignore les gestes tant que la page est ouverte (web)
+//! // à chaque image, le jeu ignore les gestes tant que la page est ouverte (web)
 //! if retours::ouvert() { … }
 //! ```
 //!
-//! Sur le web, la page du jeu charge aussi `retours_calque.js` (une ligne). Chaque ligne de branchement chez l'hôte
-//! porte le marqueur `module-retours`. Débrancher : supprimer ce dossier, puis chaque ligne que liste
-//! `git grep -n module-retours`.
+//! Sur le web, la page du jeu charge aussi `retours_calque.js` (une ligne). Débrancher : supprimer ce dossier et les
+//! fichiers dont la première ligne porte le marqueur, puis chaque ligne que liste la commande.
 //!
 //! Selon la plateforme, une partie seulement du module sert : le reste est du code mort, toléré ici même pour que
 //! l'hôte n'ait rien à ajouter.
@@ -28,10 +29,32 @@
 mod android;
 
 /// La version du module (la même que celle de `retours_calque.js`).
-pub const VERSION: &str = "1.1.0";
+pub const VERSION: &str = "1.3.0";
 
 /// L'adresse de la page commune.
 pub const ADRESSE: &str = "https://retours.guiwald.me/";
+
+/// L'adresse de la page : [`ADRESSE`], sauf pour un essai en local (voir [`essai`]).
+pub fn adresse() -> &'static str {
+    essai().0.unwrap_or(ADRESSE)
+}
+
+/// Un essai en local, hors du web (APK d'essai, ordinateur) : `RETOURS_ADRESSE` et `RETOURS_RELAIS`, posés pendant la
+/// compilation, remplacent l'adresse de la page et ajoutent `relais=` au lien (par ex. le faux relais :
+/// `http://127.0.0.1:8790/` et `http://127.0.0.1:8790/exec` ; la page n'écoute `relais=` qu'en local). **Seulement
+/// dans une version de debug** : une version de release les ignore, si bien qu'un essai oublié dans le terminal ne
+/// finit pas dans un APK construit en release (ceux de la CI et de la famille le sont). Sur le web, l'essai passe par la page du jeu
+/// (`window.RETOURS_ADRESSE`, voir `retours_calque.js`).
+#[cfg(debug_assertions)]
+fn essai() -> (Option<&'static str>, Option<&'static str>) {
+    let pose = |v: Option<&'static str>| v.map(str::trim).filter(|v| !v.is_empty());
+    (pose(option_env!("RETOURS_ADRESSE")), pose(option_env!("RETOURS_RELAIS")))
+}
+
+#[cfg(not(debug_assertions))]
+fn essai() -> (Option<&'static str>, Option<&'static str>) {
+    (None, None)
+}
 
 /// Ce que la page reçoit. Tout est facultatif sauf `app` (minuscules, chiffres et tirets : « notoca », « bouchon »).
 #[derive(Clone, Copy, Debug, Default)]
@@ -48,11 +71,16 @@ pub struct Avis<'a> {
     pub plateforme: &'a str,
     /// où en est le joueur : écran, niveau, mode… (une ligne courte d'abord ; 2 000 signes au plus)
     pub contexte: &'a str,
-    /// `fr`, `es`, `en` ; vide : la langue du téléphone
+    /// la langue de la page : `fr`, `es` ou `en` seulement ; vide : la langue du téléphone. Une création dans une
+    /// autre langue (italien, valencien, irlandais) le laisse vide : la page ne l'a pas, elle passerait au français.
+    /// Le libellé du bouton, lui, existe dans toutes : [`libelle`].
     pub langue: &'a str,
     /// teinte de la création, six chiffres hexadécimaux sans `#` ; vide : la teinte par défaut. Sous Android, c'est
-    /// aussi la couleur de la barre du panneau.
+    /// aussi la couleur de la barre du panneau, sauf si `barre` en donne une autre.
     pub couleur: &'a str,
+    /// sous Android, la couleur de la barre du panneau, six chiffres hexadécimaux ; vide : `couleur`. Elle ne part
+    /// pas avec l'avis.
+    pub barre: &'a str,
 }
 
 /// La plateforme, au sens de la page.
@@ -92,13 +120,24 @@ pub fn commit() -> &'static str {
     }
 }
 
-/// Le libellé du bouton, pour un hôte qui n'a pas le sien : « Donner mon avis », « Dar mi opinión », « Send feedback ».
+/// Le libellé du bouton dans chaque langue des créations, le même partout : une création ne garde pas le sien, elle
+/// prend [`libelle`] (ou recopie ce tableau si elle ne peut pas appeler le module). Une langue de plus s'ajoute ici.
+pub const LIBELLES: [(&str, &str); 6] = [
+    ("fr", "Donner mon avis"),
+    ("en", "Send feedback"),
+    ("it", "Dai il tuo parere"),
+    ("es", "Dar mi opinión"),
+    ("va", "Donar la meua opinió"),
+    ("ga", "Seol aiseolas"),
+];
+
+/// Le libellé du bouton dans la langue de la création : `fr`, `en`, `it`, `es`, `va` (ou `ca`), `ga`, avec ou sans
+/// région (« fr-FR », « ca-ES-valencia »). Une autre langue, ou rien : l'anglais. À ne pas confondre avec
+/// [`Avis::langue`], la langue de la page, qui n'en connaît que trois.
 pub fn libelle(langue: &str) -> &'static str {
-    match langue {
-        "fr" => "Donner mon avis",
-        "es" => "Dar mi opinión",
-        _ => "Send feedback",
-    }
+    let code = langue.split(['-', '_']).next().unwrap_or("");
+    let code = if code.eq_ignore_ascii_case("ca") { "va" } else { code };
+    LIBELLES.iter().find(|(c, _)| c.eq_ignore_ascii_case(code)).map_or(LIBELLES[1].1, |(_, l)| *l)
 }
 
 /// Les champs de l'avis, dans l'ordre, avec les valeurs par défaut du module :
@@ -120,9 +159,11 @@ fn champs<'a>(a: &Avis<'a>) -> [(&'static str, &'static str, &'a str); 8] {
 
 /// L'adresse de la page pour cet avis (Android, ordinateur).
 pub fn lien(a: &Avis) -> String {
-    let mut s = String::from(ADRESSE);
-    let mut premier = true;
-    for (k, _, v) in champs(a) {
+    let mut s = String::from(adresse());
+    let mut premier = !s.contains('?');
+    let relais = essai().1.map(|r| ("relais", r));
+    // `IntoIterator::into_iter` : les valeurs du tableau, quelle que soit l'édition de Rust de l'hôte.
+    for (k, v) in IntoIterator::into_iter(champs(a)).map(|(k, _, v)| (k, v)).chain(relais) {
         if v.is_empty() {
             continue;
         }
@@ -130,7 +171,7 @@ pub fn lien(a: &Avis) -> String {
         premier = false;
         s.push_str(k);
         s.push('=');
-        encoder(&mut s, &tronquer(v, if k == "ctx" { 2000 } else { 80 }));
+        encoder(&mut s, &tronquer(v, if k == "ctx" { 2000 } else if k == "relais" { 300 } else { 80 }));
     }
     s
 }
@@ -167,7 +208,12 @@ pub fn json(a: &Avis) -> String {
     s
 }
 
-/// La couleur de la barre du panneau Android (ARGB), tirée de la teinte de la création.
+/// La couleur de la barre du panneau Android pour cet avis (ARGB) : `barre`, sinon `couleur`, sinon un crème.
+pub fn barre(a: &Avis) -> u32 {
+    couleur_barre(if a.barre.is_empty() { a.couleur } else { a.barre })
+}
+
+/// Une teinte de six chiffres hexadécimaux en couleur ARGB ; autre chose : le crème par défaut.
 pub fn couleur_barre(couleur: &str) -> u32 {
     match u32::from_str_radix(couleur, 16) {
         Ok(rgb) if couleur.len() == 6 => 0xFF00_0000 | rgb,
@@ -201,7 +247,7 @@ pub fn ouvrir(a: &Avis) -> bool {
 
 #[cfg(target_os = "android")]
 pub fn ouvrir(a: &Avis) -> bool {
-    android::ouvrir(&lien(a), couleur_barre(a.couleur))
+    android::ouvrir(&lien(a), barre(a))
 }
 
 #[cfg(target_os = "ios")]
