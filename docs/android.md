@@ -28,6 +28,12 @@ on pousse sur `main` (ou on pose un tag `v*`) et on télécharge l'APK sur le t�
 - **Icône** : `android/res/` est généré par `python3 android/make_icon.py` (Pillow). Icône adaptative
   (Android 8+), variante ronde et calque monochrome (icônes à thème d'Android 13+). Pour la changer : modifier
   le script, le relancer, commiter `android/`.
+- **Musique sous licence** : le thème des menus, « Let's Start », n'est pas dans ce dépôt public. Le workflow
+  le prend dans le dépôt privé `Guiwald/assets-jeux` avec une clé de déploiement en lecture seule (secret
+  `ASSETS_JEUX_KEY`), puis `build.rs` l'embarque dans `libbouchon.so`. Sans lui, le build échoue
+  (`BOUCHON_MUSIQUE_EXIGEE=1`) : aucun APK ne sort sans la musique. Le run vérifie que le morceau est dans la
+  bibliothèque de chaque ABI et qu'aucun fichier audio brut n'est dans l'APK. Détails :
+  `assets/sous_licence/LISEZMOI.md`.
 - **Signature** : voir plus bas. Sans clé configurée, l'APK est signé avec une clé de debug jetable et le
   run le signale par un avertissement (annotation et encadré dans le résumé).
 
@@ -41,6 +47,7 @@ signature et empreinte du certificat.
 | push sur `main` | APK en **artefact** du run, gardé 30 jours |
 | lancement manuel (*Actions* → *Android* → *Run workflow*) | idem |
 | tag `v*` poussé | artefact **et** `bouchon-<tag>.apk` attaché à la **Release** du tag |
+| lancement manuel avec l'entrée `essai` | **APK d'essai** en artefact (voir « APK d'essai ») ; refusé sur un tag |
 
 Publier une version :
 
@@ -165,6 +172,42 @@ rustup target add aarch64-linux-android armv7-linux-androideabi
 export ANDROID_HOME=~/Library/Android/sdk NDK_HOME=~/Library/Android/sdk/ndk/28.2.13676358
 cargo quad-apk build --release   # → target/android-artifacts/release/apk/bouchon.apk (clé de debug locale)
 ```
+
+Sans `assets/sous_licence/lets_start.ogg`, l'APK local a le thème des menus synthétisé (avertissement de
+`build.rs`). Pour avoir « Let's Start », copier le fichier depuis un clone du dépôt privé (voir
+`assets/sous_licence/LISEZMOI.md`).
+
+## APK d'essai
+
+Un APK d'essai s'installe à côté du vrai jeu : autre nom de paquet (`fr.guiwald.<essai>.bouchon`), autre nom
+affiché (« Bouchon ! <essai> »), sa propre sauvegarde, et « essai <essai> » sous le numéro de version de
+l'accueil. Règle : **tout APK d'essai a sa propre icône**, celle du jeu avec, en bas à droite, un petit badge au
+symbole de son thème (une croche pour la musique, une borne kilométrique pour la Tournée…). Sur le téléphone, on
+le distingue du vrai jeu d'un coup d'œil.
+
+- **Par la CI** (signé avec la clé de release, il se met à jour par-dessus l'essai précédent) :
+
+  ```sh
+  git push origin <branche>
+  gh workflow run android.yml --ref <branche> -f essai=menus -f icone=musique
+  ```
+
+  L'APK `bouchon-<essai>-<version>-dev.<run>.apk` est l'artefact du run.
+- **En local** (clé de debug locale) : `outils/apk_essai/apk.sh menus musique` → `target/essai/bouchon-menus.apk`.
+
+Les deux passent par `outils/apk_essai/preparer.sh <essai> <icône>`. Il génère l'icône avec
+`outils/apk_essai/icone.py` dans `target/essai/res-<essai>` (`android/res` ne change pas), puis fait pointer
+`package_name`, `label` et `res` de `Cargo.toml` vers l'essai : la CI le fait dans sa copie de travail jetable,
+et `apk.sh` remet le fichier tel quel. Il donne aussi les variables lues à la compilation :
+`BOUCHON_ANDROID_FILES` (le dossier de sauvegarde, `src/save.rs`) et `BOUCHON_ESSAI` (la mention sous la
+version, `src/main.rs`).
+
+```sh
+python3 outils/apk_essai/icone.py --liste                                  # thèmes
+python3 outils/apk_essai/icone.py --apercu target/essai/apercu_icones.png   # vrai jeu et essais côte à côte
+```
+
+Nouveau thème : une fonction de dessin dans `icone.py`, inscrite dans `THEMES`.
 
 ## Dépannage
 

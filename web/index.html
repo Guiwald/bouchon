@@ -28,7 +28,9 @@
         // - le volume d'une lecture est fixé d'un coup à son départ, puis lissé (15 ms) à chaque changement :
         //   pas de marches d'une image à l'autre ;
         // - une boucle démarre calée sur l'horloge du contexte, comme le mixeur de quad-snd sur Android : des
-        //   boucles de même longueur restent ensemble.
+        //   boucles de même longueur restent ensemble. L'horloge des boucles part de la première boucle lancée
+        //   alors qu'aucune ne joue : celle-ci part de son début (le thème des menus commence au début du
+        //   morceau), les autres se calent sur elle.
         (function () {
             var Base = window.AudioContext || window.webkitAudioContext;
             // Sans Web Audio (désactivé dans le navigateur), ou si le contexte ne se crée pas, le plugin audio
@@ -72,14 +74,19 @@
                 } catch (e) { }
                 return node;
             }
-            function lockedSource(ctx) {
+            // `horloge` : les boucles en cours sur ce contexte, et l'heure où la première a commencé.
+            function lockedSource(ctx, horloge) {
                 var src = Base.prototype.createBufferSource.call(ctx), start = src.start;
                 try {
                     src.start = function (when) {
                         if (src.loop && src.buffer && arguments.length <= 1) {
                             try {
                                 var t = Math.max(when || 0, ctx.currentTime + 0.05);
-                                return start.call(src, t, t % src.buffer.duration);
+                                if (horloge.boucles === 0) horloge.origine = t;
+                                var r = start.call(src, t, (t - horloge.origine) % src.buffer.duration);
+                                horloge.boucles += 1;
+                                src.addEventListener("ended", function () { horloge.boucles = Math.max(0, horloge.boucles - 1); });
+                                return r;
                             } catch (e) { }
                         }
                         return start.apply(src, arguments);
@@ -99,7 +106,8 @@
                     master.connect(out);
                     Object.defineProperty(ctx, "destination", { value: master });
                     if (value) ctx.createGain = function () { return smoothGain(ctx); };
-                    ctx.createBufferSource = function () { return lockedSource(ctx); };
+                    var horloge = { boucles: 0, origine: 0 };
+                    ctx.createBufferSource = function () { return lockedSource(ctx, horloge); };
                     all.push({ ctx: ctx, master: master, timer: 0 });
                 } catch (e) { }
                 return ctx;

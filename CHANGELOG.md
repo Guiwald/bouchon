@@ -9,6 +9,20 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
+## Prochaine version (pas encore publiée) : le thème des menus
+
+<!-- À la publication : numéro (1.1.0 ou avec la v1.1) et date dans le titre. -->
+
+- **Les menus ont une nouvelle musique** : « Let's Start », un morceau acheté (licence GameDev Market), à la
+  place du petit thème synthétisé. Il joue sur tous les menus (accueil, niveaux, boutique, défi du jour,
+  langues) et commence au début du morceau au lancement. Il passe à la musique de jeu en fondu, comme avant,
+  et suit le réglage Musique. **La musique des parties ne change pas.**
+- Le morceau n'est pas dans le dépôt, qui est public : la CI le prend dans un dépôt privé et l'embarque dans le
+  jeu (`assets/sous_licence/LISEZMOI.md`). Sans lui, la CI échoue.
+- Au démarrage, le décodage du morceau fige l'accueil un instant (0,2 s sur un Mac, jusqu'à 0,9 s sur un
+  émulateur Android). Décodé, il occupe 28 Mo de mémoire, soit 20,7 Mo de plus que l'ancien thème
+  (`docs/idees/musique.md`, §8).
+
 ## 1.0.0 — 02/12/2026 : la première version complète
 
 La 0.9.0 validée par Guillaume sur son téléphone le 02/12/2026, sans autre changement : le code est celui de la

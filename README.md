@@ -54,7 +54,8 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   attente), puis revient à l'écran d'avant ; depuis le menu, l'appli passe en arrière-plan.
 - **Musique** : une petite boucle synthétisée par le code, en sol majeur à 100 battements par minute. Chaque
   véhicule qui part plein fait avancer la grille d'accords d'un cran et sonne une note de clochette ; si rien
-  ne part pendant quelques secondes, les accords avancent seuls. Les menus ont leur propre thème, plus calme.
+  ne part pendant quelques secondes, les accords avancent seuls. Les menus ont leur propre thème, une musique
+  achetée sous licence, qui commence au début du morceau au lancement.
   Elle a son réglage, à côté de Son ; une sauvegarde d'avant la v0.4 le prend sur Son.
 - **Alerte de danger** : quand il ne reste qu'une place libre (ou aucune), le cadre des places pulse en orange,
   un panneau « ! » s'allume et la musique passe en mineur, avec un tic-tac. Elle retombe dès qu'une place se
@@ -87,6 +88,10 @@ cargo test -p quad-snd --release mixer   # le mixeur audio corrigé (vendor/quad
 python3 -m http.server -d dist 8795
 ```
 
+Le thème des menus est un fichier sous licence, qui n'est **pas** dans ce dépôt public : sans lui, tout se
+construit, avec un avertissement, et les menus gardent un thème synthétisé. Pour l'avoir en local, voir
+`assets/sous_licence/LISEZMOI.md` (la CI le prend dans un dépôt privé).
+
 - `src/logic.rs` : les règles, sans rendu (testées).
 - `src/solver.rs`, `src/gen.rs`, `src/campaign.rs` : solveur, générateur procédural, campagnes
   (`assets/levels_*.json`, régénérées par `cargo run --release --example genlevels`, voir `docs/levels.md`).
@@ -96,7 +101,7 @@ python3 -m http.server -d dist 8795
 - `testdata/` : sauvegardes témoins, une par version publiée depuis la v0.1.1, produites par le code de chacune
   et chargées par les tests (voir son `README.md`).
 - `src/music.rs` : la musique, synthétisée par le code, et son mélange (sans macroquad, testée). Les choix sont
-  dans `docs/idees/musique.md`.
+  dans `docs/idees/musique.md` ; le thème des menus sous licence, `build.rs` et `src/sfx.rs` (§8).
 - `src/main.rs`, `src/play.rs`, `src/gfx.rs`, `src/sfx.rs`, `src/save.rs`, `src/i18n.rs` : application macroquad
   (menus, jeu, dessin vectoriel, sons synthétisés, sauvegarde, traductions).
 - `vendor/quad-snd/` : la bibliothèque audio de macroquad, copiée et corrigée (voir son `BOUCHON.md`).
@@ -107,10 +112,13 @@ python3 -m http.server -d dist 8795
   `docs/v0.9_audit.md`, l'état des critères de qualité à la candidate.
 
 Jeu original : il reprend les mécaniques d'un genre de puzzle mobile, avec son propre nom, ses propres graphismes
-(tout est dessiné par le code), ses sons (synthétisés) et ses niveaux (générés).
+(tout est dessiné par le code), ses sons (synthétisés, sauf le thème des menus, acheté sous licence) et ses
+niveaux (générés).
 
 ## Crédits
 
 - Police [Lilita One](https://fonts.google.com/specimen/Lilita+One) (Juan Montoreano), licence SIL OFL 1.1
   (`assets/fonts/OFL.txt`).
 - Code sous licence MIT.
+- Le thème des menus est une musique achetée (licence GameDev Market). Il ne fait pas partie du code sous
+  licence MIT et n'est pas dans ce dépôt : seul le jeu construit le contient.

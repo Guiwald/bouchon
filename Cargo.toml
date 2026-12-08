@@ -33,6 +33,8 @@ quad-snd = { path = "vendor/quad-snd" }
 
 [dev-dependencies]
 ttf-parser = "0.25"
+# Le décodeur Vorbis de quad-snd (par audrey) : tests/lets_start.rs vérifie le thème des menus sous licence.
+lewton = "0.9"
 
 [profile.release]
 opt-level = 3

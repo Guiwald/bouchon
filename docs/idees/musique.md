@@ -62,7 +62,8 @@ une alerte. Le passage en mineur et le tic-tac s'entendent dans le médium, là 
 
 ## 6. La technique
 
-- **Tout est synthétisé par le code au démarrage**, comme les bruitages : aucun fichier, aucune licence.
+- **Tout est synthétisé par le code au démarrage**, comme les bruitages, sauf le thème des menus depuis la
+  version qui suit la 1.0.0 : « Let's Start », un fichier sous licence (§8).
   - Onze boucles à 44,1 kHz : les percussions (deux mesures, la seconde avec une petite relance), le tic-tac,
     les quatre accords en majeur et en mineur, et le thème des menus (v0.4.1).
   - Sept notes de clochette (la mélodie en majeur et en mineur n'en demande pas plus).
@@ -71,7 +72,8 @@ une alerte. Le passage en mineur et le tic-tac s'entendent dans le médium, là 
   fondu des accords, l'alerte, le réglage et l'atténuation pendant l'écran de victoire ou de défaite. Couper la
   musique, c'est descendre son volume à zéro en 0,3 s.
 - **Le mixeur de quad-snd (Android et bureau)** :
-  - il cale toute boucle sur une horloge commune ;
+  - il cale toute boucle sur une horloge commune, qui part de la première boucle lancée (elle part donc de son
+    début) ;
   - il étale chaque changement de volume sur un tampon ;
   - il saute les voix muettes ;
   - il garde les boucles quand la sortie audio ne s'ouvre pas, pour qu'elles reviennent quand elle s'ouvre.
@@ -80,7 +82,8 @@ une alerte. Le passage en mineur et le tic-tac s'entendent dans le médium, là 
   - Web : quand l'onglet est caché, le son descend puis le contexte audio est suspendu, et l'inverse au retour.
 - **Le web** n'utilise pas le mixeur de quad-snd mais le plugin JS de macroquad. `web/index.html` lui ajoute
   ce qui manque : des volumes lissés (15 ms) au lieu de marches, et des boucles calées sur l'horloge du
-  contexte audio. Au moindre échec, il retombe sur le comportement d'origine.
+  contexte audio, qui part de même de la première boucle lancée. Au moindre échec, il retombe sur le
+  comportement d'origine.
 - **Le jeu démarre et se joue même quand l'audio ne s'ouvre pas** : la musique passe par le même chemin que les
   bruitages (v0.3.2).
 
@@ -100,4 +103,48 @@ Mais quand on ne touche plus au jeu, elle tourne sur les mêmes notes ; et le me
   `MENU_FADE` ; la mélodie et les accords du thème sont `MENU_MELODY` et `MENU_CHORDS`.
 
 **À reprendre (Guillaume, 30/11)** : le thème des menus est « très, très basique » ; il faudra l'améliorer,
-peut-être avec un asset (musique) choisi dans la session de gestion des assets, licence vérifiée.
+peut-être avec un asset (musique) choisi dans la session de gestion des assets, licence vérifiée. Fait : §8.
+
+## 8. Le thème des menus devient « Let's Start » (après la 1.0.0)
+
+Cinq musiques achetées ont été essayées à la place du thème synthétisé (essai du 03/12, branche
+`musique-accueil`, `docs/idees/musique_accueil_essai.md` sur cette branche). Le 09/12, Guillaume a choisi
+**« Let's Start »** (Daniel Nunez, Game Menu Music Pack, GameDev Market) : une boucle exacte de 80,4 s.
+- **Où elle joue** : sur tous les menus (accueil, niveaux, boutique, défi du jour, langues), à la place de la
+  boucle synthétisée `LOOP_MENU`. Elle garde sa place dans le mélange : fondus menu ↔ jeu (0,8 s), réglage
+  Musique, pause. **La musique des parties ne change pas.**
+- **Son volume** : -6,8 dB (`LETS_START_GAIN_DB`, `src/sfx.rs`), pour sonner aussi fort que l'ancien thème
+  (-18,3 LUFS, EBU R128), puis `MENU_LEVEL` comme avant. Mesuré par `outils/musique_menus/preparer.sh`.
+- **Au lancement, elle part de son début.** Les boucles se calaient sur une horloge commune depuis l'ouverture
+  de la sortie audio : un morceau long pouvait partir au milieu. L'horloge des boucles part désormais de la
+  première boucle lancée, sur Android et le bureau (mixeur de quad-snd, `vendor/quad-snd/BOUCHON.md`) comme
+  sur le web (`web/index.html`). Ensuite, elle tourne sans s'arrêter, muette en partie : en revenant au menu,
+  on la retrouve là où elle en est.
+- **La licence** (GameDev Market) : usage commercial permis, crédit non exigé, mais le fichier brut ne doit
+  jamais être publié. Il n'est donc **pas dans ce dépôt**, qui est public :
+  - il vit dans le dépôt privé `Guiwald/assets-jeux` (`bouchon/musique/lets_start.ogg`) ;
+  - la CI le récupère avec une clé de déploiement en lecture seule et le copie dans `assets/sous_licence/`, que
+    git ignore (`assets/sous_licence/LISEZMOI.md`) ;
+  - `build.rs` le vérifie (Ogg Vorbis seul, sans la piste vidéo Theora du fichier d'origine, que le décodeur
+    refuse en plantant) et `src/sfx.rs` l'embarque dans le binaire (`include_bytes!`) : dans `libbouchon.so`
+    sur Android, dans `bouchon.wasm` sur le web. Aucun fichier audio n'est servi à part ;
+  - sans le fichier, la construction locale marche encore, avec un avertissement Cargo, et garde le thème
+    synthétisé ; la CI, elle, pose `BOUCHON_MUSIQUE_EXIGEE=1` et échoue : aucune version ne sort sans musique.
+- **Le décodage** se fait au démarrage, pendant que l'accueil s'affiche, avant le début de la musique. Sur
+  Android et le bureau, il bloque une image : 0,2 s sur le Mac, de 0,24 à 0,9 s sur l'émulateur Android lors de
+  l'essai. Le thème synthétisé n'est plus calculé : sur le Mac, la synthèse du reste prend 20 ms au lieu de 50 ms. Sur le
+  web, si le navigateur ne décode pas le fichier en 10 s, le jeu synthétise l'ancien thème à la place (le
+  décodeur du navigateur ne signale pas son échec à macroquad, qui attendrait sans fin).
+- **La mémoire** : décodé, le morceau occupe 28 Mo (80,4 s, stéréo, nombres flottants de 32 bits à 44,1 kHz),
+  au lieu de 7,5 Mo pour l'ancien thème, soit +20,7 Mo. Pendant le décodage, le pic est plus haut : quad-snd
+  recopie le son décodé dans son mixeur, donc deux copies existent un instant (environ 56 Mo). Pistes pour
+  réduire, sans perte audible, **non faites** :
+  - garder les sons du mixeur en entiers de 16 bits au lieu de flottants de 32 bits : moitié moins (14 Mo pour
+    ce morceau), sans perte audible (le fichier est déjà en Vorbis), mais un changement de quad-snd pour tous
+    les sons ;
+  - décoder dans le mixeur sans copie intermédiaire (supprime le pic du décodage) ;
+  - décoder au fil de la lecture (quelques centaines de Ko seulement), le plus gros changement.
+  Rééchantillonner à 22 kHz ou passer en mono, en revanche, s'entendrait.
+- **Crédit** : la licence ne l'exige pas. Le README (« Crédits ») dit seulement que le thème des menus est une
+  musique achetée, hors du code MIT ; nommer le morceau et son auteur est au choix de Guillaume (question du
+  09/12).

@@ -55,6 +55,11 @@ pub struct Mixer {
     /// horloge (modulo sa longueur) : deux boucles de même longueur restent calées, quel que soit le tampon
     /// où leur lecture commence.
     clock: u64,
+    /// Bouchon ! : l'heure de l'horloge où la première boucle a commencé. Les boucles se calent sur
+    /// `clock - loop_origin` : la première part de son début (le thème des menus commence au début du morceau),
+    /// les suivantes restent calées sur elle. Elle est reprise chaque fois qu'une boucle part alors qu'aucune
+    /// ne joue.
+    loop_origin: u64,
     /// Bouchon ! : volume général, et celui vers lequel il glisse.
     master: f32,
     master_target: f32,
@@ -144,6 +149,7 @@ impl MixerBuilder {
             sounds: HashMap::new(),
             mixer_state: vec![],
             clock: 0,
+            loop_origin: 0,
             master: 1.0,
             master_target: 1.0,
         }
@@ -188,10 +194,13 @@ impl Mixer {
                 }
                 AudioMessage::Play(sound_id, play_id, looped, volume) => {
                     if let Some(data) = self.sounds.get(&sound_id) {
-                        // Bouchon ! : une boucle se cale sur l'horloge du mixeur (voir `clock`).
+                        // Bouchon ! : une boucle se cale sur l'horloge du mixeur (voir `clock` et `loop_origin`).
+                        if looped && !self.mixer_state.iter().any(|s| s.looped) {
+                            self.loop_origin = self.clock;
+                        }
                         let frames = data.len() / 2;
                         let sample = if looped && frames > 0 {
-                            (self.clock % frames as u64) as usize * 2
+                            ((self.clock - self.loop_origin) % frames as u64) as usize * 2
                         } else {
                             0
                         };
@@ -456,6 +465,34 @@ mod tests {
         ctrl.play(id, PlaySoundParams { looped: false, volume: 1.0 });
         let b = fill(&mut mixer, 4);
         assert_eq!(b[0], 0.0);
+    }
+
+    /// La première boucle part de son début, même lancée longtemps après l'ouverture de la sortie audio ; les
+    /// suivantes se calent sur elle.
+    #[test]
+    fn first_loop_starts_at_its_beginning() {
+        let ramp: Vec<f32> = (0..700).map(|i| i as f32 / 1400.0).collect();
+        let (mut mixer, ctrl, id) = setup(&ramp);
+        // Une seconde et quelque de silence (la musique se charge), et un son joué une fois entre-temps.
+        ctrl.play(id, PlaySoundParams { looped: false, volume: 1.0 });
+        for _ in 0..100 {
+            fill(&mut mixer, 512);
+        }
+        assert!(mixer.clock % 700 != 0 && mixer.mixer_state.is_empty());
+        ctrl.play(id, PlaySoundParams { looped: true, volume: 1.0 });
+        let b = fill(&mut mixer, 4);
+        assert_eq!(b[0], 0.0, "la boucle commence au début");
+        assert!((b[2] - 1.0 / 1400.0).abs() < 1e-4, "puis avance d'une trame : {}", b[2]);
+        fill(&mut mixer, 333);
+        ctrl.play(id, PlaySoundParams { looped: true, volume: 1.0 });
+        fill(&mut mixer, 100);
+        let (a, b) = (&mixer.mixer_state[0], &mixer.mixer_state[1]);
+        assert_eq!(a.sample, b.sample, "la seconde boucle se cale sur la première");
+        // Plus aucune boucle : la suivante repart de son début.
+        ctrl.stop_all(id);
+        fill(&mut mixer, 77);
+        ctrl.play(id, PlaySoundParams { looped: true, volume: 1.0 });
+        assert_eq!(fill(&mut mixer, 1)[0], 0.0);
     }
 
     /// Le volume général glisse vers zéro (pause) puis remonte (reprise), sans saut.

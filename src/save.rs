@@ -573,7 +573,10 @@ mod backend {
 
     fn dir() -> Option<PathBuf> {
         if cfg!(target_os = "android") {
-            return Some(PathBuf::from("/data/data/fr.guiwald.bouchon/files"));
+            // Un APK d'essai, installé à côté du jeu sous un autre nom de paquet, écrit dans son propre dossier
+            // (l'entrée `essai` du workflow Android, `.github/workflows/android.yml`). Même ligne que dans la
+            // branche de la Tournée.
+            return Some(PathBuf::from(option_env!("BOUCHON_ANDROID_FILES").unwrap_or("/data/data/fr.guiwald.bouchon/files")));
         }
         let home = std::env::var_os("HOME")?;
         let mut p = PathBuf::from(home);

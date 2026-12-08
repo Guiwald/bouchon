@@ -2,8 +2,25 @@
 
 use bouchon::music::{self, Mix, Scene, N_LOOPS};
 use macroquad::audio::{load_sound_from_bytes, play_sound, set_sound_volume, PlaySoundParams, Sound};
+use macroquad::experimental::coroutines::{start_coroutine, stop_coroutine};
 use macroquad::time::get_time;
 use macroquad::window::next_frame;
+
+/// Le thème des menus sous licence, « Let's Start » (Daniel Nunez, GameDev Market), embarqué dans le binaire
+/// quand `build.rs` a trouvé le fichier. Il n'est jamais dans le dépôt : voir `assets/sous_licence/LISEZMOI.md`.
+/// Sans lui, le thème des menus est la boucle synthétisée [`music::LOOP_MENU`].
+#[cfg(bouchon_lets_start)]
+const LETS_START: Option<&[u8]> = Some(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/sous_licence/lets_start.ogg")));
+#[cfg(not(bouchon_lets_start))]
+const LETS_START: Option<&[u8]> = None;
+
+/// Gain de « Let's Start » (dB), mesuré par `outils/musique_menus/preparer.sh` (EBU R128) : il sonne aussi fort
+/// que le thème synthétisé (-18,3 LUFS), qu'il remplace dans le mélange.
+pub const LETS_START_GAIN_DB: f32 = -6.80;
+
+/// Au-delà, on renonce à « Let's Start » et on synthétise le thème (s). Seul le navigateur peut attendre : son
+/// décodage (`decodeAudioData`) ne signale pas d'échec à macroquad, qui attendrait alors sans fin.
+const LETS_START_DELAI: f64 = 10.0;
 
 const RATE: u32 = 22050;
 
@@ -22,19 +39,70 @@ pub struct Music {
     applied: [f32; N_LOOPS],
     /// Le réglage Musique.
     pub enabled: bool,
+    /// Gain propre au thème des menus : 1 pour la boucle synthétisée, celui de « Let's Start » s'il la remplace.
+    menu_gain: f32,
 }
 
 impl Music {
     /// Pas encore de musique, en attendant la synthèse.
     pub fn silent() -> Music {
-        Music { loops: Vec::new(), bells: Vec::new(), mix: Mix::new(), started: false, applied: [0.0; N_LOOPS], enabled: false }
+        Music {
+            loops: Vec::new(),
+            bells: Vec::new(),
+            mix: Mix::new(),
+            started: false,
+            applied: [0.0; N_LOOPS],
+            enabled: false,
+            menu_gain: 1.0,
+        }
+    }
+
+    /// Décode « Let's Start », s'il est embarqué. `None` s'il ne l'est pas, ou si le navigateur ne sait pas le
+    /// décoder (alors le thème synthétisé le remplace).
+    ///
+    /// Sur Android et le bureau, le décodage bloque l'image en cours (0,1 à 0,2 s sur un Mac, jusqu'à 0,9 s sur
+    /// un émulateur Android) : il se fait au démarrage, avant que la musique ne commence.
+    async fn load_lets_start() -> Option<Sound> {
+        let bytes = LETS_START?;
+        let t = get_time();
+        let loader = start_coroutine(load_sound_from_bytes(bytes));
+        loop {
+            next_frame().await;
+            if loader.is_done() {
+                break;
+            }
+            if get_time() - t > LETS_START_DELAI {
+                stop_coroutine(loader);
+                macroquad::miniquad::warn!("bouchon : « Let's Start » ne se décode pas, thème des menus synthétisé");
+                return None;
+            }
+        }
+        match loader.retrieve() {
+            Some(Ok(s)) => {
+                macroquad::miniquad::info!("bouchon : thème des menus « Let's Start », décodé en {:.0} ms", (get_time() - t) * 1000.0);
+                Some(s)
+            }
+            _ => {
+                macroquad::miniquad::warn!("bouchon : « Let's Start » ne se charge pas, thème des menus synthétisé");
+                None
+            }
+        }
     }
 
     /// Synthétise et charge la musique, un morceau par image pour que le menu ne fige pas.
     pub async fn load() -> Music {
         let mut synth = 0.0;
         let mut loops = Vec::new();
+        let mut menu_gain = 1.0;
         for i in 0..N_LOOPS {
+            // Le thème des menus (la dernière boucle) : « Let's Start » s'il est là, sans rien synthétiser.
+            if i == music::LOOP_MENU {
+                if let Some(s) = Music::load_lets_start().await {
+                    loops.push(s);
+                    menu_gain = 10f32.powf(LETS_START_GAIN_DB / 20.0);
+                    continue;
+                }
+            }
             let samples = if i == music::LOOP_MENU {
                 // Le thème des menus est le plus long : une mesure par image.
                 let mut buf = music::menu_buffer();
@@ -69,14 +137,15 @@ impl Music {
             next_frame().await;
         }
         macroquad::miniquad::info!("bouchon : musique synthétisée en {:.0} ms", synth * 1000.0);
-        Music { loops, bells, ..Music::silent() }
+        Music { loops, bells, menu_gain, ..Music::silent() }
     }
 
     /// À chaque image : rampes de volume, clochettes en attente.
     pub fn update(&mut self, dt: f32, scene: Scene) {
         let bells = self.mix.update(dt, Scene { on: self.enabled, ..scene });
         if self.loops.len() == N_LOOPS {
-            let g = self.mix.gains();
+            let mut g = self.mix.gains();
+            g[music::LOOP_MENU] *= self.menu_gain;
             if !self.started && g.iter().any(|&x| x > 0.0) {
                 for s in &self.loops {
                     play_sound(s, PlaySoundParams { looped: true, volume: 0.0 });

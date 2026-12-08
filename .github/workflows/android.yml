@@ -4,6 +4,12 @@
 # - tag v* (ex. v0.2.0) : en plus, bouchon-<tag>.apk est attaché à la Release GitHub du tag.
 # - Signature : clé de release si les secrets ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD et
 #   ANDROID_KEY_ALIAS existent (ANDROID_KEY_PASSWORD facultatif), sinon clé de debug jetable + avertissement.
+# - Musique sous licence : « Let's Start », pris dans le dépôt privé Guiwald/assets-jeux avec la clé de
+#   déploiement en lecture seule du secret ASSETS_JEUX_KEY (assets/sous_licence/LISEZMOI.md). Sans lui, le build
+#   échoue (BOUCHON_MUSIQUE_EXIGEE) : aucun APK ne sort sans la musique.
+# - Lancement manuel avec l'entrée `essai` (ex. : gh workflow run android.yml --ref <branche> -f essai=menus
+#   -f icone=musique) : APK d'essai, paquet fr.guiwald.<essai>.bouchon, nom, icône et sauvegarde à part
+#   (outils/apk_essai/preparer.sh). Il s'installe à côté du jeu. Refusé sur un tag.
 #
 # Mode d'emploi complet : docs/android.md.
 
@@ -15,6 +21,15 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      essai:
+        description: "APK d'essai : son nom (minuscules, ex. menus), vide pour le vrai jeu"
+        required: false
+        default: ""
+      icone:
+        description: "APK d'essai : thème du badge de l'icône (outils/apk_essai/icone.py --liste)"
+        required: false
+        default: "musique"
 
 permissions:
   contents: read
@@ -25,6 +40,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # build.rs échoue si la musique sous licence manque (assets/sous_licence/LISEZMOI.md).
+  BOUCHON_MUSIQUE_EXIGEE: "1"
   # Versions épinglées : à monter à la main, en vérifiant que le build reste vert.
   RUST_TOOLCHAIN: "1.99.1"
   # not-fl3/cargo-quad-apk (master du 24/06/2026 : NDK r29, crochets ResizingLayout de miniquad 0.4.11).
@@ -44,6 +61,37 @@ jobs:
       signing: ${{ steps.sign.outputs.signing }}
     steps:
       - uses: actions/checkout@v7
+
+      # Le dépôt privé n'est lu que par cette clé, en lecture seule ; elle n'est pas gardée après (persist-credentials).
+      - name: Musique sous licence (dépôt privé)
+        uses: actions/checkout@v7
+        with:
+          repository: Guiwald/assets-jeux
+          ssh-key: ${{ secrets.ASSETS_JEUX_KEY }}
+          path: .assets-jeux
+          sparse-checkout: bouchon
+          persist-credentials: false
+
+      - name: Placer la musique sous licence
+        run: |
+          cp .assets-jeux/bouchon/musique/lets_start.ogg assets/sous_licence/
+          rm -rf .assets-jeux
+          test -s assets/sous_licence/lets_start.ogg
+          ls -l assets/sous_licence/
+
+      - name: APK d'essai (paquet, nom, icône, sauvegarde)
+        if: inputs.essai != ''
+        env:
+          ESSAI: ${{ inputs.essai }}
+          ICONE: ${{ inputs.icone }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::Un APK d'essai ne se construit pas sur un tag ($GITHUB_REF_NAME) : une Release n'a que le vrai jeu."
+            exit 1
+          fi
+          python3 -c 'import PIL' 2> /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil > /dev/null; }
+          outils/apk_essai/preparer.sh "$ESSAI" "$ICONE" >> "$GITHUB_ENV"
+          grep -A12 '^\[package\.metadata\.android\]$' Cargo.toml
 
       - uses: actions/setup-java@v6
         with:
@@ -115,6 +163,10 @@ jobs:
             VERSION_NAME="$CARGO_VERSION-dev.$GITHUB_RUN_NUMBER+${GITHUB_SHA::7}"
             APK_NAME="bouchon-$CARGO_VERSION-dev.$GITHUB_RUN_NUMBER.apk"
           fi
+          if [ -n "${BOUCHON_ESSAI:-}" ]; then
+            VERSION_NAME="$VERSION_NAME-$BOUCHON_ESSAI"
+            APK_NAME="bouchon-$BOUCHON_ESSAI-$CARGO_VERSION-dev.$GITHUB_RUN_NUMBER.apk"
+          fi
           # cargo-quad-apk ne lit ces valeurs que dans Cargo.toml : on les injecte dans la copie de travail de la CI.
           sed -i -e '/^version_code[[:space:]]*=/d' -e '/^version_name[[:space:]]*=/d' Cargo.toml
           sed -i "/^\[package\.metadata\.android\]\$/a version_code = $VERSION_CODE\nversion_name = \"$VERSION_NAME\"" Cargo.toml
@@ -175,6 +227,16 @@ jobs:
           for abi in arm64-v8a armeabi-v7a; do
             echo "$LIBS" | grep -q "^lib/$abi/libbouchon\.so$" || { echo "::error::lib/$abi/libbouchon.so absente de l'APK"; exit 1; }
           done
+          # La musique sous licence est dans la bibliothèque de chaque ABI, jamais en fichier à part dans l'APK.
+          if unzip -Z1 "$APK" | grep -iE '\.(ogg|wav|mp3|flac)$'; then echo "::error::fichier audio brut dans l'APK"; exit 1; fi
+          for abi in arm64-v8a armeabi-v7a; do
+            unzip -o -q "$APK" "lib/$abi/libbouchon.so" -d "$RUNNER_TEMP/musique"
+            python3 -c 'import sys; o = open(sys.argv[1], "rb").read(); sys.exit(0 if o in open(sys.argv[2], "rb").read() else 1)' \
+              assets/sous_licence/lets_start.ogg "$RUNNER_TEMP/musique/lib/$abi/libbouchon.so" ||
+              { echo "::error::« Let's Start » absent de lib/$abi/libbouchon.so"; exit 1; }
+          done
+          MUSIQUE="Let's Start, dans libbouchon.so (arm64-v8a, armeabi-v7a)"
+          echo "Thème des menus : $MUSIQUE"
           # Pages de 16 Ko (Android 15+) : les segments LOAD de la lib arm64 doivent être alignés sur au moins 0x4000.
           unzip -o -q "$APK" lib/arm64-v8a/libbouchon.so -d "$RUNNER_TEMP/apk"
           ALIGN=$("$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -lW "$RUNNER_TEMP/apk/lib/arm64-v8a/libbouchon.so" | awk '$1 == "LOAD" { print $NF }' | sort -u | tr '\n' ' ')
@@ -196,6 +258,8 @@ jobs:
             echo "| versionName / versionCode | \`$VERSION_NAME\` / $VERSION_CODE |"
             echo "| ABI | $(echo "$LIBS" | cut -d/ -f2 | sort -u | tr '\n' ' ') |"
             echo "| Alignement LOAD (arm64) | $ALIGN |"
+            echo "| Thème des menus | $MUSIQUE |"
+            echo "| Essai | ${BOUCHON_ESSAI:-non (le vrai jeu)} |"
             echo "| Signature | $SIGNING |"
             echo "| Certificat (SHA-256) | \`$CERT\` |"
             echo

@@ -1,3 +1,10 @@
+# Construit et déploie la version web sur GitHub Pages.
+#
+# - push sur main : tests, build, déploiement.
+# - lancement manuel : de même sur main ; sur une autre branche, tests et build seulement (rien n'est déployé).
+# - Musique sous licence : « Let's Start », pris dans le dépôt privé Guiwald/assets-jeux avec la clé de
+#   déploiement en lecture seule du secret ASSETS_JEUX_KEY, puis embarqué dans bouchon.wasm
+#   (assets/sous_licence/LISEZMOI.md). Sans lui, le build échoue (BOUCHON_MUSIQUE_EXIGEE).
 name: Web (GitHub Pages)
 
 on:
@@ -11,14 +18,33 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  # Un build de vérification sur une branche n'annule pas un déploiement de main.
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # build.rs échoue si la musique sous licence manque (assets/sous_licence/LISEZMOI.md).
+      BOUCHON_MUSIQUE_EXIGEE: "1"
     steps:
       - uses: actions/checkout@v4
+      # Le dépôt privé n'est lu que par cette clé, en lecture seule ; elle n'est pas gardée après (persist-credentials).
+      - name: Musique sous licence (dépôt privé)
+        uses: actions/checkout@v4
+        with:
+          repository: Guiwald/assets-jeux
+          ssh-key: ${{ secrets.ASSETS_JEUX_KEY }}
+          path: .assets-jeux
+          sparse-checkout: bouchon
+          persist-credentials: false
+      - name: Placer la musique sous licence
+        run: |
+          cp .assets-jeux/bouchon/musique/lets_start.ogg assets/sous_licence/
+          rm -rf .assets-jeux
+          test -s assets/sous_licence/lets_start.ogg
+          ls -l assets/sous_licence/
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -31,11 +57,22 @@ jobs:
         run: cargo test -p quad-snd --release mixer
       - name: Build web
         run: ./scripts/build_web.sh
+      # La musique est dans bouchon.wasm, jamais servie en fichier à part.
+      - name: Vérifier la musique dans le bundle
+        run: |
+          if find dist -iname '*.ogg' -o -iname '*.wav' -o -iname '*.mp3' -o -iname '*.flac' | grep .; then
+            echo "::error::fichier audio brut dans dist/"; exit 1
+          fi
+          python3 -c 'import sys; o = open(sys.argv[1], "rb").read(); sys.exit(0 if o in open(sys.argv[2], "rb").read() else 1)' \
+            assets/sous_licence/lets_start.ogg dist/bouchon.wasm || { echo "::error::« Let's Start » absent de bouchon.wasm"; exit 1; }
+          echo "Thème des menus : Let's Start, dans bouchon.wasm" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
+    # Seul main se déploie : un lancement manuel sur une autre branche ne fait que vérifier le build.
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:
