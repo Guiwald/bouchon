@@ -179,13 +179,32 @@ Sans `assets/sous_licence/lets_start.ogg`, l'APK local a le thème des menus syn
 
 ## APK d'essai
 
-Un APK d'essai s'installe à côté du vrai jeu : autre nom de paquet (`fr.guiwald.<essai>.bouchon`), autre nom
-affiché (« Bouchon ! <essai> »), sa propre sauvegarde, et « essai <essai> » sous le numéro de version de
-l'accueil. Règle : **tout APK d'essai a sa propre icône**, celle du jeu avec, en bas à droite, un petit badge au
-symbole de son thème (une croche pour la musique, une borne kilométrique pour la Tournée…). Sur le téléphone, on
-le distingue du vrai jeu d'un coup d'œil.
+Un APK d'essai s'installe à côté du vrai jeu : autre nom de paquet, autre nom affiché, sa propre sauvegarde.
+Règle : **tout APK d'essai a sa propre icône**, celle du jeu avec, en bas à droite, un petit badge au symbole
+de son thème (une croche pour la musique, une borne kilométrique pour la Tournée…). Sur le téléphone, on le
+distingue du vrai jeu d'un coup d'œil.
 
-- **Par la CI** (signé avec la clé de release, il se met à jour par-dessus l'essai précédent) :
+Cette icône est générée par `outils/apk_essai/icone.py`, lancé depuis la racine du dépôt. L'outil copie
+`android/res` dans un dossier sous `target/` et pose le badge sur toutes les images de l'icône (icône
+adaptative, icône à thème d'Android 13+, icônes héritées). `android/res` ne change pas.
+
+```sh
+python3 outils/apk_essai/icone.py musique target/essai/res-musique    # thèmes : --liste
+python3 outils/apk_essai/icone.py --apercu target/essai/apercu_icones.png   # vrai jeu et essais côte à côte
+```
+
+Le script de l'essai fait pointer `res = "target/essai/res-<essai>"` dans `Cargo.toml` le temps de la
+construction, comme `package_name` et `label`, puis remet `Cargo.toml` tel quel. Nouveau thème : une fonction
+de dessin dans `icone.py`, inscrite dans `THEMES`.
+
+Dans cette branche, c'est `outils/apk_essai/preparer.sh <essai> <icône>` qui fait tout cela (paquet
+`fr.guiwald.<essai>.bouchon`, nom « Bouchon ! <essai> », icône dans `target/essai/res-<essai>`, chaque
+remplacement vérifié par `grep -q`). Il donne aussi les variables lues à la compilation :
+`BOUCHON_ANDROID_FILES` (le dossier de sauvegarde, `src/save.rs`) et `BOUCHON_ESSAI` (« essai <essai> » sous le
+numéro de version de l'accueil, `src/main.rs`). Deux façons de s'en servir :
+
+- **Par la CI**, signé avec la clé de release : il se met à jour par-dessus l'essai précédent. Le workflow
+  modifie `Cargo.toml` dans sa copie de travail jetable.
 
   ```sh
   git push origin <branche>
@@ -193,21 +212,8 @@ le distingue du vrai jeu d'un coup d'œil.
   ```
 
   L'APK `bouchon-<essai>-<version>-dev.<run>.apk` est l'artefact du run.
-- **En local** (clé de debug locale) : `outils/apk_essai/apk.sh menus musique` → `target/essai/bouchon-menus.apk`.
-
-Les deux passent par `outils/apk_essai/preparer.sh <essai> <icône>`. Il génère l'icône avec
-`outils/apk_essai/icone.py` dans `target/essai/res-<essai>` (`android/res` ne change pas), puis fait pointer
-`package_name`, `label` et `res` de `Cargo.toml` vers l'essai : la CI le fait dans sa copie de travail jetable,
-et `apk.sh` remet le fichier tel quel. Il donne aussi les variables lues à la compilation :
-`BOUCHON_ANDROID_FILES` (le dossier de sauvegarde, `src/save.rs`) et `BOUCHON_ESSAI` (la mention sous la
-version, `src/main.rs`).
-
-```sh
-python3 outils/apk_essai/icone.py --liste                                  # thèmes
-python3 outils/apk_essai/icone.py --apercu target/essai/apercu_icones.png   # vrai jeu et essais côte à côte
-```
-
-Nouveau thème : une fonction de dessin dans `icone.py`, inscrite dans `THEMES`.
+- **En local**, signé avec la clé de debug du Mac : `outils/apk_essai/apk.sh menus musique` →
+  `target/essai/bouchon-menus.apk`. `Cargo.toml` est remis tel quel à la fin.
 
 ## Dépannage
 
