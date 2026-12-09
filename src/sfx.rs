@@ -14,9 +14,22 @@ const LETS_START: Option<&[u8]> = Some(include_bytes!(concat!(env!("CARGO_MANIFE
 #[cfg(not(bouchon_lets_start))]
 const LETS_START: Option<&[u8]> = None;
 
-/// Gain de « Let's Start » (dB), mesuré par `outils/musique_menus/preparer.sh` (EBU R128) : il sonne aussi fort
-/// que le thème synthétisé (-18,3 LUFS), qu'il remplace dans le mélange.
+/// Gain de « Let's Start » (dB), mesuré par `outils/musique_menus/preparer.sh` (EBU R128) : avec lui, il sonne
+/// aussi fort que le thème synthétisé (-18,3 LUFS) sur une sortie qui rend les graves.
 pub const LETS_START_GAIN_DB: f32 = -6.80;
+
+/// Gain en plus pour un haut-parleur de téléphone (dB). Let's Start a bien plus de graves que le thème
+/// synthétisé, et un téléphone ne les rend pas : sous un passe-haut de 300 à 1 000 Hz, en mono, il sonnait de
+/// 11 à 15 dB plus bas que lui, « presque inaudible » pour Guillaume (09/12). Ce gain le ramène de 0 à 4 dB sous
+/// le thème synthétisé sur un téléphone ; sur un casque, il le met 11 dB plus haut, encore sous les bruitages
+/// les plus forts (mesures : `docs/idees/musique.md`, §9).
+pub const LETS_START_TELEPHONE_DB: f32 = 11.0;
+
+/// Le gain d'un curseur de volume : `v` sa position (0 à 1), `default` sa position par défaut, où le gain vaut 1.
+/// La loi est carrée, plus proche de l'oreille qu'une droite : la moitié du curseur, c'est environ -12 dB.
+pub fn volume_gain(v: f32, default: f32) -> f32 {
+    (v / default).powi(2)
+}
 
 /// Au-delà, on renonce à « Let's Start » et on synthétise le thème (s). Seul le navigateur peut attendre : son
 /// décodage (`decodeAudioData`) ne signale pas d'échec à macroquad, qui attendrait alors sans fin.
@@ -41,6 +54,8 @@ pub struct Music {
     pub enabled: bool,
     /// Gain propre au thème des menus : 1 pour la boucle synthétisée, celui de « Let's Start » s'il la remplace.
     menu_gain: f32,
+    /// Le curseur Musique (gain de [`volume_gain`]), sur les boucles comme sur les clochettes.
+    pub volume: f32,
 }
 
 impl Music {
@@ -54,6 +69,7 @@ impl Music {
             applied: [0.0; N_LOOPS],
             enabled: false,
             menu_gain: 1.0,
+            volume: 1.0,
         }
     }
 
@@ -99,7 +115,7 @@ impl Music {
             if i == music::LOOP_MENU {
                 if let Some(s) = Music::load_lets_start().await {
                     loops.push(s);
-                    menu_gain = 10f32.powf(LETS_START_GAIN_DB / 20.0);
+                    menu_gain = 10f32.powf((LETS_START_GAIN_DB + LETS_START_TELEPHONE_DB) / 20.0);
                     continue;
                 }
             }
@@ -146,6 +162,9 @@ impl Music {
         if self.loops.len() == N_LOOPS {
             let mut g = self.mix.gains();
             g[music::LOOP_MENU] *= self.menu_gain;
+            for x in &mut g {
+                *x *= self.volume;
+            }
             if !self.started && g.iter().any(|&x| x > 0.0) {
                 for s in &self.loops {
                     play_sound(s, PlaySoundParams { looped: true, volume: 0.0 });
@@ -162,7 +181,7 @@ impl Music {
                 }
             }
         }
-        let volume = self.mix.bell_gain();
+        let volume = self.mix.bell_gain() * self.volume;
         if volume > 0.0 {
             for b in bells {
                 if let Some(Some(s)) = self.bells.get(b) {
@@ -178,6 +197,7 @@ impl Music {
         self.mix = std::mem::take(&mut waiting.mix);
         self.mix.fade_in_from_silence();
         self.enabled = waiting.enabled;
+        self.volume = waiting.volume;
     }
 
     /// Un véhicule part plein : la musique avance d'un pas.
@@ -213,12 +233,14 @@ pub struct Audio {
     pops: Vec<Sound>,
     pop_i: usize,
     pub enabled: bool,
+    /// Le curseur Sons (gain de [`volume_gain`]).
+    pub volume: f32,
 }
 
 impl Audio {
     /// Audio vide, en attendant le chargement.
     pub fn silent() -> Audio {
-        Audio { sounds: Vec::new(), pops: Vec::new(), pop_i: 0, enabled: false }
+        Audio { sounds: Vec::new(), pops: Vec::new(), pop_i: 0, enabled: false, volume: 1.0 }
     }
 
     pub async fn load() -> Audio {
@@ -247,7 +269,7 @@ impl Audio {
                 pops.push(s);
             }
         }
-        Audio { sounds, pops, pop_i: 0, enabled: true }
+        Audio { sounds, pops, pop_i: 0, enabled: true, volume: 1.0 }
     }
 
     pub fn play(&self, kind: Sfx) {
@@ -259,7 +281,7 @@ impl Audio {
             return;
         }
         if let Some((_, s)) = self.sounds.iter().find(|(k, _)| *k == kind) {
-            play_sound(s, PlaySoundParams { looped: false, volume });
+            play_sound(s, PlaySoundParams { looped: false, volume: volume * self.volume });
         }
     }
 
@@ -269,7 +291,7 @@ impl Audio {
             return;
         }
         let s = &self.pops[self.pop_i % self.pops.len()];
-        play_sound(s, PlaySoundParams { looped: false, volume: 0.45 });
+        play_sound(s, PlaySoundParams { looped: false, volume: 0.45 * self.volume });
         self.pop_i += 1;
     }
 

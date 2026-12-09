@@ -21,7 +21,8 @@ dossier, sauf ce LISEZMOI.
   thème des menus synthétisé (`LOOP_MENU` de `src/music.rs`).
 
 `build.rs` vérifie le fichier : un flux Ogg Vorbis seul. Le fichier d'origine porte aussi une image (Theora) que
-le décodeur du jeu refuse en plantant ; `outils/musique_essai/preparer.sh` la retire, sans réencoder le son.
+le décodeur du jeu refuse en plantant ; `outils/musique_menus/preparer.sh` la retire, sans réencoder le son.
 
 Le gain qui le ramène au volume du thème synthétisé (-6,8 dB, mesuré par `preparer.sh`) est dans le code :
-`LETS_START_GAIN_DB`, dans `src/sfx.rs`. Le reste : `docs/idees/musique.md`.
+`LETS_START_GAIN_DB`, dans `src/sfx.rs`, avec le gain en plus pour un haut-parleur de téléphone
+(`LETS_START_TELEPHONE_DB`). Aucun gain n'est cuit dans le fichier. Le reste : `docs/idees/musique.md`.

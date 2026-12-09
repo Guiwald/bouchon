@@ -75,6 +75,12 @@ pub struct SaveData {
     /// Défi du jour (v0.7) : un résultat par jour joué, dans l'ordre des numéros.
     #[nserde(default)]
     pub defi: Vec<DefiDay>,
+    /// Volumes de la musique et des sons (1.1.0) : la position des curseurs, de 0 à 1. Une sauvegarde plus
+    /// ancienne prend les valeurs par défaut, [`MUSIC_VOL`] et [`SOUND_VOL`].
+    #[nserde(default_with = "default_music_vol")]
+    pub music_vol: f32,
+    #[nserde(default_with = "default_sound_vol")]
+    pub sound_vol: f32,
 }
 
 /// Résultat du défi d'un jour (v0.7, `docs/idees/defi_du_jour.md`, §5).
@@ -171,6 +177,28 @@ pub enum WinGift {
     None,
 }
 
+/// Position par défaut du curseur Musique : sous le haut du curseur, pour qu'on puisse monter la musique
+/// (voir `sfx::volume_gain`).
+pub const MUSIC_VOL: f32 = 0.8;
+/// Position par défaut du curseur Sons : en haut, les bruitages ne montent pas plus fort qu'avant la 1.1.0.
+pub const SOUND_VOL: f32 = 1.0;
+
+fn default_music_vol() -> f32 {
+    MUSIC_VOL
+}
+
+fn default_sound_vol() -> f32 {
+    SOUND_VOL
+}
+
+fn valid_vol(v: f32, default: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        default
+    }
+}
+
 impl Default for SaveData {
     fn default() -> SaveData {
         SaveData {
@@ -197,6 +225,8 @@ impl Default for SaveData {
             no_vibrate: false,
             music: true,
             music_init: true,
+            music_vol: MUSIC_VOL,
+            sound_vol: SOUND_VOL,
             unlocked3: vec![CHAPTER2_END as u32; SKILLS],
             defi: Vec::new(),
         }
@@ -260,6 +290,9 @@ impl SaveData {
             s.mark_seen(TUTORIAL);
             changed = true;
         }
+        // Un volume illisible ou hors de 0..1 reprend sa valeur par défaut, ou la borne la plus proche.
+        s.music_vol = valid_vol(s.music_vol, MUSIC_VOL);
+        s.sound_vol = valid_vol(s.sound_vol, SOUND_VOL);
         // Sauvegarde d'avant la musique : elle suit le réglage Son, pour ne pas surprendre qui l'avait coupé.
         if !s.music_init {
             s.music = s.sound;
@@ -614,6 +647,23 @@ mod backend {
 mod tests {
     use super::*;
 
+    /// Volumes (1.1.0) : une sauvegarde d'avant les curseurs prend les valeurs par défaut, sans rien perdre ;
+    /// une valeur hors de 0..1 est ramenée à la borne ; les volumes se relisent tels qu'écrits.
+    #[test]
+    fn volumes_default_clamp_and_round_trip() {
+        let v100 = r#"{"skill":1,"lang":"fr","unlocked":[0,0,0,0],"done":[[],[],[],[]],"endless":[1,1,1,1],"endless_best":[0,0,0,0],"boosters":[5,5,5,1,1],"sound":false,"symbols":true,"hints":[],"music":true,"music_init":true}"#;
+        let mut s = SaveData::deserialize_json(v100).expect("sauvegarde de la 1.0.0 illisible");
+        s.upgrade();
+        assert_eq!((s.music_vol, s.sound_vol, s.sound, s.music), (MUSIC_VOL, SOUND_VOL, false, true));
+        let mut s = SaveData::deserialize_json(&v100.replace(r#""music_init":true"#, r#""music_init":true,"music_vol":1.7,"sound_vol":-0.2"#)).unwrap();
+        s.upgrade();
+        assert_eq!((s.music_vol, s.sound_vol), (1.0, 0.0));
+        let mut s = SaveData::default();
+        (s.music_vol, s.sound_vol) = (0.35, 0.6);
+        let back = SaveData::deserialize_json(&s.serialize_json()).unwrap();
+        assert_eq!((back.music_vol, back.sound_vol), (0.35, 0.6));
+    }
+
     /// Une sauvegarde de la v0.1 (sans `campaign_ver`) se lit encore ; seules les campagnes
     /// régénérées perdent leur progression, le reste est gardé.
     #[test]
@@ -859,7 +909,8 @@ mod tests {
     fn v070_save_loads_without_loss() {
         let v070 = include_str!("../testdata/save_v0.7.0.json").trim();
         let (old, s) = witness(v070);
-        assert_eq!(s.serialize_json(), v070);
+        // À jour sauf les volumes (1.1.0), ajoutés à la fin.
+        assert_eq!(s.serialize_json(), format!(r#"{},"music_vol":0.8,"sound_vol":1.0}}"#, v070.strip_suffix('}').unwrap()));
         keeps_settings(&old, &s);
         for sk in 0..SKILLS {
             keeps_progress(&old, &s, sk);
@@ -880,7 +931,7 @@ mod tests {
         let mut s = SaveData::deserialize_json(v042).expect("sauvegarde v0.4.2 illisible");
         s.upgrade();
         let base = v042.strip_suffix('}').unwrap().replace(r#""boosters":[5,5,4]"#, r#""boosters":[5,5,4,2,2]"#);
-        assert_eq!(s.serialize_json(), format!(r#"{base},"unlocked3":[60,60,60,60],"defi":[]}}"#));
+        assert_eq!(s.serialize_json(), format!(r#"{base},"unlocked3":[60,60,60,60],"defi":[],"music_vol":0.8,"sound_vol":1.0}}"#));
         let old = SaveData::deserialize_json(v042).unwrap();
         // Réglages, porte-monnaie, bonus, cosmétiques, conseils.
         assert_eq!((s.sk(), s.lang.as_str(), s.sound, s.symbols, s.fast, s.music, s.no_vibrate), (1, "fr", true, false, true, false, false));
@@ -924,7 +975,7 @@ mod tests {
         let v060 = include_str!("../testdata/save_v0.6.0.json").trim();
         let mut s = SaveData::deserialize_json(v060).expect("sauvegarde v0.6.0 illisible");
         assert!(!s.upgrade(), "rien à mettre à jour");
-        assert_eq!(s.serialize_json(), format!(r#"{},"defi":[]}}"#, v060.strip_suffix('}').unwrap()));
+        assert_eq!(s.serialize_json(), format!(r#"{},"defi":[],"music_vol":0.8,"sound_vol":1.0}}"#, v060.strip_suffix('}').unwrap()));
         let old = SaveData::deserialize_json(v060).unwrap();
         assert_eq!((s.sk(), s.lang.as_str(), s.sound, s.symbols, s.fast, s.music, s.no_vibrate), (3, "fr", true, false, true, false, true));
         assert_eq!((s.wins, s.star_wallet, s.stars_earned, s.boosters.clone()), (160, 493, 379, vec![3, 2, 5, 5, 3]));
@@ -1063,7 +1114,7 @@ mod tests {
         let v050 = include_str!("../testdata/save_v0.5.0.json").trim();
         let mut s = SaveData::deserialize_json(v050).expect("sauvegarde v0.5.0 illisible");
         assert!(s.upgrade());
-        let expected = format!(r#"{},"defi":[]}}"#, v050.replace(r#""boosters":[3,2,5]"#, r#""boosters":[3,2,5,2,2]"#).strip_suffix('}').unwrap());
+        let expected = format!(r#"{},"defi":[],"music_vol":0.8,"sound_vol":1.0}}"#, v050.replace(r#""boosters":[3,2,5]"#, r#""boosters":[3,2,5,2,2]"#).strip_suffix('}').unwrap());
         assert_eq!(s.serialize_json(), expected);
         let old = SaveData::deserialize_json(v050).unwrap();
         // Réglages, porte-monnaie, bonus, cosmétiques, conseils.

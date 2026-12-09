@@ -69,6 +69,8 @@ pub enum T {
     Back,
     Sound,
     Music,
+    /// Titre de l'écran des volumes (1.1.0).
+    Volume,
     Shapes,
     Fast,
     Vibrations,
@@ -209,7 +211,7 @@ pub enum T {
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 143] = [
+    pub const ALL: [T; 144] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -217,6 +219,7 @@ impl T {
         T::Back,
         T::Sound,
         T::Music,
+        T::Volume,
         T::Shapes,
         T::Fast,
         T::Vibrations,
@@ -434,6 +437,12 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (Music, Es) => "Música",
         (Music, Va) => "Música",
         (Music, Ga) => "Ceol",
+        (Volume, Fr) => "Volume",
+        (Volume, En) => "Volume",
+        (Volume, It) => "Volume",
+        (Volume, Es) => "Volumen",
+        (Volume, Va) => "Volum",
+        (Volume, Ga) => "Airde",
 
         (Shapes, Fr) => "Formes",
         (Shapes, En) => "Shapes",

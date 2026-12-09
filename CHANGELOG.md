@@ -16,7 +16,12 @@ Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 - **Les menus ont une nouvelle musique** : « Let's Start », un morceau acheté (licence GameDev Market), à la
   place du petit thème synthétisé. Il joue sur tous les menus (accueil, niveaux, boutique, défi du jour,
   langues) et commence au début du morceau au lancement. Il passe à la musique de jeu en fondu, comme avant,
-  et suit le réglage Musique. **La musique des parties ne change pas.**
+  et suit le réglage Musique.
+- **Des réglages de volume** : les boutons Son et Musique de l'accueil ouvrent un écran Volume, avec un curseur
+  pour la musique et un pour les sons. On y coupe aussi l'un ou l'autre, comme avant. Les volumes sont
+  enregistrés ; une ancienne sauvegarde prend les valeurs par défaut (musique à 80 %, sons à 100 %).
+- **La musique s'entend mieux sur un téléphone** : le thème des menus est 11 dB plus fort, la musique des
+  parties 5 dB plus forte (mêmes notes). Les bruitages ne changent pas (`docs/idees/musique.md`, §9).
 - Crédit : « Let's Start », de Daniel Nunez (Game Menu Music Pack, GameDev Market).
 - Le morceau n'est pas dans le dépôt, qui est public : la CI le prend dans un dépôt privé et l'embarque dans le
   jeu (`assets/sous_licence/LISEZMOI.md`). Sans lui, la CI échoue.

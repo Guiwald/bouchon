@@ -112,9 +112,10 @@ Cinq musiques achetées ont été essayées à la place du thème synthétisé (
 **« Let's Start »** (Daniel Nunez, Game Menu Music Pack, GameDev Market) : une boucle exacte de 80,4 s.
 - **Où elle joue** : sur tous les menus (accueil, niveaux, boutique, défi du jour, langues), à la place de la
   boucle synthétisée `LOOP_MENU`. Elle garde sa place dans le mélange : fondus menu ↔ jeu (0,8 s), réglage
-  Musique, pause. **La musique des parties ne change pas.**
+  Musique, pause. La musique des parties garde ses notes ; son volume monte (§9).
 - **Son volume** : -6,8 dB (`LETS_START_GAIN_DB`, `src/sfx.rs`), pour sonner aussi fort que l'ancien thème
-  (-18,3 LUFS, EBU R128), puis `MENU_LEVEL` comme avant. Mesuré par `outils/musique_menus/preparer.sh`.
+  (-18,3 LUFS, EBU R128), puis `MENU_LEVEL` comme avant. Mesuré par `outils/musique_menus/preparer.sh`. Sur un
+  téléphone, c'était bien trop bas : +11 dB de plus depuis le 09/12 (`LETS_START_TELEPHONE_DB`, §9).
 - **Au lancement, elle part de son début.** Les boucles se calaient sur une horloge commune depuis l'ouverture
   de la sortie audio : un morceau long pouvait partir au milieu. L'horloge des boucles part désormais de la
   première boucle lancée, sur Android et le bureau (mixeur de quad-snd, `vendor/quad-snd/BOUCHON.md`) comme
@@ -158,3 +159,76 @@ Cinq musiques achetées ont été essayées à la place du thème synthétisé (
 - **Crédit** : la licence ne l'exige pas, mais Guillaume l'a voulu (09/12) : le README (« Crédits ») et le
   CHANGELOG nomment « Let's Start » et Daniel Nunez, et rappellent que le morceau est hors du code MIT.
 - **Version** : il sort en 1.1.0 (choix de Guillaume, 09/12) ; le bouton « Donner mon avis » prendra la 1.2.0.
+
+## 9. Les volumes (1.1.0, retours du 09/12)
+
+Guillaume a écouté l'APK d'essai sur son téléphone : « La musique est presque inaudible comparée aux autres
+sons. Je ne trouve pas de menu pour régler le volume du son, musique, etc. »
+
+### 9.1 Ce qui se passait
+
+Let's Start avait été égalisé sur l'ancien thème en volume perçu (EBU R128), sur toute la bande. Or il a
+beaucoup plus de graves, et le haut-parleur d'un téléphone ne rend presque rien sous quelques centaines de Hz.
+Mesures du 09/12 (outil jetable, non commité : chaque son rendu au gain du mélange, puis `ffmpeg ebur128`,
+en mono ; Let's Start ramené en mono comme sur un haut-parleur unique ; un téléphone simulé par un passe-haut
+du 4ᵉ ordre à 300, 600 ou 1 000 Hz). Volume intégré, en LUFS :
+
+| Son (au gain du mélange) | Pleine bande | Passe-haut 300 Hz | 600 Hz | 1 000 Hz |
+|---|---|---|---|---|
+| Let's Start, avant (gain -6,8 dB) | -29,9 | -44,0 | -49,9 | -54,0 |
+| Ancien thème synthétisé | -29,4 | -31,3 | -35,1 | -42,8 |
+| Musique de jeu, avant (percussions et un accord) | -30,7 | -39,7 | -47,5 | -48,1 |
+| Clochette (un départ) | -28,4 | -28,8 | -33,4 | -40,5 |
+| Clic (boutons) | -27,0 | -27,0 | -27,5 | -30,4 |
+| Pop (embarquement) | -28,7 | -28,9 | -31,5 | -40,4 |
+| Klaxon | -22,8 | -24,3 | -30,2 | -32,9 |
+| Victoire | -17,3 | -17,5 | -18,8 | -22,9 |
+
+Sur toute la bande, Let's Start et l'ancien thème sont au même niveau. Sur un « téléphone », Let's Start est
+**11 à 15 dB plus bas** que l'ancien thème, et 17 dB sous un clic. La musique de jeu a le même défaut, en
+moins fort : environ 11 dB sous les pops à 300 Hz.
+
+### 9.2 Le réglage par défaut
+
+- **Let's Start : +11 dB** (`LETS_START_TELEPHONE_DB`, `src/sfx.rs`). Sur un « téléphone », il revient de 0 à
+  4 dB sous l'ancien thème (-33,0, -38,9 et -43,0 LUFS), soit 6 dB sous un clic à 300 Hz. Sur un casque, il
+  est à -18,9 LUFS : 11 dB plus haut que l'ancien thème, encore sous la Victoire (-17,3). Crête : -5,3 dBFS.
+- **Musique de jeu : +5 dB** (`PERC_LEVEL`, `TICK_LEVEL`, `HARM_LEVEL` ×1,8, `src/music.rs`) : -34,6 LUFS
+  à 300 Hz, 6 dB sous les pops, et -25,6 LUFS sur un casque, sous le klaxon et la Victoire. Les clochettes ne
+  changent pas : elles s'entendaient déjà.
+- Les bruitages ne changent pas.
+- `LETS_START_GAIN_DB` reste la valeur mesurée par `preparer.sh` (égalité sur toute la bande) ; le gain pour le
+  téléphone est à part.
+
+**Ce n'est qu'un modèle de haut-parleur** : ces niveaux n'ont été écoutés sur aucun téléphone. Les curseurs
+laissent de la marge (ci-dessous) ; si la musique reste trop basse ou devient trop forte, on corrige les deux
+constantes.
+
+### 9.3 Les curseurs
+
+- **Où** : les boutons Son et Musique de l'accueil ouvrent l'écran **Volume** (`volume_screen`, `src/main.rs`),
+  au lieu de couper directement. Pour la musique, puis les sons : le bouton d'avant (allumé ou coupé), avec son
+  pourcentage, et un curseur. Retour : bouton Retour, ou le Retour d'Android.
+- **Cohérence avec le bouton** : un curseur montre 0 quand c'est coupé. Le glisser rallume ; le descendre tout
+  en bas coupe, en gardant le dernier volume pour la prochaine fois. Le bouton coupe et rallume au volume gardé.
+- **La loi** : gain = (position / position par défaut)² (`volume_gain`, `src/sfx.rs`) ; la moitié du curseur,
+  c'est environ -12 dB. Par défaut, la musique est à **80 %**, ce qui laisse +3,9 dB pour la monter (crête de
+  Let's Start à -1,4 dBFS tout en haut) ; les sons sont à **100 %**, comme avant la 1.1.0, et ne peuvent que
+  baisser.
+- **Où le volume s'applique** : dans `src/sfx.rs`, sur les boucles et les clochettes (musique), et sur chaque
+  bruitage (sons). Le mélange (`Mix`) ne change pas, donc ses tests non plus. Même code sur le web et sur
+  Android.
+- **Sauvegarde** : `music_vol` et `sound_vol` (0 à 1), à la fin de la sauvegarde. Une sauvegarde plus ancienne
+  prend les valeurs par défaut ; une valeur hors bornes est ramenée dans 0..1. On enregistre au lâcher du
+  curseur, pas à chaque image. Au lâcher du curseur Sons, un clic sonne au nouveau volume.
+- **Traductions** : le titre « Volume » est nouveau (« Volumen », « Volum », « Airde » en irlandais) ; les
+  libellés Musique et Son existaient déjà dans les six langues.
+
+### 9.4 Vérifié, et pas vérifié
+
+- **Vérifié le 09/12** : tests (dont la sauvegarde : ancienne, hors bornes, aller-retour) ; l'écran dans le
+  navigateur intégré, au format d'un téléphone (curseurs, boutons, enregistrement) ; sur le web, le volume arrive
+  au gain du thème des menus (0,6476 à 82 %, la valeur attendue).
+- **Pas vérifié** : l'écoute sur un téléphone (c'est l'essai de Guillaume), l'écran sur un vrai téléphone, et
+  Safari.
+

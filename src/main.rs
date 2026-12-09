@@ -56,6 +56,8 @@ enum Screen {
     Menu { t: f32 },
     Levels { page: usize },
     Langs,
+    /// Les volumes de la musique et des sons (1.1.0) : `drag`, le curseur qu'on fait glisser (0 musique, 1 sons).
+    Volume { drag: Option<usize> },
     Shop(shop::ShopState),
     Play(Box<Play>),
     /// Le défi du jour : la carte du jour et le calendrier (v0.7).
@@ -238,7 +240,7 @@ async fn main() {
     let lang = initial_lang(&save);
     let campaigns = Skill::ALL.iter().map(|&s| campaign(s)).collect();
     let mut ctx = Ctx { fonts: Fonts { main: font }, audio: Audio::silent(), music: Music::silent(), save, lang, campaigns, toast: None, defi_cache: None };
-    ctx.music.enabled = ctx.save.music;
+    apply_volumes(&mut ctx);
     let mut audio_ready = false;
     let mut music_ready = false;
     rand::srand((get_time() * 1000.0) as u64);
@@ -247,9 +249,9 @@ async fn main() {
     let mut screen = if ctx.save.seen(save::TUTORIAL) { Screen::Menu { t: 0.0 } } else { start_tutorial(&mut ctx, 0) };
     loop {
         if !audio_ready && loader.is_done() {
-            if let Some(mut a) = loader.retrieve() {
-                a.enabled = ctx.save.sound;
+            if let Some(a) = loader.retrieve() {
                 ctx.audio = a;
+                apply_volumes(&mut ctx);
             }
             audio_ready = true;
         }
@@ -287,6 +289,14 @@ async fn main() {
             Screen::Langs => {
                 next = langs(&mut ctx, view, mouse, click);
                 if back && next.is_none() {
+                    ctx.audio.play(Sfx::Click);
+                    next = Some(Screen::Menu { t: 0.0 });
+                }
+            }
+            Screen::Volume { drag } => {
+                next = volume_screen(&mut ctx, drag, view, mouse, click);
+                if back && next.is_none() {
+                    ctx.save.store();
                     ctx.audio.play(Sfx::Click);
                     next = Some(Screen::Menu { t: 0.0 });
                 }
@@ -649,17 +659,10 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
         ctx.audio.play(Sfx::Click);
         return Some(Screen::Shop(shop::ShopState::default()));
     }
-    if snd_r.contains(m) {
-        ctx.save.sound = !ctx.save.sound;
-        ctx.audio.enabled = ctx.save.sound;
+    // Son et Musique ouvrent l'écran des volumes (1.1.0), où l'on coupe aussi l'un ou l'autre.
+    if snd_r.contains(m) || mus_r.contains(m) {
         ctx.audio.play(Sfx::Click);
-        ctx.save.store();
-    }
-    if mus_r.contains(m) {
-        ctx.save.music = !ctx.save.music;
-        ctx.music.enabled = ctx.save.music;
-        ctx.audio.play(Sfx::Click);
-        ctx.save.store();
+        return Some(Screen::Volume { drag: None });
     }
     if sym_r.contains(m) {
         ctx.save.symbols = !ctx.save.symbols;
@@ -680,6 +683,104 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     if lang_r.contains(m) {
         ctx.audio.play(Sfx::Click);
         return Some(Screen::Langs);
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Volumes (1.1.0)
+// ---------------------------------------------------------------------------------------------------
+
+/// Applique à la musique et aux sons leurs réglages de la sauvegarde : allumés ou coupés, et leur volume.
+fn apply_volumes(ctx: &mut Ctx) {
+    ctx.music.enabled = ctx.save.music;
+    ctx.music.volume = sfx::volume_gain(ctx.save.music_vol, save::MUSIC_VOL);
+    ctx.audio.enabled = ctx.save.sound;
+    ctx.audio.volume = sfx::volume_gain(ctx.save.sound_vol, save::SOUND_VOL);
+}
+
+/// Sous cette position, un curseur coupe (la musique ou les sons), en gardant le dernier volume pour le
+/// rallumer.
+const VOL_OFF: f32 = 0.03;
+
+/// L'écran des volumes : pour la musique, puis les sons, un bouton qui les allume ou les coupe (le réglage
+/// d'avant la 1.1.0) et un curseur. Un curseur montre 0 quand c'est coupé ; le glisser rallume, le
+/// descendre tout en bas coupe. Toucher le rail y place le curseur. Le volume change pendant qu'on glisse ;
+/// on l'enregistre au lâcher, où les sons font un clic au nouveau volume.
+fn volume_screen(ctx: &mut Ctx, drag: &mut Option<usize>, view: Rect, mouse: Vec2, click: Option<Vec2>) -> Option<Screen> {
+    let font = &ctx.fonts.main.clone();
+    let lang = ctx.lang;
+    play::draw_backdrop_to(view, 850.0);
+    text_c_outline(font, tr(lang, T::Volume), V_W * 0.5, 120.0, 56.0, WHITE, INK);
+    let (x0, x1) = (170.0, 550.0);
+    let down = is_mouse_button_down(MouseButton::Left);
+    for i in 0..2 {
+        let (on, vol) = if i == 0 { (ctx.save.music, ctx.save.music_vol) } else { (ctx.save.sound, ctx.save.sound_vol) };
+        let r = Rect::new(150.0, 250.0 + i as f32 * 320.0, 420.0, 90.0);
+        let pressed = pressed_on(r, mouse) && drag.is_none();
+        button_face(r, if on { rgb(255, 255, 255) } else { rgb(200, 204, 214) }, pressed, 22.0);
+        let dy = button_content_dy(pressed);
+        let ic = vec2(r.x + 44.0, r.y + r.h * 0.5 + dy);
+        let label = if i == 0 {
+            icon_music(ic, 44.0, INK, on);
+            tr(lang, T::Music)
+        } else {
+            icon_sound(ic, 44.0, INK, on);
+            tr(lang, T::Sound)
+        };
+        text_c(font, label, r.x + r.w * 0.5 + 10.0, r.y + r.h * 0.5 + dy, fit_size(font, label, 34.0, r.w - 190.0), INK);
+        let pct = format!("{} %", if on { (vol * 100.0).round() as i32 } else { 0 });
+        text_c(font, &pct, r.x + r.w - 50.0, r.y + r.h * 0.5 + dy, 26.0, Color::new(0.1, 0.12, 0.22, 0.7));
+        // Le curseur.
+        let y = r.y + r.h + 85.0;
+        let shown = if on { vol } else { 0.0 };
+        let kx = x0 + (x1 - x0) * shown;
+        rrect(x0 - 10.0, y - 10.0, x1 - x0 + 20.0, 20.0, 10.0, Color::new(0.1, 0.12, 0.22, 0.35));
+        rrect(x0 - 10.0, y - 10.0, kx - x0 + 20.0, 20.0, 10.0, rgb(76, 190, 100));
+        draw_circle(kx, y + 3.0, 30.0, Color::new(0.0, 0.0, 0.0, 0.2));
+        draw_circle(kx, y, 30.0, WHITE);
+        draw_circle_lines(kx, y, 30.0, 4.0, INK);
+        let hit = Rect::new(x0 - 50.0, y - 50.0, x1 - x0 + 100.0, 100.0);
+        if click.is_some_and(|m| hit.contains(m)) {
+            *drag = Some(i);
+        }
+        // Aussi à l'image de l'appui et à celle du lâcher : un geste rapide peut tenir entre deux images.
+        if *drag == Some(i) {
+            let v = ((mouse.x - x0) / (x1 - x0)).clamp(0.0, 1.0);
+            let (on, vol) = if i == 0 { (&mut ctx.save.music, &mut ctx.save.music_vol) } else { (&mut ctx.save.sound, &mut ctx.save.sound_vol) };
+            *on = v >= VOL_OFF;
+            if *on {
+                *vol = v;
+            }
+            apply_volumes(ctx);
+        }
+        if click.is_some_and(|m| r.contains(m)) {
+            let (on, vol, default) = if i == 0 { (&mut ctx.save.music, &mut ctx.save.music_vol, save::MUSIC_VOL) } else { (&mut ctx.save.sound, &mut ctx.save.sound_vol, save::SOUND_VOL) };
+            *on = !*on;
+            // Coupé depuis le curseur tout en bas : on le rallume à son volume par défaut.
+            if *on && *vol < VOL_OFF {
+                *vol = default;
+            }
+            apply_volumes(ctx);
+            ctx.audio.play(Sfx::Click);
+            ctx.save.store();
+        }
+    }
+    if let Some(i) = *drag {
+        if !down {
+            *drag = None;
+            ctx.save.store();
+            if i == 1 {
+                ctx.audio.play(Sfx::Click);
+            }
+        }
+    }
+    let back = Rect::new(150.0, 1040.0, 420.0, 86.0);
+    big_button(font, back, rgb(150, 160, 190), tr(lang, T::Back), "", mouse);
+    if drag.is_none() && click.is_some_and(|m| back.contains(m)) {
+        ctx.save.store();
+        ctx.audio.play(Sfx::Click);
+        return Some(Screen::Menu { t: 0.0 });
     }
     None
 }

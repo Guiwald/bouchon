@@ -26,10 +26,11 @@ pub const BPM: u32 = 100;
 pub const TRANSPOSE: i32 = 0;
 /// Volume général de la musique. Les bruitages vont jusqu'à 0,8 : la musique reste dessous.
 pub const VOLUME: f32 = 0.32;
-/// Niveaux relatifs des couches.
-pub const PERC_LEVEL: f32 = 1.0;
-pub const TICK_LEVEL: f32 = 1.4;
-pub const HARM_LEVEL: f32 = 1.0;
+/// Niveaux relatifs des couches. Percussions, tic-tac et accords ont gagné 5 dB à la 1.1.0 (×1,8) : graves,
+/// ils se perdaient sur un haut-parleur de téléphone, 11 dB sous les « pops » (`docs/idees/musique.md`, §9).
+pub const PERC_LEVEL: f32 = 1.8;
+pub const TICK_LEVEL: f32 = 2.5;
+pub const HARM_LEVEL: f32 = 1.8;
 pub const BELL_LEVEL: f32 = 1.1;
 /// Durée du fondu du réglage Musique, de plein volume à zéro (s).
 pub const FADE: f32 = 0.3;
@@ -846,7 +847,10 @@ mod tests {
                 check(&mix);
             }
         }
-        assert!(max_jump < 0.07, "saut de volume {max_jump} en une image");
+        // Au plus 15 % du plein volume de la boucle la plus forte en une image (0,07 avant la 1.1.0, quand ses
+        // niveaux étaient 1,8 fois plus bas) : la rampe de quad-snd lisse le reste dans le tampon.
+        let full = VOLUME * TICK_LEVEL.max(PERC_LEVEL).max(HARM_LEVEL).max(MENU_LEVEL);
+        assert!(max_jump < 0.15 * full, "saut de volume {max_jump} en une image (plein volume {full})");
         // Coupée depuis une seconde : tout est à zéro.
         assert!(mix.gains().iter().all(|&g| g == 0.0));
         assert_eq!(mix.bell_gain(), 0.0);
