@@ -19,8 +19,8 @@ Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
   et suit le réglage Musique. **La musique des parties ne change pas.**
 - Le morceau n'est pas dans le dépôt, qui est public : la CI le prend dans un dépôt privé et l'embarque dans le
   jeu (`assets/sous_licence/LISEZMOI.md`). Sans lui, la CI échoue.
-- Au démarrage, le décodage du morceau fige l'accueil un instant (0,2 s sur un Mac, jusqu'à 0,9 s sur un
-  émulateur Android). Décodé, il occupe 28 Mo de mémoire, soit 20,7 Mo de plus que l'ancien thème
+- Au démarrage, le décodage du morceau fige l'accueil un instant (0,2 s sur un Mac, 1 à 1,4 s sur l'émulateur
+  Android). Décodé, il occupe 28 Mo de mémoire ; sur l'émulateur, le jeu prend 21,5 Mo de plus que la 1.0.0
   (`docs/idees/musique.md`, §8).
 
 ## 1.0.0 — 02/12/2026 : la première version complète

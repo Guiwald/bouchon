@@ -131,13 +131,17 @@ Cinq musiques achetées ont été essayées à la place du thème synthétisé (
   - sans le fichier, la construction locale marche encore, avec un avertissement Cargo, et garde le thème
     synthétisé ; la CI, elle, pose `BOUCHON_MUSIQUE_EXIGEE=1` et échoue : aucune version ne sort sans musique.
 - **Le décodage** se fait au démarrage, pendant que l'accueil s'affiche, avant le début de la musique. Sur
-  Android et le bureau, il bloque une image : 0,2 s sur le Mac, de 0,24 à 0,9 s sur l'émulateur Android lors de
-  l'essai. Le thème synthétisé n'est plus calculé : sur le Mac, la synthèse du reste prend 20 ms au lieu de 50 ms. Sur le
+  Android et le bureau, il bloque une image : 0,2 s sur le Mac ; **1,0 et 1,4 s** sur l'émulateur Android du Mac
+  (09/12, émulateur chargé), de 0,24 à 0,9 s lors de l'essai. Pas encore mesuré sur un vrai téléphone. Le thème
+  synthétisé n'est plus calculé : sur le Mac, la synthèse du reste prend 20 ms au lieu de 50 ms. Sur le
   web, si le navigateur ne décode pas le fichier en 10 s, le jeu synthétise l'ancien thème à la place (le
   décodeur du navigateur ne signale pas son échec à macroquad, qui attendrait sans fin).
 - **La mémoire** : décodé, le morceau occupe 28 Mo (80,4 s, stéréo, nombres flottants de 32 bits à 44,1 kHz),
-  au lieu de 7,5 Mo pour l'ancien thème, soit +20,7 Mo. Pendant le décodage, le pic est plus haut : quad-snd
-  recopie le son décodé dans son mixeur, donc deux copies existent un instant (environ 56 Mo). Pistes pour
+  au lieu de 7,5 Mo pour l'ancien thème, soit +20,7 Mo par le calcul. **Mesuré** sur l'émulateur (09/12, accueil
+  affiché, PSS de `dumpsys meminfo`, trois lancements chacun) : 147,9 Mo contre 126,4 Mo pour la v1.0.0, soit
+  +21,5 Mo (l'essai, qui gardait aussi l'ancien thème, donnait 152 contre 124). Pendant le décodage, le pic est
+  plus haut : quad-snd recopie le son décodé dans son mixeur, donc deux copies existent un instant (environ
+  56 Mo **par le calcul**, pic non mesuré). Pistes pour
   réduire, sans perte audible, **non faites** :
   - garder les sons du mixeur en entiers de 16 bits au lieu de flottants de 32 bits : moitié moins (14 Mo pour
     ce morceau), sans perte audible (le fichier est déjà en Vorbis), mais un changement de quad-snd pour tous
@@ -145,6 +149,12 @@ Cinq musiques achetées ont été essayées à la place du thème synthétisé (
   - décoder dans le mixeur sans copie intermédiaire (supprime le pic du décodage) ;
   - décoder au fil de la lecture (quelques centaines de Ko seulement), le plus gros changement.
   Rééchantillonner à 22 kHz ou passer en mono, en revanche, s'entendrait.
+- **Vérifié le 09/12** : tests (dont le décodage du fichier par lewton, à la trame près, et le départ de la
+  première boucle dans le mixeur) ; builds avec et sans le fichier ; jeu sur le Mac ; APK d'essai sur
+  l'émulateur (mémoire ci-dessus, six lancements sans plantage) ; web dans Chromium sans écran (décodé en
+  0,13 s, les onze boucles partent à 0 s ; avec un fichier cassé, retour au thème synthétisé au bout de 10 s).
+  **Pas vérifié** : le son à l'oreille (raccord, volume, fondus), un vrai téléphone, Safari (décodage Vorbis par
+  `decodeAudioData` inconnu : au pire, le thème synthétisé au bout de 10 s).
 - **Crédit** : la licence ne l'exige pas. Le README (« Crédits ») dit seulement que le thème des menus est une
   musique achetée, hors du code MIT ; nommer le morceau et son auteur est au choix de Guillaume (question du
   09/12).

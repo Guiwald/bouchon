@@ -60,8 +60,8 @@ impl Music {
     /// Décode « Let's Start », s'il est embarqué. `None` s'il ne l'est pas, ou si le navigateur ne sait pas le
     /// décoder (alors le thème synthétisé le remplace).
     ///
-    /// Sur Android et le bureau, le décodage bloque l'image en cours (0,1 à 0,2 s sur un Mac, jusqu'à 0,9 s sur
-    /// un émulateur Android) : il se fait au démarrage, avant que la musique ne commence.
+    /// Sur Android et le bureau, le décodage bloque l'image en cours (0,2 s sur un Mac, 1 à 1,4 s sur un émulateur
+    /// Android) : il se fait au démarrage, avant que la musique ne commence.
     async fn load_lets_start() -> Option<Sound> {
         let bytes = LETS_START?;
         let t = get_time();
