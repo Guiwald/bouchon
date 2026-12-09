@@ -2,8 +2,7 @@
 # Prépare la construction d'un APK d'essai, qui s'installe À CÔTÉ du jeu publié (fr.guiwald.bouchon), sans
 # toucher à sa sauvegarde :
 # - paquet fr.guiwald.<essai>.bouchon, nom affiché « Bouchon ! <essai> » ;
-# - l'icône du jeu avec le badge du thème <icône> (outils/apk_essai/icone.py), dans .essai/res-<essai> : hors de
-#   target/, que le cache de compilation de la CI peut remplacer ;
+# - l'icône du jeu avec le badge du thème <icône> (outils/apk_essai/icone.py), dans target/essai/res-<essai> ;
 #   android/res ne change pas ;
 # - sa propre sauvegarde, et « essai <essai> » sous le numéro de version de l'accueil : les variables
 #   BOUCHON_ANDROID_FILES et BOUCHON_ESSAI, lues à la compilation (src/save.rs, src/main.rs).
@@ -22,8 +21,8 @@ THEME="$2"
 # Le dernier segment du paquet doit rester « bouchon » (le nom de la bibliothèque native) : l'essai va au milieu.
 [[ "$ESSAI" =~ ^[a-z][a-z0-9]{1,15}$ ]] || { echo "nom d'essai invalide : « $ESSAI » (minuscules et chiffres)" >&2; exit 1; }
 PKG="fr.guiwald.$ESSAI.bouchon"
-RES=".essai/res-$ESSAI"
-mkdir -p .essai
+RES="target/essai/res-$ESSAI"
+mkdir -p target/essai
 python3 outils/apk_essai/icone.py "$THEME" "$RES" >&2
 sed -i.tmp -e "s/^package_name = \"fr.guiwald.bouchon\"/package_name = \"$PKG\"/" \
   -e "s/^label = \"Bouchon !\"/label = \"Bouchon ! $ESSAI\"/" \

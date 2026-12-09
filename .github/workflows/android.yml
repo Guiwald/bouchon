@@ -134,7 +134,7 @@ jobs:
           cache-bin: "false"
 
       - name: APK d'essai (paquet, nom, icône, sauvegarde)
-        # Après le cache de compilation, qui restaure target/ ; les icônes vont dans .essai/ de toute façon.
+        # Après le cache de compilation : il restaure target/, où preparer.sh dessine les icônes.
         if: inputs.essai != ''
         env:
           ESSAI: ${{ inputs.essai }}

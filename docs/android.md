@@ -193,12 +193,12 @@ python3 outils/apk_essai/icone.py musique target/essai/res-musique    # thèmes 
 python3 outils/apk_essai/icone.py --apercu target/essai/apercu_icones.png   # vrai jeu et essais côte à côte
 ```
 
-Le script de l'essai fait pointer `res = ".essai/res-<essai>"` (hors de `target/`, que le cache de la CI peut remplacer) dans `Cargo.toml` le temps de la
+Le script de l'essai fait pointer `res = "target/essai/res-<essai>"` dans `Cargo.toml` le temps de la
 construction, comme `package_name` et `label`, puis remet `Cargo.toml` tel quel. Nouveau thème : une fonction
 de dessin dans `icone.py`, inscrite dans `THEMES`.
 
 Dans cette branche, c'est `outils/apk_essai/preparer.sh <essai> <icône>` qui fait tout cela (paquet
-`fr.guiwald.<essai>.bouchon`, nom « Bouchon ! <essai> », icône dans `.essai/res-<essai>`, chaque
+`fr.guiwald.<essai>.bouchon`, nom « Bouchon ! <essai> », icône dans `target/essai/res-<essai>`, chaque
 remplacement vérifié par `grep -q`). Il donne aussi les variables lues à la compilation :
 `BOUCHON_ANDROID_FILES` (le dossier de sauvegarde, `src/save.rs`) et `BOUCHON_ESSAI` (« essai <essai> » sous le
 numéro de version de l'accueil, `src/main.rs`). Deux façons de s'en servir :
