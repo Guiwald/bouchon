@@ -1,4 +1,5 @@
 /target
+/.essai
 /dist
 .DS_Store
 # Musique sous licence (GameDev Market) : jamais dans le dépôt public, seulement dans le binaire. Voir

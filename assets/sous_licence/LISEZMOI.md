@@ -15,6 +15,11 @@ dossier, sauf ce LISEZMOI.
 - **En CI** (`.github/workflows/android.yml` et `web.yml`) : le dépôt privé est récupéré avec une clé de
   déploiement en lecture seule (secret `ASSETS_JEUX_KEY`), puis le fichier est copié ici. La CI pose
   `BOUCHON_MUSIQUE_EXIGEE=1` : sans le fichier, la construction échoue, et aucune version ne sort sans musique.
+  La moitié privée de la clé n'existe que dans ce secret : sa copie locale a été effacée le 09/12/2026, une
+  fois posée. Pour la refaire (secret perdu, clé révoquée), on crée une **nouvelle** paire
+  (`ssh-keygen -t ed25519`), on pose la moitié publique comme clé de déploiement en lecture seule sur
+  `Guiwald/assets-jeux` et la moitié privée dans le secret `ASSETS_JEUX_KEY` de `Guiwald/bouchon`, on retire
+  l'ancienne clé de déploiement, puis on efface la copie locale. Inutile de chercher l'ancienne clé.
 - **En local** : le copier à la main depuis un clone du dépôt privé, par exemple
   `cp ~/Code/assets-jeux/bouchon/musique/lets_start.ogg assets/sous_licence/`.
 - **Sans le fichier**, tout se construit quand même : `build.rs` affiche un avertissement et le jeu garde le

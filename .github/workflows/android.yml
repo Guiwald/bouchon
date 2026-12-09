@@ -79,20 +79,6 @@ jobs:
           test -s assets/sous_licence/lets_start.ogg
           ls -l assets/sous_licence/
 
-      - name: APK d'essai (paquet, nom, icône, sauvegarde)
-        if: inputs.essai != ''
-        env:
-          ESSAI: ${{ inputs.essai }}
-          ICONE: ${{ inputs.icone }}
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo "::error::Un APK d'essai ne se construit pas sur un tag ($GITHUB_REF_NAME) : une Release n'a que le vrai jeu."
-            exit 1
-          fi
-          python3 -c 'import PIL' 2> /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil > /dev/null; }
-          outils/apk_essai/preparer.sh "$ESSAI" "$ICONE" >> "$GITHUB_ENV"
-          grep -A12 '^\[package\.metadata\.android\]$' Cargo.toml
-
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -146,6 +132,21 @@ jobs:
         with:
           shared-key: android
           cache-bin: "false"
+
+      - name: APK d'essai (paquet, nom, icône, sauvegarde)
+        # Après le cache de compilation, qui restaure target/ ; les icônes vont dans .essai/ de toute façon.
+        if: inputs.essai != ''
+        env:
+          ESSAI: ${{ inputs.essai }}
+          ICONE: ${{ inputs.icone }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::Un APK d'essai ne se construit pas sur un tag ($GITHUB_REF_NAME) : une Release n'a que le vrai jeu."
+            exit 1
+          fi
+          python3 -c 'import PIL' 2> /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil > /dev/null; }
+          outils/apk_essai/preparer.sh "$ESSAI" "$ICONE" >> "$GITHUB_ENV"
+          grep -A12 '^\[package\.metadata\.android\]$' Cargo.toml
 
       - name: Version (versionCode / versionName)
         id: version
