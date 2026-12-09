@@ -216,7 +216,7 @@ constantes.
   Let's Start à -1,4 dBFS tout en haut) ; les sons sont à **100 %**, comme avant la 1.1.0, et ne peuvent que
   baisser.
 - **Où le volume s'applique** : dans `src/sfx.rs`, sur les boucles et les clochettes (musique), et sur chaque
-  bruitage (sons). Le mélange (`Mix`) ne change pas, donc ses tests non plus. Même code sur le web et sur
+  bruitage (sons). Le mélange (`Mix`) ne connaît pas les curseurs ; seuls ses niveaux ont monté (§9.2), et son test des rampes compte désormais en fraction du plein volume. Même code sur le web et sur
   Android.
 - **Sauvegarde** : `music_vol` et `sound_vol` (0 à 1), à la fin de la sauvegarde. Une sauvegarde plus ancienne
   prend les valeurs par défaut ; une valeur hors bornes est ramenée dans 0..1. On enregistre au lâcher du
