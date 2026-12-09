@@ -41,7 +41,7 @@ La musique de Bouchon ! est faite de boucles jouées en même temps, dont seul l
 - **Horloge commune** : le mixeur compte les trames mélangées. Une boucle démarre à la position que lui donne
   cette horloge (modulo sa longueur). Deux boucles de même longueur restent calées, même si leurs lectures
   commencent dans des tampons différents. Un son joué une fois commence toujours au début.
-- **Origine des boucles** (après la 1.0.0) : l'horloge des boucles part de la première boucle lancée alors
+- **Origine des boucles** (1.1.0) : l'horloge des boucles part de la première boucle lancée alors
   qu'aucune ne joue (`loop_origin`). Cette boucle part donc de son début, et les suivantes se calent sur elle.
   Avant, l'horloge partait de l'ouverture de la sortie audio : le thème des menus, une boucle de 80 s, pouvait
   partir au milieu du morceau.

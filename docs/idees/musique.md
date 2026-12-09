@@ -63,7 +63,7 @@ une alerte. Le passage en mineur et le tic-tac s'entendent dans le médium, là 
 ## 6. La technique
 
 - **Tout est synthétisé par le code au démarrage**, comme les bruitages, sauf le thème des menus depuis la
-  version qui suit la 1.0.0 : « Let's Start », un fichier sous licence (§8).
+  1.1.0 : « Let's Start », un fichier sous licence (§8).
   - Onze boucles à 44,1 kHz : les percussions (deux mesures, la seconde avec une petite relance), le tic-tac,
     les quatre accords en majeur et en mineur, et le thème des menus (v0.4.1).
   - Sept notes de clochette (la mélodie en majeur et en mineur n'en demande pas plus).
@@ -105,7 +105,7 @@ Mais quand on ne touche plus au jeu, elle tourne sur les mêmes notes ; et le me
 **À reprendre (Guillaume, 30/11)** : le thème des menus est « très, très basique » ; il faudra l'améliorer,
 peut-être avec un asset (musique) choisi dans la session de gestion des assets, licence vérifiée. Fait : §8.
 
-## 8. Le thème des menus devient « Let's Start » (après la 1.0.0)
+## 8. Le thème des menus devient « Let's Start » (1.1.0)
 
 Cinq musiques achetées ont été essayées à la place du thème synthétisé (essai du 03/12, branche
 `musique-accueil`, `docs/idees/musique_accueil_essai.md` sur cette branche). Le 09/12, Guillaume a choisi
@@ -155,6 +155,6 @@ Cinq musiques achetées ont été essayées à la place du thème synthétisé (
   0,13 s, les onze boucles partent à 0 s ; avec un fichier cassé, retour au thème synthétisé au bout de 10 s).
   **Pas vérifié** : le son à l'oreille (raccord, volume, fondus), un vrai téléphone, Safari (décodage Vorbis par
   `decodeAudioData` inconnu : au pire, le thème synthétisé au bout de 10 s).
-- **Crédit** : la licence ne l'exige pas. Le README (« Crédits ») dit seulement que le thème des menus est une
-  musique achetée, hors du code MIT ; nommer le morceau et son auteur est au choix de Guillaume (question du
-  09/12).
+- **Crédit** : la licence ne l'exige pas, mais Guillaume l'a voulu (09/12) : le README (« Crédits ») et le
+  CHANGELOG nomment « Let's Start » et Daniel Nunez, et rappellent que le morceau est hors du code MIT.
+- **Version** : il sort en 1.1.0 (choix de Guillaume, 09/12) ; le bouton « Donner mon avis » prendra la 1.2.0.

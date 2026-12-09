@@ -120,5 +120,6 @@ niveaux (générés).
 - Police [Lilita One](https://fonts.google.com/specimen/Lilita+One) (Juan Montoreano), licence SIL OFL 1.1
   (`assets/fonts/OFL.txt`).
 - Code sous licence MIT.
-- Le thème des menus est une musique achetée (licence GameDev Market). Il ne fait pas partie du code sous
-  licence MIT et n'est pas dans ce dépôt : seul le jeu construit le contient.
+- Le thème des menus est « Let's Start », de Daniel Nunez (Game Menu Music Pack), acheté sous licence
+  GameDev Market. Il ne fait pas partie du code sous licence MIT et n'est pas dans ce dépôt : seul le jeu
+  construit le contient.
