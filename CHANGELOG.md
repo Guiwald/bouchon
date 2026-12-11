@@ -9,9 +9,7 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
-## 1.1.0 — pas encore publiée : le thème des menus
-
-<!-- À la publication : remplacer « pas encore publiée » par la date (JJ/MM/AAAA). -->
+## 1.1.0 — 11/12/2026 : le thème des menus
 
 - **Les menus ont une nouvelle musique** : « Let's Start », un morceau acheté (licence GameDev Market), à la
   place du petit thème synthétisé. Il joue sur tous les menus (accueil, niveaux, boutique, défi du jour,
