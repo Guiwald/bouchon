@@ -1,5 +1,6 @@
 //! Bouchon ! — application (menus, écrans, boucle principale).
 
+mod avis; // module-retours : le bouton « Donner mon avis » de Bouchon ! et le contexte de l'avis
 mod back_button;
 mod clock;
 mod cosmetics;
@@ -8,6 +9,7 @@ mod gfx;
 mod haptics;
 mod i18n;
 mod play;
+mod retours; // module-retours : le module commun, copié tel quel (src/retours/)
 mod save;
 mod sfx;
 mod shop;
@@ -269,6 +271,8 @@ async fn main() {
         clear_background(grass());
         // Le bouton Retour d'Android, ou Échap : voir `back_button`.
         let back = back_button::pressed();
+        let avis_ouvert = retours::ouvert(); // module-retours : page d'avis ouverte (web, et une image de plus) : le jeu est en pause
+        let (click, back) = if avis_ouvert { (None, false) } else { (click, back) }; // module-retours : ni toucher ni touche
 
         let mut next: Option<Screen> = None;
         match &mut screen {
@@ -376,13 +380,17 @@ async fn main() {
             }
         }
         if let Some(s) = next {
+            if let Screen::Play(p) = &screen { avis::noter_partie(&ctx, p); } // module-retours : la partie qu'on quitte, pour l'avis
             screen = s;
         }
         let scene = match &screen {
             Screen::Play(p) => p.music_scene(),
             _ => Scene { menu: true, ..Default::default() },
         };
+        let musique = ctx.music.enabled; // module-retours : pendant l'avis, la musique s'efface (le joueur peut parler)…
+        ctx.music.enabled &= !avis_ouvert; // module-retours
         ctx.music.update(get_frame_time(), scene);
+        ctx.music.enabled = musique; // module-retours : … sans toucher à son réglage
         next_frame().await
     }
 }
@@ -604,6 +612,7 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
         Some(essai) => text_c(font, &format!("v{} · essai {essai}", env!("CARGO_PKG_VERSION")), V_W * 0.5 + 60.0, 1240.0, 18.0, Color::new(0.1, 0.2, 0.1, 0.5)),
         None => text_c(font, concat!("v", env!("CARGO_PKG_VERSION")), V_W * 0.5, 1240.0, 18.0, Color::new(0.1, 0.2, 0.1, 0.5)),
     }
+    if avis::bouton(ctx, mouse, click) { return None; } // module-retours : « Donner mon avis », sous les réglages
 
     if is_key_pressed(KeyCode::D) {
         let level = demo_level();

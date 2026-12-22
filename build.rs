@@ -19,6 +19,7 @@ fn main() {
     // Le dossier est dans le dépôt (son LISEZMOI) : Cargo surveille ce qu'il contient, sans relancer ce script à
     // chaque construction.
     println!("cargo::rerun-if-changed={DOSSIER}");
+    retours_commit(); // module-retours : le commit des avis (facultatif)
     println!("cargo::rerun-if-env-changed=BOUCHON_MUSIQUE_EXIGEE");
     println!("cargo::rustc-check-cfg=cfg(bouchon_lets_start)");
     let exigee = std::env::var("BOUCHON_MUSIQUE_EXIGEE").is_ok_and(|v| v == "1");
@@ -54,3 +55,4 @@ fn verifier(o: &[u8]) -> Result<(), &'static str> {
     }
     Ok(())
 }
+include!("src/retours/build.rs"); // module-retours : le commit des avis (facultatif)

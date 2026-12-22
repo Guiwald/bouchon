@@ -182,6 +182,7 @@ jobs:
         run: |
           # cargo-quad-apk lit ANDROID_SDK_HOME avant ANDROID_HOME : on écarte toute valeur parasite du runner.
           unset ANDROID_SDK_HOME
+          export RETOURS_COMMIT="$(git rev-parse --short=12 HEAD)"  # module-retours : le commit de l'avis (l'étape Version a réécrit Cargo.toml)
           cargo quad-apk build --release --nosign
           ls -la target/android-artifacts/release/apk/
 
