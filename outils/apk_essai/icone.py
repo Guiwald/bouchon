@@ -137,6 +137,14 @@ def borne(p):
     p.rect(x0, 0.40 - t, x1, 0.40, "chiffres")
 
 
+def bulle(p):
+    """Une bulle de dialogue avec trois points : « Donner mon avis »."""
+    p.rect(-0.60, -0.48, 0.60, 0.28, "bulle", rayon=0.26)
+    p.polygone([(-0.38, 0.20), (0.02, 0.20), (-0.42, 0.62)], "bulle")
+    for x in (-0.30, 0.0, 0.30):
+        p.ellipse(x, -0.10, 0.09, 0.09, "points")
+
+
 @dataclass
 class Theme:
     nom: str  # pour l'aperçu
@@ -163,6 +171,12 @@ THEMES = {
             "joint": Encre(None, 255),
             "chiffres": Encre((40, 44, 52, 255), 255),
         },
+    ),
+    "avis": Theme(
+        nom="avis",
+        disque=(234, 88, 12),  # orange
+        dessin=bulle,
+        encres={"bulle": Encre(WHITE, 0), "points": Encre((234, 88, 12, 255), 255)},
     ),
 }
 

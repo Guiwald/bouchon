@@ -601,7 +601,7 @@ fn menu(ctx: &mut Ctx, t: f32, view: Rect, mouse: Vec2, click: Option<Vec2>) -> 
     }
     // Un APK d'essai (entrée `essai` du workflow Android) le dit sous le numéro de version.
     match option_env!("BOUCHON_ESSAI") {
-        Some(essai) => text_c(font, &format!("v{} · essai {essai}", env!("CARGO_PKG_VERSION")), V_W * 0.5, 1240.0, 18.0, Color::new(0.1, 0.2, 0.1, 0.5)),
+        Some(essai) => text_c(font, &format!("v{} · essai {essai}", env!("CARGO_PKG_VERSION")), V_W * 0.5 + 60.0, 1240.0, 18.0, Color::new(0.1, 0.2, 0.1, 0.5)),
         None => text_c(font, concat!("v", env!("CARGO_PKG_VERSION")), V_W * 0.5, 1240.0, 18.0, Color::new(0.1, 0.2, 0.1, 0.5)),
     }
 
