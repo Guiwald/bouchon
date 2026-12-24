@@ -137,6 +137,15 @@ def borne(p):
     p.rect(x0, 0.40 - t, x1, 0.40, "chiffres")
 
 
+def lune(p):
+    """Un croissant de lune et deux étoiles : le mode sombre."""
+    p.ellipse(-0.08, 0.0, 0.58, 0.58, "lune")
+    p.ellipse(0.20, -0.14, 0.48, 0.48, "nuit")
+    for x, y, r in ((0.30, -0.26, 0.13), (0.46, 0.14, 0.09)):
+        p.polygone([(x, y - r), (x + r * 0.3, y - r * 0.3), (x + r, y), (x + r * 0.3, y + r * 0.3),
+                    (x, y + r), (x - r * 0.3, y + r * 0.3), (x - r, y), (x - r * 0.3, y - r * 0.3)], "lune")
+
+
 @dataclass
 class Theme:
     nom: str  # pour l'aperçu
@@ -151,6 +160,12 @@ THEMES = {
         disque=(124, 58, 237),  # violet
         dessin=croche,
         encres={"note": Encre(WHITE, 0)},
+    ),
+    "nuit": Theme(
+        nom="mode sombre",
+        disque=(30, 41, 99),  # bleu nuit
+        dessin=lune,
+        encres={"lune": Encre((255, 224, 130, 255), 0), "nuit": Encre((30, 41, 99, 255), 255)},
     ),
     "tournee": Theme(
         nom="Tournée",
