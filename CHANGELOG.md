@@ -9,6 +9,13 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
+## 1.1.1 — à publier : le jeu ne plante plus quand le téléphone passe en mode sombre
+
+- **Android** : quand le mode sombre, la taille du texte ou un autre réglage du téléphone change pendant que le
+  jeu tourne, le jeu plantait. Il redémarre maintenant tout seul, au menu. La progression est gardée ; seule la
+  partie en cours est à recommencer (`docs/android.md`, « Dépannage »).
+- Rien ne change sur le web.
+
 ## 1.1.0 — 11/12/2026 : le thème des menus
 
 - **Les menus ont une nouvelle musique** : « Let's Start », un morceau acheté (licence GameDev Market), à la
