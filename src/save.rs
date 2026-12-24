@@ -257,8 +257,12 @@ impl SaveData {
     pub fn sync_tabs(&mut self) -> bool {
         #[cfg(target_arch = "wasm32")]
         if backend::changed_elsewhere() {
-            self.take_from_other_tab(SaveData::load());
-            return true;
+            // Illisible : on garde la nôtre, le prochain `store` la réécrit.
+            if let (mut other, false) = SaveData::parse(backend::read(KEY)) {
+                other.upgrade();
+                self.take_from_other_tab(other);
+                return true;
+            }
         }
         false
     }

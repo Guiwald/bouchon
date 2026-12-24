@@ -9,6 +9,16 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
+## Prochaine version — à publier : corrections de fond
+
+- **Android** : au premier lancement, le jeu prend la langue du téléphone (il démarrait toujours en français). Une
+  langue choisie dans le jeu reste choisie.
+- **Android** : la progression est enfin gardée dans un profil professionnel ou chez un second utilisateur.
+- Une sauvegarde abîmée n'est plus écrasée : elle est mise de côté (`.bak`) avant de repartir de zéro.
+- **Mode infini** : rejouer un niveau déjà gagné ne rapporte plus que l'amélioration des étoiles, comme en
+  campagne.
+- **Web** : le jeu ouvert dans deux onglets ne perd plus la progression de l'un ou de l'autre.
+
 ## 1.1.2 — 24/12/2026 : les touches de volume du téléphone
 
 - **Android** : les touches de volume du téléphone règlent enfin le son pendant le jeu. Avant, elles ne faisaient

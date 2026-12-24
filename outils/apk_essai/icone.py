@@ -158,6 +158,11 @@ def haut_parleur(p):
     p.polygone([(-0.42, -0.18), (0.06, -0.52), (0.06, 0.52), (-0.42, 0.18)], "blanc")
 
 
+def coche(p):
+    """Une coche : les corrections de fond."""
+    p.polygone([(-0.60, 0.02), (-0.42, -0.16), (-0.14, 0.12), (0.42, -0.46), (0.60, -0.28), (-0.14, 0.48)], "blanc")
+
+
 @dataclass
 class Theme:
     nom: str  # pour l'aperçu
@@ -183,6 +188,12 @@ THEMES = {
         nom="volume",
         disque=(13, 116, 144),  # bleu canard
         dessin=haut_parleur,
+        encres={"blanc": Encre(WHITE, 0)},
+    ),
+    "defauts": Theme(
+        nom="corrections",
+        disque=(194, 65, 12),  # orange foncé
+        dessin=coche,
         encres={"blanc": Encre(WHITE, 0)},
     ),
     "tournee": Theme(
