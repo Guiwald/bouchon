@@ -1,5 +1,7 @@
 //! Bouchon ! — application (menus, écrans, boucle principale).
 
+#[cfg(target_os = "android")]
+mod android_info;
 mod back_button;
 mod clock;
 mod cosmetics;

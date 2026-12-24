@@ -237,11 +237,27 @@ const KEY: &str = "bouchon_save_v2";
 
 impl SaveData {
     pub fn load() -> SaveData {
-        let mut s = backend::read(KEY).and_then(|t| SaveData::deserialize_json(&t).ok()).unwrap_or_default();
+        let (mut s, broken) = SaveData::parse(backend::read(KEY));
+        if broken {
+            // Illisible : on repart de zéro, mais l'ancienne est mise de côté avant la première écriture.
+            backend::set_aside(KEY);
+        }
         if s.upgrade() {
             s.store();
         }
         s
+    }
+
+    /// La sauvegarde lue, ou une neuve ; `true` si elle existe mais ne se lit pas.
+    fn parse(read: Stored) -> (SaveData, bool) {
+        match read {
+            Stored::Absent => (SaveData::default(), false),
+            Stored::Unreadable => (SaveData::default(), true),
+            Stored::Text(t) => match SaveData::deserialize_json(&t) {
+                Ok(s) => (s, false),
+                Err(_) => (SaveData::default(), true),
+            },
+        }
     }
 
     /// Remet d'aplomb une sauvegarde lue : tailles des tableaux, bornes, étoiles des anciennes
@@ -323,7 +339,9 @@ impl SaveData {
     }
 
     pub fn store(&self) {
-        backend::write(KEY, &self.serialize_json());
+        if !backend::write(KEY, &self.serialize_json()) {
+            macroquad::logging::error!("sauvegarde impossible : stockage plein ou interdit");
+        }
     }
 
     pub fn sk(&self) -> usize {
@@ -558,13 +576,25 @@ impl SaveData {
     }
 }
 
-/// Langue du système (navigateur ou variable d'environnement), si on peut la lire.
+/// Langue du système (téléphone, navigateur ou variable d'environnement), si on peut la lire.
 pub fn system_locale() -> Option<String> {
     backend::locale()
 }
 
+/// Ce que le stockage rend pour une clé.
+#[derive(Debug, PartialEq)]
+enum Stored {
+    Absent,
+    /// Présente, mais la lecture échoue (erreur du disque, texte abîmé).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Unreadable,
+    Text(String),
+}
+
 #[cfg(target_arch = "wasm32")]
 mod backend {
+    use super::Stored;
+
     /// Version du plugin JS `bouchon_storage` (vérifiée par le chargeur de miniquad).
     #[no_mangle]
     pub extern "C" fn bouchon_storage_crate_version() -> u32 {
@@ -587,12 +617,21 @@ mod backend {
         String::from_utf8(buf).ok()
     }
 
-    pub fn read(key: &str) -> Option<String> {
-        take(unsafe { bouchon_storage_get(key.as_ptr(), key.len() as u32) })
+    pub fn read(key: &str) -> Stored {
+        take(unsafe { bouchon_storage_get(key.as_ptr(), key.len() as u32) }).map_or(Stored::Absent, Stored::Text)
     }
 
-    pub fn write(key: &str, value: &str) {
+    /// Un échec (quota, navigation privée) est signalé dans la console par `bouchon_storage.js`.
+    pub fn write(key: &str, value: &str) -> bool {
         unsafe { bouchon_storage_set(key.as_ptr(), key.len() as u32, value.as_ptr(), value.len() as u32) }
+        true
+    }
+
+    /// Garde une copie de la valeur sous `<clé>.bak`.
+    pub fn set_aside(key: &str) {
+        if let Stored::Text(t) = read(key) {
+            write(&format!("{key}.bak"), &t);
+        }
     }
 
     pub fn locale() -> Option<String> {
@@ -602,15 +641,25 @@ mod backend {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod backend {
-    use std::path::PathBuf;
+    use super::Stored;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
 
     fn dir() -> Option<PathBuf> {
-        if cfg!(target_os = "android") {
-            // Un APK d'essai, installé à côté du jeu sous un autre nom de paquet, écrit dans son propre dossier
-            // (l'entrée `essai` du workflow Android, `.github/workflows/android.yml`). Même ligne que dans la
-            // branche de la Tournée.
-            return Some(PathBuf::from(option_env!("BOUCHON_ANDROID_FILES").unwrap_or("/data/data/fr.guiwald.bouchon/files")));
+        #[cfg(target_os = "android")]
+        {
+            // Le dossier que donne Android : bon aussi dans un profil secondaire et pour un APK d'essai (autre nom
+            // de paquet). À défaut, le chemin fixe d'avant.
+            static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+            let fixed = option_env!("BOUCHON_ANDROID_FILES").unwrap_or("/data/data/fr.guiwald.bouchon/files");
+            return Some(DIR.get_or_init(|| crate::android_info::files_dir().map_or_else(|| PathBuf::from(fixed), PathBuf::from)).clone());
         }
+        #[cfg(not(target_os = "android"))]
+        home_dir()
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn home_dir() -> Option<PathBuf> {
         let home = std::env::var_os("HOME")?;
         let mut p = PathBuf::from(home);
         if cfg!(target_os = "macos") {
@@ -621,24 +670,54 @@ mod backend {
         Some(p)
     }
 
-    pub fn read(key: &str) -> Option<String> {
-        std::fs::read_to_string(dir()?.join(format!("{key}.json"))).ok()
+    pub fn read(key: &str) -> Stored {
+        dir().map_or(Stored::Absent, |d| read_in(&d, key))
     }
 
-    pub fn write(key: &str, value: &str) {
+    pub fn write(key: &str, value: &str) -> bool {
+        dir().is_some_and(|d| write_in(&d, key, value).is_ok())
+    }
+
+    pub fn set_aside(key: &str) {
         if let Some(d) = dir() {
-            let _ = std::fs::create_dir_all(&d);
-            let tmp = d.join(format!("{key}.json.tmp"));
-            if std::fs::write(&tmp, value).is_ok() {
-                let _ = std::fs::rename(&tmp, d.join(format!("{key}.json")));
-            }
+            set_aside_in(&d, key);
         }
     }
 
-    pub fn locale() -> Option<String> {
-        if cfg!(target_os = "android") {
-            return None;
+    pub(super) fn read_in(d: &Path, key: &str) -> Stored {
+        match std::fs::read_to_string(d.join(format!("{key}.json"))) {
+            Ok(t) => Stored::Text(t),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Stored::Absent,
+            Err(_) => Stored::Unreadable,
         }
+    }
+
+    /// Écrit à côté, puis renomme : une écriture ratée laisse l'ancienne sauvegarde intacte. `sync_all` avant le
+    /// renommage : une coupure de batterie ne laisse pas un fichier vide.
+    pub(super) fn write_in(d: &Path, key: &str, value: &str) -> std::io::Result<()> {
+        std::fs::create_dir_all(d)?;
+        let tmp = d.join(format!("{key}.json.tmp"));
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(value.as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, d.join(format!("{key}.json")))
+    }
+
+    /// Renomme la sauvegarde en `<clé>.json.bak` (puis `.bak2` à `.bak9` : une copie n'en écrase pas une autre,
+    /// sauf la dernière).
+    pub(super) fn set_aside_in(d: &Path, key: &str) {
+        let name = |n: u32| d.join(if n == 1 { format!("{key}.json.bak") } else { format!("{key}.json.bak{n}") });
+        let to = (1..9).map(name).find(|p| !p.exists()).unwrap_or_else(|| name(9));
+        let _ = std::fs::rename(d.join(format!("{key}.json")), to);
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn locale() -> Option<String> {
+        crate::android_info::locale()
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn locale() -> Option<String> {
         ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty() && v != "C" && v != "POSIX")
     }
 }
@@ -646,6 +725,30 @@ mod backend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une sauvegarde illisible (JSON tronqué, texte abîmé) est mise de côté, jamais écrasée ; absente, elle ne
+    /// l'est pas ; une seconde copie n'écrase pas la première.
+    #[test]
+    fn unreadable_save_is_set_aside() {
+        let d = std::env::temp_dir().join(format!("bouchon_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(backend::read_in(&d, "k"), Stored::Absent);
+        assert!(!SaveData::parse(Stored::Absent).1);
+        let good = SaveData { wins: 7, ..Default::default() }.serialize_json();
+        backend::write_in(&d, "k", &good).unwrap();
+        let (s, broken) = SaveData::parse(backend::read_in(&d, "k"));
+        assert_eq!((s.wins, broken), (7, false));
+        for (bad, bak) in [(&good.as_bytes()[..good.len() / 2], "k.json.bak"), (&b"\xff\xfe{"[..], "k.json.bak2")] {
+            std::fs::write(d.join("k.json"), bad).unwrap();
+            let (s, broken) = SaveData::parse(backend::read_in(&d, "k"));
+            assert_eq!((s.wins, broken), (0, true));
+            backend::set_aside_in(&d, "k");
+            backend::write_in(&d, "k", &s.serialize_json()).unwrap();
+            assert_eq!(std::fs::read(d.join(bak)).unwrap(), bad);
+        }
+        assert_eq!(std::fs::read(d.join("k.json.bak")).unwrap(), &good.as_bytes()[..good.len() / 2]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     /// Volumes (1.1.0) : une sauvegarde d'avant les curseurs prend les valeurs par défaut, sans rien perdre ;
     /// une valeur hors de 0..1 est ramenée à la borne ; les volumes se relisent tels qu'écrits.

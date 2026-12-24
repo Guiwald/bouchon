@@ -66,7 +66,8 @@
         };
         importObject.env.bouchon_copy_state = function () { return copy_state; };
         importObject.env.bouchon_storage_set = function (kp, kl, vp, vl) {
-            try { window.localStorage.setItem(str(kp, kl), str(vp, vl)); } catch (e) { }
+            try { window.localStorage.setItem(str(kp, kl), str(vp, vl)); }
+            catch (e) { console.error("Bouchon ! : sauvegarde impossible", e); }
         };
     }
     miniquad_add_plugin({ register_plugin: register_plugin, name: "bouchon_storage", version: 1 });
