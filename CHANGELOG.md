@@ -9,6 +9,12 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
+## 1.1.2 — à publier : les touches de volume du téléphone
+
+- **Android** : les touches de volume du téléphone règlent enfin le son pendant le jeu. Avant, elles ne faisaient
+  rien. Les curseurs de l'écran Volume du jeu ne changent pas : ils s'ajoutent au volume du téléphone.
+- Rien ne change sur le web.
+
 ## 1.1.1 — 24/12/2026 : le jeu ne plante plus quand le téléphone passe en mode sombre
 
 - **Android** : quand le mode sombre, la taille du texte ou un autre réglage du téléphone change pendant que le

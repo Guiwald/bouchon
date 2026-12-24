@@ -146,6 +146,18 @@ def lune(p):
                     (x, y + r), (x - r * 0.3, y + r * 0.3), (x - r, y), (x - r * 0.3, y - r * 0.3)], "lune")
 
 
+def haut_parleur(p):
+    """Un haut-parleur et deux ondes : les touches de volume."""
+    for r, e in ((0.62, 0.11), (0.38, 0.11)):  # arcs, du plus grand au plus petit, ouverts vers la droite
+        for a in range(-45, 45, 5):
+            t0, t1 = math.radians(a), math.radians(a + 5.5)
+            p.polygone([(r * math.cos(t0), r * math.sin(t0)), (r * math.cos(t1), r * math.sin(t1)),
+                        ((r - e) * math.cos(t1), (r - e) * math.sin(t1)),
+                        ((r - e) * math.cos(t0), (r - e) * math.sin(t0))], "blanc")
+    p.rect(-0.62, -0.20, -0.36, 0.20, "blanc", rayon=0.04)
+    p.polygone([(-0.42, -0.18), (0.06, -0.52), (0.06, 0.52), (-0.42, 0.18)], "blanc")
+
+
 @dataclass
 class Theme:
     nom: str  # pour l'aperçu
@@ -166,6 +178,12 @@ THEMES = {
         disque=(30, 41, 99),  # bleu nuit
         dessin=lune,
         encres={"lune": Encre((255, 224, 130, 255), 0), "nuit": Encre((30, 41, 99, 255), 255)},
+    ),
+    "volume": Theme(
+        nom="volume",
+        disque=(13, 116, 144),  # bleu canard
+        dessin=haut_parleur,
+        encres={"blanc": Encre(WHITE, 0)},
     ),
     "tournee": Theme(
         nom="Tournée",
