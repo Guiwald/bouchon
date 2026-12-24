@@ -3,6 +3,11 @@
     var pending = null;
     // Copie du texte de partage : 0 rien, 1 en cours, 2 copié, 3 refusé (lu par le jeu à chaque image).
     var copy_state = 0;
+    // Un autre onglet a enregistré (l'événement « storage » ne vient jamais de l'onglet qui écrit).
+    var changed = 0;
+    window.addEventListener("storage", function (e) {
+        if (e.key === "bouchon_save_v2" && e.newValue !== null) changed = 1;
+    });
     function str(ptr, len) {
         return new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len));
     }
@@ -35,6 +40,11 @@
             if (pending === null) return;
             new Uint8Array(wasm_memory.buffer, dst, len).set(pending.subarray(0, len));
             pending = null;
+        };
+        importObject.env.bouchon_storage_changed = function () {
+            var c = changed;
+            changed = 0;
+            return c;
         };
         importObject.env.bouchon_locale_get = function () {
             var langs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ""];

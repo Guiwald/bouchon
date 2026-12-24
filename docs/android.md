@@ -24,7 +24,8 @@ on pousse sur `main` (ou on pose un tag `v*`) et on télécharge l'APK sur le t�
   `fr.guiwald.bouchon`, nom affiché, portrait, plein écran, icône…). Pas de dossier `assets` : le jeu embarque
   ses ressources avec `include_bytes!`.
 - **Permission** : `android.permission.VIBRATE` (permission ordinaire, accordée à l'installation) pour les
-  vibrations, appelées par JNI dans `src/haptics.rs` (`Vibrator.vibrate(long)`).
+  vibrations, appelées par JNI dans `src/haptics.rs` (`VibrationEffect` et `VibrationAttributes`
+  à partir d'Android 13, `Vibrator.vibrate(long)` avant).
 - **Icône** : `android/res/` est généré par `python3 android/make_icon.py` (Pillow). Icône adaptative
   (Android 8+), variante ronde et calque monochrome (icônes à thème d'Android 13+). Pour la changer : modifier
   le script, le relancer, commiter `android/`.

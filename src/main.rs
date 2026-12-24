@@ -250,6 +250,10 @@ async fn main() {
     // Premier lancement : le tutoriel.
     let mut screen = if ctx.save.seen(save::TUTORIAL) { Screen::Menu { t: 0.0 } } else { start_tutorial(&mut ctx, 0) };
     loop {
+        if ctx.save.sync_tabs() {
+            apply_volumes(&mut ctx);
+            cosmetics::apply(&ctx.save);
+        }
         if !audio_ready && loader.is_done() {
             if let Some(a) = loader.retrieve() {
                 ctx.audio = a;

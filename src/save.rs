@@ -81,6 +81,9 @@ pub struct SaveData {
     pub music_vol: f32,
     #[nserde(default_with = "default_sound_vol")]
     pub sound_vol: f32,
+    /// Par difficulté : étoiles déjà payées pour le niveau `endless_best` (« Rejouer » ne paie que l'amélioration).
+    #[nserde(default)]
+    pub endless_stars: Vec<u8>,
 }
 
 /// Résultat du défi d'un jour (v0.7, `docs/idees/defi_du_jour.md`, §5).
@@ -208,6 +211,7 @@ impl Default for SaveData {
             done: vec![Vec::new(); SKILLS],
             endless: vec![1; SKILLS],
             endless_best: vec![0; SKILLS],
+            endless_stars: vec![0; SKILLS],
             boosters: vec![0; BOOSTERS],
             sound: true,
             symbols: true,
@@ -246,6 +250,24 @@ impl SaveData {
             s.store();
         }
         s
+    }
+
+    /// Un autre onglet du navigateur a enregistré : reprend ce qu'il a écrit, pour ne pas l'écraser au prochain
+    /// `store`. Renvoie `true` si la sauvegarde a changé. Rien hors du web.
+    pub fn sync_tabs(&mut self) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        if backend::changed_elsewhere() {
+            self.take_from_other_tab(SaveData::load());
+            return true;
+        }
+        false
+    }
+
+    /// La difficulté et la langue restent celles de cet onglet : une partie en cours compte dans la sienne.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    fn take_from_other_tab(&mut self, other: SaveData) {
+        let (skill, lang) = (self.skill, std::mem::take(&mut self.lang));
+        *self = SaveData { skill, lang, ..other };
     }
 
     /// La sauvegarde lue, ou une neuve ; `true` si elle existe mais ne se lit pas.
@@ -290,6 +312,7 @@ impl SaveData {
         }
         s.boosters.truncate(BOOSTERS);
         s.stars.resize(SKILLS, Vec::new());
+        s.endless_stars.resize(SKILLS, 0);
         s.unlocked2.resize(SKILLS, CHAPTER_LEN as u32);
         // v0.5 : le chapitre 3 commence au niveau 61.
         s.unlocked3.resize(SKILLS, CHAPTER2_END as u32);
@@ -425,11 +448,21 @@ impl SaveData {
         self.endless[self.sk()]
     }
 
+    /// Niveau `n` du mode infini gagné avec `stars` étoiles. Comme en campagne, seule l'amélioration paie quand
+    /// on rejoue le niveau qu'on vient de gagner. Renvoie les étoiles nouvellement gagnées.
     pub fn endless_won(&mut self, n: u32, stars: u8) -> u32 {
         let sk = self.sk();
         self.endless[sk] = n + 1;
-        self.endless_best[sk] = self.endless_best[sk].max(n);
-        self.add_stars(stars as u32)
+        let paid = match n.cmp(&self.endless_best[sk]) {
+            std::cmp::Ordering::Greater => 0,
+            std::cmp::Ordering::Equal => self.endless_stars[sk],
+            std::cmp::Ordering::Less => 3,
+        };
+        if n >= self.endless_best[sk] {
+            self.endless_best[sk] = n;
+            self.endless_stars[sk] = paid.max(stars);
+        }
+        self.add_stars(stars.saturating_sub(paid) as u32)
     }
 
     /// Niveau de campagne gagné avec `stars` étoiles : enregistre la victoire et le meilleur score.
@@ -606,6 +639,7 @@ mod backend {
         fn bouchon_storage_take(dst: *mut u8, len: u32);
         fn bouchon_storage_set(key_ptr: *const u8, key_len: u32, val_ptr: *const u8, val_len: u32);
         fn bouchon_locale_get() -> u32;
+        fn bouchon_storage_changed() -> u32;
     }
 
     fn take(n: u32) -> Option<String> {
@@ -625,6 +659,11 @@ mod backend {
     pub fn write(key: &str, value: &str) -> bool {
         unsafe { bouchon_storage_set(key.as_ptr(), key.len() as u32, value.as_ptr(), value.len() as u32) }
         true
+    }
+
+    /// Un autre onglet a-t-il enregistré depuis le dernier appel ?
+    pub fn changed_elsewhere() -> bool {
+        unsafe { bouchon_storage_changed() != 0 }
     }
 
     /// Garde une copie de la valeur sous `<clé>.bak`.
@@ -807,6 +846,28 @@ mod tests {
         assert!(!s.skill_open(Skill::Expert.index()) && s.skill_open(Skill::Hard.index()));
         s.stars_earned = EXPERT_STARS;
         assert!(s.skill_open(Skill::Expert.index()));
+    }
+
+    /// Mode infini : rejouer le niveau gagné ne paie que l'amélioration ; le niveau suivant paie en entier, dans
+    /// chaque difficulté.
+    #[test]
+    fn endless_replay_pays_once() {
+        let mut s = SaveData::default();
+        assert_eq!([1, 1, 3, 3].map(|st| s.endless_won(1, st)), [1, 0, 2, 0]);
+        assert_eq!([2, 3].map(|st| s.endless_won(2, st)), [2, 1]);
+        assert_eq!((s.stars_earned, s.endless(), s.endless_best[s.sk()]), (6, 3, 2));
+        s.skill = 0;
+        assert_eq!(s.endless_won(1, 3), 3);
+    }
+
+    /// Web, deux onglets : on reprend la progression écrite par l'autre, en gardant la difficulté et la langue d'ici.
+    #[test]
+    fn other_tab_progress_is_taken() {
+        let mut here = SaveData { skill: 2, lang: "es".into(), ..Default::default() };
+        let mut there = SaveData { skill: 0, lang: "fr".into(), ..Default::default() };
+        there.campaign_won(0, 3);
+        here.take_from_other_tab(there);
+        assert_eq!((here.skill, here.lang.as_str(), here.stars_earned), (2, "es", 3));
     }
 
     /// Une sauvegarde d'avant les étoiles reçoit des étoiles pour ses victoires passées.
@@ -1012,8 +1073,8 @@ mod tests {
     fn v070_save_loads_without_loss() {
         let v070 = include_str!("../testdata/save_v0.7.0.json").trim();
         let (old, s) = witness(v070);
-        // À jour sauf les volumes (1.1.0), ajoutés à la fin.
-        assert_eq!(s.serialize_json(), format!(r#"{},"music_vol":0.8,"sound_vol":1.0}}"#, v070.strip_suffix('}').unwrap()));
+        // À jour sauf les volumes (1.1.0) et les étoiles du dernier niveau infini, ajoutés à la fin.
+        assert_eq!(s.serialize_json(), format!(r#"{},"music_vol":0.8,"sound_vol":1.0,"endless_stars":[0,0,0,0]}}"#, v070.strip_suffix('}').unwrap()));
         keeps_settings(&old, &s);
         for sk in 0..SKILLS {
             keeps_progress(&old, &s, sk);
@@ -1034,7 +1095,7 @@ mod tests {
         let mut s = SaveData::deserialize_json(v042).expect("sauvegarde v0.4.2 illisible");
         s.upgrade();
         let base = v042.strip_suffix('}').unwrap().replace(r#""boosters":[5,5,4]"#, r#""boosters":[5,5,4,2,2]"#);
-        assert_eq!(s.serialize_json(), format!(r#"{base},"unlocked3":[60,60,60,60],"defi":[],"music_vol":0.8,"sound_vol":1.0}}"#));
+        assert_eq!(s.serialize_json(), format!(r#"{base},"unlocked3":[60,60,60,60],"defi":[],"music_vol":0.8,"sound_vol":1.0,"endless_stars":[0,0,0,0]}}"#));
         let old = SaveData::deserialize_json(v042).unwrap();
         // Réglages, porte-monnaie, bonus, cosmétiques, conseils.
         assert_eq!((s.sk(), s.lang.as_str(), s.sound, s.symbols, s.fast, s.music, s.no_vibrate), (1, "fr", true, false, true, false, false));
@@ -1078,7 +1139,7 @@ mod tests {
         let v060 = include_str!("../testdata/save_v0.6.0.json").trim();
         let mut s = SaveData::deserialize_json(v060).expect("sauvegarde v0.6.0 illisible");
         assert!(!s.upgrade(), "rien à mettre à jour");
-        assert_eq!(s.serialize_json(), format!(r#"{},"defi":[],"music_vol":0.8,"sound_vol":1.0}}"#, v060.strip_suffix('}').unwrap()));
+        assert_eq!(s.serialize_json(), format!(r#"{},"defi":[],"music_vol":0.8,"sound_vol":1.0,"endless_stars":[0,0,0,0]}}"#, v060.strip_suffix('}').unwrap()));
         let old = SaveData::deserialize_json(v060).unwrap();
         assert_eq!((s.sk(), s.lang.as_str(), s.sound, s.symbols, s.fast, s.music, s.no_vibrate), (3, "fr", true, false, true, false, true));
         assert_eq!((s.wins, s.star_wallet, s.stars_earned, s.boosters.clone()), (160, 493, 379, vec![3, 2, 5, 5, 3]));
@@ -1217,7 +1278,7 @@ mod tests {
         let v050 = include_str!("../testdata/save_v0.5.0.json").trim();
         let mut s = SaveData::deserialize_json(v050).expect("sauvegarde v0.5.0 illisible");
         assert!(s.upgrade());
-        let expected = format!(r#"{},"defi":[],"music_vol":0.8,"sound_vol":1.0}}"#, v050.replace(r#""boosters":[3,2,5]"#, r#""boosters":[3,2,5,2,2]"#).strip_suffix('}').unwrap());
+        let expected = format!(r#"{},"defi":[],"music_vol":0.8,"sound_vol":1.0,"endless_stars":[0,0,0,0]}}"#, v050.replace(r#""boosters":[3,2,5]"#, r#""boosters":[3,2,5,2,2]"#).strip_suffix('}').unwrap());
         assert_eq!(s.serialize_json(), expected);
         let old = SaveData::deserialize_json(v050).unwrap();
         // Réglages, porte-monnaie, bonus, cosmétiques, conseils.
