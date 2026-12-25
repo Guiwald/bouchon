@@ -9,7 +9,7 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
-## Prochaine version — à publier : corrections de fond
+## 1.1.3 — 25/12/2026 : plantage corrigé, corrections de fond
 
 - **Plantage corrigé** : après le tutoriel ou quelques victoires, le jeu pouvait se figer plusieurs secondes, puis
   s'arrêter. Les lettres des textes animés (« Bravo ! », « ×3 ») remplissaient la mémoire du téléphone.
