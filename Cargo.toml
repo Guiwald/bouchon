@@ -27,9 +27,10 @@ nanoserde = "0.2"
 libc = "0.2"
 
 # quad-snd (l'audio de macroquad) est copié dans vendor/ pour corriger son backend Android : voir
-# vendor/quad-snd/BOUCHON.md.
+# vendor/quad-snd/BOUCHON.md. macroquad aussi, pour son atlas de lettres : voir vendor/macroquad/BOUCHON.md.
 [patch.crates-io]
 quad-snd = { path = "vendor/quad-snd" }
+macroquad = { path = "vendor/macroquad" }
 
 [dev-dependencies]
 ttf-parser = "0.25"

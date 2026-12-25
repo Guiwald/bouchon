@@ -11,6 +11,8 @@ Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
 ## Prochaine version — à publier : corrections de fond
 
+- **Plantage corrigé** : après le tutoriel ou quelques victoires, le jeu pouvait se figer plusieurs secondes, puis
+  s'arrêter. Les lettres des textes animés (« Bravo ! », « ×3 ») remplissaient la mémoire du téléphone.
 - **Android** : au premier lancement, le jeu prend la langue du téléphone (il démarrait toujours en français). Une
   langue choisie dans le jeu reste choisie.
 - **Android** : la progression est enfin gardée dans un profil professionnel ou chez un second utilisateur.
