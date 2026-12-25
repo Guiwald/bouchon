@@ -1,0 +1,2 @@
+# Ajouts Java à l'activité Android de miniquad (cargo-quad-apk) : voir android/main_activity_inject.java.
+main_activity_inject = "android/main_activity_inject.java"

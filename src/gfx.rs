@@ -468,16 +468,31 @@ pub struct Fonts {
     pub main: Font,
 }
 
+/// Taille à laquelle les lettres sont fabriquées pour un texte de `fs` pixels : la même ou un peu plus (12,5 % au
+/// plus). macroquad garde chaque lettre dans chaque taille, pour toujours : un titre qui grossit à l'écran en
+/// ajoutait une par image, et la mémoire du téléphone n'y suffisait plus.
+fn glyph_size(fs: u16) -> u16 {
+    let step = (fs.max(1).ilog2().saturating_sub(3)) as u16;
+    fs.div_ceil(1 << step) << step
+}
+
+/// `camera_font_scale`, avec les tailles de `glyph_size` : le texte garde sa taille à l'écran.
+fn glyph_scale(size: f32) -> (u16, f32, f32) {
+    let (fs, sc, asp) = camera_font_scale(size);
+    let g = glyph_size(fs);
+    (g, sc * fs.max(1) as f32 / g.max(1) as f32, asp)
+}
+
 /// Mesure d'un texte à une taille « monde » donnée.
 pub fn text_size(font: &Font, text: &str, size: f32) -> Vec2 {
-    let (fs, sc, _) = camera_font_scale(size);
+    let (fs, sc, _) = glyph_scale(size);
     let d = measure_text(text, Some(font), fs, sc);
     vec2(d.width, d.height)
 }
 
 /// Texte centré sur `(x, y)`.
 pub fn text_c(font: &Font, text: &str, x: f32, y: f32, size: f32, color: Color) {
-    let (fs, sc, asp) = camera_font_scale(size);
+    let (fs, sc, asp) = glyph_scale(size);
     let d = measure_text(text, Some(font), fs, sc);
     draw_text_ex(
         text,
@@ -836,4 +851,22 @@ pub fn text_wrap_c(font: &Font, text: &str, x: f32, y_top: f32, size: f32, max_w
         text_c(font, l, x, y_top + lh * (i as f32 + 0.5), size, color);
     }
     lh * lines.len() as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::glyph_size;
+
+    /// Les lettres ne sont jamais agrandies, à peine réduites, et un texte animé n'en fabrique que peu de tailles.
+    #[test]
+    fn few_glyph_sizes() {
+        let mut sizes = std::collections::BTreeSet::new();
+        for fs in 1..=400u16 {
+            let g = glyph_size(fs);
+            assert!(g >= fs && g as f32 <= fs as f32 * 1.125, "{fs} -> {g}");
+            assert_eq!(glyph_size(g), g);
+            sizes.insert(g);
+        }
+        assert!(sizes.len() <= 56, "{}", sizes.len());
+    }
 }

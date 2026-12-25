@@ -9,6 +9,34 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
+## 1.1.3 — 25/12/2026 : plantage corrigé, corrections de fond
+
+- **Plantage corrigé** : après le tutoriel ou quelques victoires, le jeu pouvait se figer plusieurs secondes, puis
+  s'arrêter. Les lettres des textes animés (« Bravo ! », « ×3 ») remplissaient la mémoire du téléphone.
+- **Android** : au premier lancement, le jeu prend la langue du téléphone (il démarrait toujours en français). Une
+  langue choisie dans le jeu reste choisie.
+- **Android** : la progression est enfin gardée dans un profil professionnel ou chez un second utilisateur.
+- Une sauvegarde abîmée n'est plus écrasée : elle est mise de côté (`.bak`) avant de repartir de zéro.
+- **Mode infini** : rejouer un niveau déjà gagné ne rapporte plus que l'amélioration des étoiles, comme en
+  campagne.
+- **Web** : le jeu ouvert dans deux onglets ne perd plus la progression de l'un ou de l'autre.
+- **Textes** : fautes corrigées dans les six langues. La boutique dit « Il te manque une étoile » quand il n'en
+  manque qu'une. Un même mot désigne maintenant la même chose partout : le palier « Très corsé », le bouchon en
+  anglais et en valencien, la file d'attente en castillan et en valencien.
+
+## 1.1.2 — 24/12/2026 : les touches de volume du téléphone
+
+- **Android** : les touches de volume du téléphone règlent enfin le son pendant le jeu. Avant, elles ne faisaient
+  rien. Les curseurs de l'écran Volume du jeu ne changent pas : ils s'ajoutent au volume du téléphone.
+- Rien ne change sur le web.
+
+## 1.1.1 — 24/12/2026 : le jeu ne plante plus quand le téléphone passe en mode sombre
+
+- **Android** : quand le mode sombre, la taille du texte ou un autre réglage du téléphone change pendant que le
+  jeu tourne, le jeu plantait. Il redémarre maintenant tout seul, au menu. La progression est gardée ; seule la
+  partie en cours est à recommencer (`docs/android.md`, « Dépannage »).
+- Rien ne change sur le web.
+
 ## 1.1.0 — 11/12/2026 : le thème des menus
 
 - **Les menus ont une nouvelle musique** : « Let's Start », un morceau acheté (licence GameDev Market), à la

@@ -5,3 +5,5 @@
 # assets/sous_licence/LISEZMOI.md.
 /assets/sous_licence/*
 !/assets/sous_licence/LISEZMOI.md
+# Les morceaux achetés des essais locaux (branche musique-accueil) : même règle.
+/assets/musique_essai/

@@ -4,7 +4,7 @@ use macroquad::prelude::*;
 
 use crate::cosmetics::{self, Cat, Item, BOOSTER_PRICE, CATS};
 use crate::gfx::*;
-use crate::i18n::{fill, tr, T};
+use crate::i18n::{fill, missing_stars, tr, T};
 use crate::play::{self, draw_booster_face, BOOSTER_COLORS};
 use crate::save::{BOOSTERS, BOOSTER_UNLOCK, MAX_BOOSTER};
 use crate::sfx::Sfx;
@@ -165,7 +165,7 @@ fn buy(ctx: &mut Ctx, s: &mut ShopState, p: Pick) {
     };
     if ctx.save.star_wallet < price {
         ctx.audio.play(Sfx::NoSlot);
-        toast(s, fill(tr(ctx.lang, T::NotEnoughStars), &[&(price - ctx.save.star_wallet).to_string()]));
+        toast(s, missing_stars(ctx.lang, price - ctx.save.star_wallet));
         return;
     }
     match p {

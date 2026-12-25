@@ -99,7 +99,7 @@ pub const ITEMS: &[Item] = &[
     item("crowd_none", Cat::Crowd, 0, 0, 0, ["Tête nue", "Bare heads", "Senza cappello", "Sin sombrero", "Sense barret", "Gan hata"]),
     item("crowd_caps", Cat::Crowd, 1, 6, 10, ["Casquettes", "Caps", "Berretti", "Gorras", "Gorres", "Caipíní"]),
     item("crowd_party", Cat::Crowd, 2, 15, 20, ["Chapeaux de fête", "Party hats", "Cappelli da festa", "Gorros de fiesta", "Barrets de festa", "Hataí cóisire"]),
-    item("crowd_bows", Cat::Crowd, 3, 25, 30, ["Nœuds", "Bows", "Fiocchi", "Lazos", "Llaços", "Ribíní"]),
+    item("crowd_bows", Cat::Crowd, 3, 25, 30, ["Nœuds", "Bows", "Fiocchi", "Lazos", "Llaços", "Cuachóga"]),
     prestige("crowd_crowns", Cat::Crowd, 4, Feat::HardPerfect10, 50, ["Couronnes", "Crowns", "Corone", "Coronas", "Corones", "Corónacha"]),
     item("win_confetti", Cat::Win, 0, 0, 0, ["Confettis", "Confetti", "Coriandoli", "Confeti", "Confeti", "Coinfití"]),
     item("win_stars", Cat::Win, 1, 10, 12, ["Pluie d'étoiles", "Star shower", "Pioggia di stelle", "Lluvia de estrellas", "Pluja d'estreles", "Cith réaltaí"]),

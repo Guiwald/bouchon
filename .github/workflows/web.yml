@@ -55,6 +55,8 @@ jobs:
         run: cargo test --release
       - name: Tests du mixeur audio (vendor/quad-snd, le jeu sans sortie audio)
         run: cargo test -p quad-snd --release mixer
+      - name: Tests de l'atlas des lettres (vendor/macroquad)
+        run: cargo test -p macroquad --release --lib atlas
       - name: Build web
         run: ./scripts/build_web.sh
       # La musique est dans bouchon.wasm, jamais servie en fichier à part.

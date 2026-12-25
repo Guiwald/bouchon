@@ -1,6 +1,8 @@
 //! Bouchon ! — application (menus, écrans, boucle principale).
 
 mod avis; // module-retours : le bouton « Donner mon avis » de Bouchon ! et le contexte de l'avis
+#[cfg(target_os = "android")]
+mod android_info;
 mod back_button;
 mod clock;
 mod cosmetics;
@@ -250,6 +252,10 @@ async fn main() {
     // Premier lancement : le tutoriel.
     let mut screen = if ctx.save.seen(save::TUTORIAL) { Screen::Menu { t: 0.0 } } else { start_tutorial(&mut ctx, 0) };
     loop {
+        if ctx.save.sync_tabs() {
+            apply_volumes(&mut ctx);
+            cosmetics::apply(&ctx.save);
+        }
         if !audio_ready && loader.is_done() {
             if let Some(a) = loader.retrieve() {
                 ctx.audio = a;

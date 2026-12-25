@@ -24,7 +24,8 @@ on pousse sur `main` (ou on pose un tag `v*`) et on télécharge l'APK sur le t�
   `fr.guiwald.bouchon`, nom affiché, portrait, plein écran, icône…). Pas de dossier `assets` : le jeu embarque
   ses ressources avec `include_bytes!`.
 - **Permission** : `android.permission.VIBRATE` (permission ordinaire, accordée à l'installation) pour les
-  vibrations, appelées par JNI dans `src/haptics.rs` (`Vibrator.vibrate(long)`).
+  vibrations, appelées par JNI dans `src/haptics.rs` (`VibrationEffect` et `VibrationAttributes`
+  à partir d'Android 13, `Vibrator.vibrate(long)` avant).
 - **Icône** : `android/res/` est généré par `python3 android/make_icon.py` (Pillow). Icône adaptative
   (Android 8+), variante ronde et calque monochrome (icônes à thème d'Android 13+). Pour la changer : modifier
   le script, le relancer, commiter `android/`.
@@ -225,12 +226,21 @@ numéro de version de l'accueil, `src/main.rs`). Deux façons de s'en servir :
   - `quad-snd: sortie audio indisponible (…)` : la sortie audio ne s'ouvre pas, le jeu tourne sans son (v0.3.2+) ;
   - `bouchon : MSAA …` : la configuration graphique choisie au démarrage (v0.3.2+) ;
   - `SIGSEGV … null pointer dereference` sur le thread audio : le plantage audio corrigé en v0.3.2 ;
-  - `assertion failed: cfg_count > 0` : le plantage EGL corrigé en v0.3.2.
-- **Le jeu s'arrête quand Android recrée l'activité** (passage en mode nuit, taille de police, clavier physique…
-  pendant que le jeu tourne) : limite connue de miniquad 0.4, qui ne sait pas redémarrer dans le même processus
-  (double libération dans macroquad, `Arc<GlPipelineGuarded>::drop_slow`). cargo-quad-apk ne déclare que
-  `orientation|keyboardHidden|screenSize` dans `android:configChanges`, sans réglage pour en ajouter. Jusqu'à la
-  v0.3.1, c'était le thread audio qui paniquait le premier (`RecvError` dans `opensles_snd.rs`).
+  - `assertion failed: cfg_count > 0` : le plantage EGL corrigé en v0.3.2 ;
+  - `Bouchon : activité recréée dans le même processus : relance dans un processus neuf` : un changement de
+    configuration, intercepté (voir ci-dessous) ; le jeu repart comme au lancement, ce n'est pas un plantage ;
+  - `Scudo ERROR: invalid chunk state when deallocating` ou `assertion failed: THREAD_ID.unwrap() == …` : le
+    plantage de l'activité recréée, d'avant ce correctif.
+- **Quand Android recrée l'activité** (passage en mode nuit, taille de police, langue, clavier physique…
+  pendant que le jeu tourne), le jeu se relance dans un processus neuf et repart comme au lancement (au menu,
+  ou au tutoriel s'il n'a pas encore été vu ; la progression est gardée) : c'est voulu.
+  miniquad 0.4 ne sait pas redémarrer dans le même processus (il relance `main()` sur un nouveau thread, et
+  macroquad détruit son ancien contexte de travers : double libération, `Arc<GlPipelineGuarded>::drop_slow`), et
+  cargo-quad-apk ne déclare que `orientation|keyboardHidden|screenSize` dans `android:configChanges`, sans
+  réglage pour en ajouter. Le garde-fou est dans `android/main_activity_inject.java` (branché par `quad.toml`) :
+  au second `onCreate` d'un même processus, l'activité relance l'appli puis termine l'ancien processus. Avant
+  lui, chaque changement plantait le jeu (`Scudo ERROR`, vérifié le 02/12/2026 sur l'émulateur Android 17).
+  Jusqu'à la v0.3.1, c'était le thread audio qui paniquait le premier (`RecvError` dans `opensles_snd.rs`).
 - **Le run échoue à « Compiler l'APK »** après une mise à jour de dépendance : vérifier la version minimale de
   Rust demandée (`rust-version`) et monter `RUST_TOOLCHAIN` dans le workflow si besoin.
 - **Le dernier segment de `package_name`** (`bouchon`) doit rester égal au nom du binaire Cargo : cargo-quad-apk

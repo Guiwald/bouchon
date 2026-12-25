@@ -105,6 +105,7 @@ construit, avec un avertissement, et les menus gardent un thème synthétisé. P
 - `src/main.rs`, `src/play.rs`, `src/gfx.rs`, `src/sfx.rs`, `src/save.rs`, `src/i18n.rs` : application macroquad
   (menus, jeu, dessin vectoriel, sons synthétisés, sauvegarde, traductions).
 - `vendor/quad-snd/` : la bibliothèque audio de macroquad, copiée et corrigée (voir son `BOUCHON.md`).
+- `vendor/macroquad/` : la bibliothèque graphique, copiée pour corriger son atlas de lettres (voir son `BOUCHON.md`).
 - `.github/workflows/` : la version web part sur GitHub Pages à chaque push sur `main` ; l'APK Android est
   construit par la CI (voir `docs/android.md`).
 - `docs/design_recherche.md` : la recherche de game design sur le genre, qui a guidé les choix.

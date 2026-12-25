@@ -3,6 +3,11 @@
     var pending = null;
     // Copie du texte de partage : 0 rien, 1 en cours, 2 copié, 3 refusé (lu par le jeu à chaque image).
     var copy_state = 0;
+    // Un autre onglet a enregistré (l'événement « storage » ne vient jamais de l'onglet qui écrit).
+    var changed = 0;
+    window.addEventListener("storage", function (e) {
+        if (e.key === "bouchon_save_v2" && e.newValue !== null) changed = 1;
+    });
     function str(ptr, len) {
         return new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len));
     }
@@ -36,6 +41,11 @@
             new Uint8Array(wasm_memory.buffer, dst, len).set(pending.subarray(0, len));
             pending = null;
         };
+        importObject.env.bouchon_storage_changed = function () {
+            var c = changed;
+            changed = 0;
+            return c;
+        };
         importObject.env.bouchon_locale_get = function () {
             var langs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || ""];
             pending = new TextEncoder().encode(String(langs[0] || ""));
@@ -66,7 +76,8 @@
         };
         importObject.env.bouchon_copy_state = function () { return copy_state; };
         importObject.env.bouchon_storage_set = function (kp, kl, vp, vl) {
-            try { window.localStorage.setItem(str(kp, kl), str(vp, vl)); } catch (e) { }
+            try { window.localStorage.setItem(str(kp, kl), str(vp, vl)); }
+            catch (e) { console.error("Bouchon ! : sauvegarde impossible", e); }
         };
     }
     miniquad_add_plugin({ register_plugin: register_plugin, name: "bouchon_storage", version: 1 });
