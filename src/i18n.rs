@@ -137,6 +137,7 @@ pub enum T {
     AfterWins,
     Buy,
     NotEnoughStars,
+    NotEnoughStarsOne,
     ReserveFull,
     FeatVeryHard,
     FeatHard10,
@@ -211,7 +212,7 @@ pub enum T {
 
 impl T {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [T; 144] = [
+    pub const ALL: [T; 145] = [
         T::Tagline,
         T::Play,
         T::Endless,
@@ -286,6 +287,7 @@ impl T {
         T::AfterWins,
         T::Buy,
         T::NotEnoughStars,
+        T::NotEnoughStarsOne,
         T::ReserveFull,
         T::FeatVeryHard,
         T::FeatHard10,
@@ -384,6 +386,15 @@ pub fn fill(pattern: &str, args: &[&str]) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// « Il te manque… » dans la boutique, accordé avec le nombre d'étoiles.
+pub fn missing_stars(lang: Lang, n: u32) -> String {
+    if n == 1 {
+        tr(lang, T::NotEnoughStarsOne).to_string()
+    } else {
+        fill(tr(lang, T::NotEnoughStars), &[&n.to_string()])
+    }
 }
 
 pub fn tr(lang: Lang, t: T) -> &'static str {
@@ -540,7 +551,7 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (BenchGroup, It) => "Un gruppo non entra sulla panchina.",
         (BenchGroup, Es) => "Un grupo no cabe en el banco.",
         (BenchGroup, Va) => "Un grup no cap al banc.",
-        (BenchGroup, Ga) => "Ní luíonn grúpa ar an mbinse.",
+        (BenchGroup, Ga) => "Ní thoilleann grúpa ar an mbinse.",
 
         (HintSit, Fr) => "Coup de pouce : commence par asseoir la personne de tête sur le banc.",
         (HintSit, En) => "A little help: start by sitting the person at the front on the bench.",
@@ -633,7 +644,7 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (HintDesc, Va) => "Abans d'un moviment que faria perdre un seient, el vehicle tremola i el joc t'avisa. Toca'l una segona vegada per a fer-lo igualment.",
         (HintDesc, Ga) => "Roimh bheart a chaillfeadh suíochán, critheann an fheithicil agus tugann an cluiche rabhadh duit. Tapáil arís í chun an beart a imirt mar sin féin.",
 
-        (HintCost, Fr) => "Ce niveau ne rapportera plus que {} étoiles au plus.",
+        (HintCost, Fr) => "Ce niveau rapportera {} étoiles au plus.",
         (HintCost, En) => "This level will then give {} stars at most.",
         (HintCost, It) => "Questo livello darà al massimo {} stelle.",
         (HintCost, Es) => "Este nivel dará como mucho {} estrellas.",
@@ -788,10 +799,10 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (BonusWon, Ga) => "Bónas buaite: +1 {}",
 
         (Jam, Fr) => "Bouchon !",
-        (Jam, En) => "Gridlock!",
+        (Jam, En) => "Traffic jam!",
         (Jam, It) => "Ingorgo!",
         (Jam, Es) => "¡Atasco!",
-        (Jam, Va) => "Embotellament!",
+        (Jam, Va) => "Embús!",
         (Jam, Ga) => "Brú tráchta!",
 
         (LoseReason, Fr) => "Plus de place, et personne ne peut monter.",
@@ -811,7 +822,7 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (BarriersIntro, Fr) => "Une barrière se lève quand assez de véhicules de sa couleur sont partis pleins (le chiffre).",
         (BarriersIntro, En) => "A barrier lifts once enough vehicles of its colour have left full (the number).",
         (BarriersIntro, It) => "Una sbarra si alza quando abbastanza veicoli del suo colore sono partiti pieni (il numero).",
-        (BarriersIntro, Es) => "Una barrera se levanta cuando han salido llenos bastantes vehículos de su color (el número).",
+        (BarriersIntro, Es) => "Una barrera se levanta cuando han salido llenos suficientes vehículos de su color (el número).",
         (BarriersIntro, Va) => "Una barrera s'alça quan han eixit plens prou vehicles del seu color (el número).",
         (BarriersIntro, Ga) => "Ardaítear bacainn nuair a bhíonn dóthain feithiclí dá dath imithe agus iad lán (an uimhir).",
 
@@ -895,8 +906,8 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (BonusUndoDesc, Fr) => "Annule ton dernier coup : le véhicule revient dans le parking, et la file comme avant.",
         (BonusUndoDesc, En) => "Undoes your last move: the vehicle goes back to the car park, and the queue as it was.",
         (BonusUndoDesc, It) => "Annulla l'ultima mossa: il veicolo torna nel parcheggio e la fila com'era prima.",
-        (BonusUndoDesc, Es) => "Deshace tu último movimiento: el vehículo vuelve al aparcamiento y la fila queda como antes.",
-        (BonusUndoDesc, Va) => "Desfà el teu últim moviment: el vehicle torna a l'aparcament i la fila queda com abans.",
+        (BonusUndoDesc, Es) => "Deshace tu último movimiento: el vehículo vuelve al aparcamiento y la cola queda como antes.",
+        (BonusUndoDesc, Va) => "Desfà el teu últim moviment: el vehicle torna a l'aparcament i la cua queda com abans.",
         (BonusUndoDesc, Ga) => "Cealaíonn sé do bheart deireanach: filleann an fheithicil ar an gcarrchlós, agus an scuaine mar a bhí.",
 
         (BonusSlotDesc, Fr) => "Ouvre une place cadenassée jusqu'à la fin du niveau.",
@@ -909,8 +920,8 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (BonusMagnetDesc, Fr) => "Fait passer en tête de file les personnes qui peuvent monter dans les véhicules garés.",
         (BonusMagnetDesc, En) => "Brings to the front of the queue the people who can board the parked vehicles.",
         (BonusMagnetDesc, It) => "Porta in testa alla fila le persone che possono salire sui veicoli parcheggiati.",
-        (BonusMagnetDesc, Es) => "Pone al principio de la fila a las personas que pueden subir a los vehículos aparcados.",
-        (BonusMagnetDesc, Va) => "Posa al principi de la fila les persones que poden pujar als vehicles aparcats.",
+        (BonusMagnetDesc, Es) => "Pone al principio de la cola a las personas que pueden subir a los vehículos aparcados.",
+        (BonusMagnetDesc, Va) => "Posa al principi de la cua les persones que poden pujar als vehicles aparcats.",
         (BonusMagnetDesc, Ga) => "Tugann sé chun tosaigh sa scuaine na daoine atá in ann dul isteach sna feithiclí páirceáilte.",
 
         (BonusGift, Fr) => "En voici 2 pour commencer. Ensuite, chaque victoire rapporte un bonus.",
@@ -1053,6 +1064,13 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (NotEnoughStars, Va) => "Et falten {} estreles.",
         (NotEnoughStars, Ga) => "Teastaíonn {} réalta eile uait.",
 
+        (NotEnoughStarsOne, Fr) => "Il te manque une étoile.",
+        (NotEnoughStarsOne, En) => "You need one more star.",
+        (NotEnoughStarsOne, It) => "Ti manca una stella.",
+        (NotEnoughStarsOne, Es) => "Te falta una estrella.",
+        (NotEnoughStarsOne, Va) => "Et falta una estrela.",
+        (NotEnoughStarsOne, Ga) => "Teastaíonn réalta amháin eile uait.",
+
         (ReserveFull, Fr) => "Réserve pleine",
         (ReserveFull, En) => "Reserve full",
         (ReserveFull, It) => "Scorta piena",
@@ -1081,12 +1099,12 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (FeatHard10, Va) => "10 nivells Difícil amb 3 estreles",
         (FeatHard10, Ga) => "10 leibhéal Deacair le 3 réalta",
 
-        (FeatVeryHard, Fr) => "Un niveau très difficile à 3 étoiles",
-        (FeatVeryHard, En) => "A very hard level with 3 stars",
-        (FeatVeryHard, It) => "Un livello molto difficile a 3 stelle",
-        (FeatVeryHard, Es) => "Un nivel muy difícil con 3 estrellas",
-        (FeatVeryHard, Va) => "Un nivell molt difícil amb 3 estreles",
-        (FeatVeryHard, Ga) => "Leibhéal an-deacair le 3 réalta",
+        (FeatVeryHard, Fr) => "Un niveau Très corsé à 3 étoiles",
+        (FeatVeryHard, En) => "A Very tricky level with 3 stars",
+        (FeatVeryHard, It) => "Un livello Molto impegnativo a 3 stelle",
+        (FeatVeryHard, Es) => "Un nivel Muy complicado con 3 estrellas",
+        (FeatVeryHard, Va) => "Un nivell Molt complicat amb 3 estreles",
+        (FeatVeryHard, Ga) => "Leibhéal An-dúshlánach le 3 réalta",
 
         (ReserveStar, Fr) => "Réserve de bonus pleine : +1 étoile",
         (ReserveStar, En) => "Bonus reserve full: +1 star",
@@ -1099,7 +1117,7 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (ResumeThere, En) => "Resume there",
         (ResumeThere, It) => "Riprendi lì",
         (ResumeThere, Es) => "Seguir desde ahí",
-        (ResumeThere, Va) => "Reprén ací",
+        (ResumeThere, Va) => "Reprendre des d'ahí",
         (ResumeThere, Ga) => "Lean ar aghaidh ansin",
 
         (Tuto1, Fr) => "Touche une voiture : elle file tout droit, dans le sens de sa flèche.",
@@ -1150,7 +1168,7 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (HintLocked, Ga) => "Spásanna faoi ghlas: osclaíonn an bónas “+ Spás” ceann acu. Coinnigh é le haghaidh na n-amanna crua!",
 
         (HintLong, Fr) => "Camionnettes et bus prennent plus de place… et plus de passagers (6 et 10).",
-        (HintLong, En) => "Vans and buses take up more room… and more passengers (6 and 10).",
+        (HintLong, En) => "Vans and buses take up more room… and carry more passengers (6 and 10).",
         (HintLong, It) => "Furgoni e autobus occupano più spazio… e portano più passeggeri (6 e 10).",
         (HintLong, Es) => "Furgonetas y autobuses ocupan más sitio… y llevan más pasajeros (6 y 10).",
         (HintLong, Va) => "Furgonetes i autobusos ocupen més lloc… i porten més passatgers (6 i 10).",
@@ -1293,7 +1311,7 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (DefiNotAllowed, En) => "This bonus isn't allowed in the challenge: everyone plays with the same tools.",
         (DefiNotAllowed, It) => "Questo bonus non vale nella sfida: tutti giocano con gli stessi strumenti.",
         (DefiNotAllowed, Es) => "Este bonus no vale en el reto: todos juegan con las mismas herramientas.",
-        (DefiNotAllowed, Va) => "Aquest bonus no val en el repte: tothom juga amb les mateixes eines.",
+        (DefiNotAllowed, Va) => "Este bonus no val en el repte: tothom juga amb les mateixes eines.",
         (DefiNotAllowed, Ga) => "Níl an bónas seo ceadaithe sa dúshlán: imríonn cách leis na huirlisí céanna.",
 
         (DefiFirstTryBonus, Fr) => "Premier essai : + {} étoile",
@@ -1307,7 +1325,7 @@ pub fn tr(lang: Lang, t: T) -> &'static str {
         (DefiPractice, En) => "Practice: this challenge's result is already recorded.",
         (DefiPractice, It) => "Allenamento: il risultato di questa sfida è già registrato.",
         (DefiPractice, Es) => "Entrenamiento: el resultado de este reto ya está guardado.",
-        (DefiPractice, Va) => "Entrenament: el resultat d'aquest repte ja està guardat.",
+        (DefiPractice, Va) => "Entrenament: el resultat d'este repte ja està guardat.",
         (DefiPractice, Ga) => "Cleachtadh: tá toradh an dúshláin seo taifeadta cheana.",
 
         (DefiCode, Fr) => "Code {}",
@@ -1417,6 +1435,44 @@ mod tests {
             for ch in lang.name().chars() {
                 assert!(face.glyph_index(ch).is_some(), "glyphe manquant {ch:?} dans le nom de {lang:?}");
             }
+        }
+    }
+
+    /// Un nombre de 1 ne s'affiche jamais avec un pluriel : le texte a sa forme au singulier, ou son nombre ne
+    /// peut pas valoir 1.
+    #[test]
+    fn one_is_never_plural() {
+        let plural = ["étoiles", "stars", "stelle", "estrellas", "estreles"];
+        for lang in Lang::ALL {
+            let one = missing_stars(lang, 1);
+            assert!(!plural.iter().any(|p| one.contains(p)), "{lang:?} : {one}");
+            for n in [2, 5] {
+                let many = missing_stars(lang, n);
+                assert!(many.contains(&n.to_string()), "{lang:?} : {many}");
+                assert!(lang == Lang::Ga || plural.iter().any(|p| many.contains(p)), "{lang:?} : {many}");
+            }
+            for t in [T::HintCostOne, T::Star3RuleOne, T::DefiTriesOne, T::SeatLost, T::ReserveStar, T::DefiFirstTryBonus] {
+                let s = tr(lang, t);
+                let words = ["places", "spaces", "posti", "plazas", "sièges", "seats", "asientos", "seients", "essais", "tries", "tentativi", "intentos", "intents"];
+                assert!(!plural.iter().chain(&words).any(|p| s.contains(p)), "{lang:?} {t:?} : {s}");
+            }
+        }
+        // Textes toujours au pluriel (« Après {} victoires », « Gagne {} étoiles »…).
+        assert!(crate::save::BOOSTER_UNLOCK.iter().all(|&n| n > 1));
+        assert!(crate::cosmetics::ITEMS.iter().all(|i| i.wins != 1));
+        assert!([crate::save::EXPERT_STARS, crate::save::CHAPTER2_STARS, crate::save::CHAPTER3_STARS, bouchon::defi::DEFI_WINS].iter().all(|&n| n > 1));
+        // Texte toujours au singulier (« Premier essai : + {} étoile »).
+        assert_eq!(bouchon::defi::DEFI_FIRST_TRY_STARS, 1);
+    }
+
+    /// Le jeu nomme une même chose d'un seul mot : la prouesse cite le palier affiché en jeu, et le tutoriel
+    /// annonce le titre de la défaite.
+    #[test]
+    fn same_thing_same_word() {
+        for lang in Lang::ALL {
+            assert!(tr(lang, T::FeatVeryHard).contains(tr(lang, T::TierVeryHard)), "{lang:?}");
+            let jam = tr(lang, T::Jam).trim_matches(|c: char| !c.is_alphabetic()).to_lowercase();
+            assert!(tr(lang, T::Tuto3).to_lowercase().contains(&jam), "{lang:?} : {jam}");
         }
     }
 

@@ -18,6 +18,9 @@ Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 - **Mode infini** : rejouer un niveau déjà gagné ne rapporte plus que l'amélioration des étoiles, comme en
   campagne.
 - **Web** : le jeu ouvert dans deux onglets ne perd plus la progression de l'un ou de l'autre.
+- **Textes** : fautes corrigées dans les six langues. La boutique dit « Il te manque une étoile » quand il n'en
+  manque qu'une. Un même mot désigne maintenant la même chose partout : le palier « Très corsé », le bouchon en
+  anglais et en valencien, la file d'attente en castillan et en valencien.
 
 ## 1.1.2 — 24/12/2026 : les touches de volume du téléphone
 
