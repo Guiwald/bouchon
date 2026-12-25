@@ -2356,7 +2356,8 @@ impl Play {
             let c = vec2(V_W * 0.5 + (i as f32 - 1.0) * 46.0, y);
             icon_star(c, 19.0, if i < HINT_MAX_STARS { rgb(255, 200, 40) } else { rgb(222, 218, 208) });
         }
-        text_wrap_c(font, &cost, V_W * 0.5, y + 30.0, 25.0, card.w - 90.0, rgb(200, 100, 20));
+        // Une seule ligne, quitte à la réduire : sur deux, elle touchait le bouton (irlandais).
+        text_c(font, &cost, V_W * 0.5, y + 46.0, fit_size(font, &cost, 25.0, card.w - 80.0), rgb(200, 100, 20));
         let (take, later) = hint_buttons();
         let shift = |r: Rect| Rect::new(r.x, r.y + off, r.w, r.h);
         let (take, later) = (shift(take), shift(later));
