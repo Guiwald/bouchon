@@ -9,6 +9,16 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
+## 1.2.0 — 26/12/2026 : le bouton « Donner mon avis »
+
+- **Nouveau bouton « Donner mon avis »**, en bas du menu, dans les six langues : il ouvre une page où dire ce qu'on
+  pense du jeu, à la voix ou par écrit. Sous Android elle s'ouvre par-dessus le jeu ; sur le web, dans un panneau.
+  Pendant ce temps, la musique se tait.
+- La page est en français, en castillan ou en anglais, selon la langue du jeu. Dans les autres langues, elle suit
+  celle de l'appareil.
+- La page reçoit de quoi comprendre l'avis : la version du jeu, l'appareil, la dernière partie, la progression et,
+  sur le web, une image du jeu. Le jeu ne transmet rien tant qu'on ne touche pas ce bouton.
+
 ## 1.1.3 — 25/12/2026 : plantage corrigé, corrections de fond
 
 - **Plantage corrigé** : après le tutoriel ou quelques victoires, le jeu pouvait se figer plusieurs secondes, puis
