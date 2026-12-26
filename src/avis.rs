@@ -106,12 +106,13 @@ fn icon_bubble(c: Vec2, col: Color) {
     }
 }
 
-/// Ouvre la page d'avis : sur le web, un calque par-dessus le jeu (avec l'image du jeu) ; sous Android, un onglet
-/// Chrome partiel qui monte du bas ; sur ordinateur, le navigateur. Le module met lui-même le commit et la plateforme.
+/// Ouvre la page d'avis avec l'image du jeu : sur le web, un calque par-dessus le jeu ; sous Android, un onglet Chrome
+/// partiel qui monte du bas (à la fin de l'image en cours : `retours::apres_dessin`, dans la boucle de `main.rs`) ;
+/// sur ordinateur, le navigateur, sans image. Le module met lui-même le commit et la plateforme.
 /// `p` : la partie en cours, ou rien depuis le menu.
 fn ouvrir(ctx: &Ctx, p: Option<&Play>) {
     let contexte = contexte(ctx, p);
-    retours::ouvrir(&retours::Avis {
+    retours::ouvrir_avec_image(&retours::Avis {
         app: "bouchon",
         nom: "Bouchon !",
         version: env!("CARGO_PKG_VERSION"),

@@ -46,12 +46,21 @@ fn c(s: &str) -> CString {
 /// Ouvre `url` (rendue par `retours::lien`) ; `barre` : la couleur de la barre du panneau (ARGB). Rend vrai si une
 /// activité s'est ouverte.
 pub fn ouvrir(url: &str, barre: u32) -> bool {
+    ouvrir_avec(None, url, barre)
+}
+
+/// Comme [`ouvrir`], en essayant d'abord `avec_image` (la même adresse, l'image du jeu dans son fragment). Si le
+/// panneau la refuse, la page s'ouvre sans image. Le simple navigateur n'a jamais l'image : tous ne prennent pas une
+/// adresse aussi longue.
+pub fn ouvrir_avec(avec_image: Option<&str>, url: &str, barre: u32) -> bool {
     unsafe {
         let env = attach_jni_env();
         if env.is_null() || (*env).is_null() || ACTIVITY.is_null() {
             return false;
         }
-        ouvrir_dans(env, ACTIVITY, url, barre, true).is_some() || ouvrir_dans(env, ACTIVITY, url, barre, false).is_some()
+        avec_image.map_or(false, |u| ouvrir_dans(env, ACTIVITY, u, barre, true).is_some())
+            || ouvrir_dans(env, ACTIVITY, url, barre, true).is_some()
+            || ouvrir_dans(env, ACTIVITY, url, barre, false).is_some()
     }
 }
 

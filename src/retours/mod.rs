@@ -1,4 +1,4 @@
-//! Retours 1.3.0 — le bouton « Donner mon avis » d'une création (module Retours, `~/Projets/retours/integration/`).
+//! Retours 1.4.0 — le bouton « Donner mon avis » d'une création (module Retours, `~/Projets/retours/integration/`).
 //!
 //! **Ce dossier se copie tel quel dans `src/retours/` du projet hôte, et ne s'y modifie jamais.** Pour le mettre à
 //! jour, on recopie le dossier entier. Il ne demande ni dépendance, ni `build.rs`, ni changement de la CI.
@@ -11,8 +11,11 @@
 //! mod retours;
 //!
 //! // au clic sur le bouton (menu ou pause, jamais sur l'aire de jeu)
-//! retours::ouvrir(&retours::Avis { app: "notoca", nom: "Notoca", version: env!("CARGO_PKG_VERSION"),
+//! retours::ouvrir_avec_image(&retours::Avis { app: "notoca", nom: "Notoca", version: env!("CARGO_PKG_VERSION"),
 //!                                  contexte: &ctx, langue: "fr", couleur: "2B4C7E", ..Default::default() });
+//!
+//! // une fois par image, après tout le dessin et juste avant next_frame()
+//! retours::apres_dessin();
 //!
 //! // à chaque image, le jeu ignore les gestes tant que la page est ouverte (web)
 //! if retours::ouvert() { … }
@@ -27,9 +30,12 @@
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "android")]
+mod android_image;
+pub mod image;
 
 /// La version du module (la même que celle de `retours_calque.js`).
-pub const VERSION: &str = "1.3.0";
+pub const VERSION: &str = "1.4.0";
 
 /// L'adresse de la page commune.
 pub const ADRESSE: &str = "https://retours.guiwald.me/";
@@ -249,6 +255,40 @@ pub fn ouvrir(a: &Avis) -> bool {
 pub fn ouvrir(a: &Avis) -> bool {
     android::ouvrir(&lien(a), barre(a))
 }
+
+/// Comme [`ouvrir`], avec l'image du jeu sur toutes les plateformes qui le peuvent. Sous Android, l'écran ne se lit
+/// qu'une fois dessiné : la page s'ouvre au prochain [`apres_dessin`], que l'hôte **doit** appeler à chaque image (sans
+/// lui, le bouton ne fait rien). Ailleurs, la page s'ouvre tout de suite ([`ouvrir`]) : sur le web, le calque prend
+/// déjà l'image ; sur ordinateur, il n'y en a pas.
+#[cfg(target_os = "android")]
+pub fn ouvrir_avec_image(a: &Avis) {
+    if let Ok(mut d) = DEMANDE.lock() {
+        *d = Some((lien(a), barre(a)));
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn ouvrir_avec_image(a: &Avis) {
+    ouvrir(a);
+}
+
+/// L'adresse et la barre du panneau demandés par [`ouvrir_avec_image`], jusqu'au prochain [`apres_dessin`].
+#[cfg(target_os = "android")]
+static DEMANDE: std::sync::Mutex<Option<(String, u32)>> = std::sync::Mutex::new(None);
+
+/// À appeler une fois par image, après tout le dessin et juste avant `next_frame()`. Sous Android, ouvre la page
+/// demandée par [`ouvrir_avec_image`], avec l'image du jeu si elle a pu être prise, sinon sans. Ailleurs, ne fait rien.
+#[cfg(target_os = "android")]
+pub fn apres_dessin() {
+    let demande = DEMANDE.lock().ok().and_then(|mut d| d.take());
+    if let Some((lien, barre)) = demande {
+        let avec = android_image::adresse(&lien);
+        android::ouvrir_avec(avec.as_deref(), &lien, barre);
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn apres_dessin() {}
 
 #[cfg(target_os = "ios")]
 pub fn ouvrir(_a: &Avis) -> bool {

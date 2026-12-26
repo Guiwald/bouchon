@@ -6,13 +6,14 @@ dossier entier. Sa version est dans `mod.rs` (`VERSION`) et dans `retours_calque
 
 | Fichier | Rôle |
 |---|---|
-| `mod.rs` | l'avis, l'adresse de la page, `ouvrir(&avis)`, `ouvert()`, le libellé du bouton dans chaque langue (`libelle`), le commit figé à la compilation |
+| `mod.rs` | l'avis, l'adresse de la page, `ouvrir_avec_image(&avis)`, `apres_dessin()`, `ouvrir(&avis)`, `ouvert()`, le libellé du bouton dans chaque langue (`libelle`), le commit figé à la compilation |
 | `android.rs` | sous Android (macroquad), le panneau Chrome qui monte du bas |
+| `android_image.rs`, `image.rs` | sous Android, l'image du jeu jointe à l'avis : lire l'écran, le réduire, le compresser |
 | `retours_calque.js` | sur le web, le calque par-dessus le jeu ; la page du jeu le charge avant le `.wasm` |
 | `build.rs` | facultatif : le commit des versions construites à la main, inclus par le `build.rs` du projet |
 
 Le projet, de son côté, **ajoute** des lignes et n'en modifie aucune : `mod retours;`, le bouton qui appelle
-`retours::ouvrir`, la pause sur `retours::ouvert()`, et sur le web la ligne `<script src="retours_calque.js">` (avec la
+`retours::ouvrir_avec_image`, `retours::apres_dessin()` à la fin de chaque image, la pause sur `retours::ouvert()`, et sur le web la ligne `<script src="retours_calque.js">` (avec la
 copie du fichier dans la version construite). Chacune porte un marqueur en commentaire. Un fichier qui n'existe que
 pour le module (le fichier du bouton, un `build.rs` de deux lignes) le porte sur sa première ligne.
 

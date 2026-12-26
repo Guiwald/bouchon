@@ -15,7 +15,7 @@
   // Essais en local : la page du jeu peut poser window.RETOURS_ADRESSE et window.RETOURS_RELAIS avant ce script
   // (ex. le faux relais, http://127.0.0.1:8790/). Ne jamais les laisser dans une version publiée.
   var ADRESSE = window.RETOURS_ADRESSE || 'https://retours.guiwald.me/';
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var calque = null;
   // Après la fermeture, le calque compte encore comme ouvert le temps d'une image : le clic ou la touche qui l'a
   // fermé ne revient pas dans le jeu (un Échap pris pour « Retour », un relâchement de clic sur la grille).

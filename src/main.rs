@@ -397,6 +397,7 @@ async fn main() {
         ctx.music.enabled &= !avis_ouvert; // module-retours
         ctx.music.update(get_frame_time(), scene);
         ctx.music.enabled = musique; // module-retours : … sans toucher à son réglage
+        retours::apres_dessin(); // module-retours : sous Android, lit l'écran dessiné et ouvre la page demandée
         next_frame().await
     }
 }
