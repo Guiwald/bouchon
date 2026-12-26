@@ -9,7 +9,7 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
-## 1.2.1 — pas encore publiée : l'avis pendant la partie
+## 1.2.1 — 26/12/2026 : l'avis pendant la partie
 
 - **« Donner mon avis » pendant la partie** : une bulle dans la barre du haut, à gauche de Recommencer, jusque sur
   l'écran de fin. La partie attend, et reprend où elle en était. Pas de bulle dans le tutoriel.
