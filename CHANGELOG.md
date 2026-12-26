@@ -9,7 +9,7 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
-## 1.2.2 — pas encore publiée : l'image du jeu jointe sous Android
+## 1.2.2 — 26/12/2026 : l'image du jeu jointe sous Android
 
 - **Sous Android, l'image du jeu se joint toute seule à l'avis**, comme sur le web : une case déjà cochée, à décocher
   si on ne veut pas l'envoyer. L'image ne quitte le téléphone que si on envoie l'avis.
