@@ -938,7 +938,10 @@ impl Play {
         matches!(self.kind, PlayKind::Defi(_))
     }
     /// module-retours : comment la partie a fini, pour le contexte de « Donner mon avis » (`src/avis.rs`).
-    pub fn issue_avis(&self) -> String { match self.outcome { Some(Outcome::Won) => format!("gagnée, {} étoile(s)", self.stars), Some(Outcome::Lost) => "perdue".to_string(), None => "quittée en cours".to_string() } } // module-retours
+    pub fn fini_avis(&self) -> Option<bool> { self.outcome.map(|o| o == Outcome::Won) } // module-retours : gagnée, perdue, ou pas finie
+    pub fn indice_avis(&self) -> bool { self.hint_offered() } // module-retours : l'ampoule occupe déjà la place à gauche de Recommencer
+    pub fn grille_avis(&self) -> String { format!("{} coup(s) joué(s) · grille {}", self.undo.len(), bouchon::defi::code(&self.level)) } // module-retours : le code dit si on a retrouvé la même grille
+    pub fn issue_avis(&self) -> String { match self.outcome { Some(Outcome::Won) => format!("gagnée, {} étoile(s)", self.stars), Some(Outcome::Lost) => "perdue".to_string(), None => "en cours".to_string() } } // module-retours
 
     /// Le bonus `b` est-il permis ici ? Dans le défi, seulement ceux de `DEFI_BOOSTERS` (Annuler).
     fn allowed(&self, b: usize) -> bool {
@@ -1017,6 +1020,7 @@ impl Play {
             }
             return None;
         }
+        if crate::avis::bulle_touchee(ctx, self, m) { return None; } // module-retours : la bulle « Donner mon avis » ; la partie ne bouge pas
         // Un avertissement du siège perdu tombe dès qu'on touche autre chose que son coup.
         if let Some(w) = self.warn {
             let same = match w.mv {
@@ -2241,6 +2245,7 @@ impl Play {
         }
         self.draw_aids(ctx);
         self.draw_hud(ctx, mouse_pos);
+        crate::avis::bulle(self, mouse_pos, false); // module-retours
         if let Some((text, t)) = &self.banner {
             let a = (t * 3.0).min(1.0);
             // Au-dessus de la tête de file et du banc, qu'on doit pouvoir voir (et toucher) pendant le conseil.
@@ -2255,6 +2260,7 @@ impl Play {
         }
         if let Some(o) = self.outcome {
             self.draw_outcome(ctx, o);
+            crate::avis::bulle(self, mouse_pos, true); // module-retours : par-dessus le voile de la victoire
         }
         if let Some(p) = &self.share {
             p.draw(ctx);
@@ -2751,12 +2757,14 @@ impl Play {
         };
         // Le titre laisse la place à l'ampoule de l'indice.
         let title_w = if self.hint_offered() { 340.0 } else { 440.0 };
-        text_c_outline(font, &title, V_W * 0.5, 40.0, fit_size(font, &title, 40.0, title_w), WHITE, INK);
+        let title_x = V_W * 0.5;
+        let (title_x, title_w) = crate::avis::titre(self, title_x, title_w); // module-retours : le titre laisse aussi la place à la bulle
+        text_c_outline(font, &title, title_x, 40.0, fit_size(font, &title, 40.0, title_w), WHITE, INK);
         if self.level.tier > 0 {
             let (txt, col) = if self.level.tier == 1 { (tr(ctx.lang, T::TierHard), rgb(232, 76, 61)) } else { (tr(ctx.lang, T::TierVeryHard), rgb(142, 68, 173)) };
             let w = text_size(font, txt, 20.0).x + 28.0;
-            rrect(V_W * 0.5 - w * 0.5, 66.0, w, 28.0, 14.0, col);
-            text_c(font, txt, V_W * 0.5, 80.0, 20.0, WHITE);
+            rrect(title_x - w * 0.5, 66.0, w, 28.0, 14.0, col);
+            text_c(font, txt, title_x, 80.0, 20.0, WHITE);
         }
         // Étoiles encore possibles
         if self.outcome.is_none() && !self.in_tutorial() {

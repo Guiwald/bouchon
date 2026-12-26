@@ -9,6 +9,13 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
+## 1.2.1 — pas encore publiée : l'avis pendant la partie
+
+- **« Donner mon avis » pendant la partie** : une bulle dans la barre du haut, à gauche de Recommencer, jusque sur
+  l'écran de fin. La partie attend, et reprend où elle en était. Pas de bulle dans le tutoriel.
+- L'avis décrit la partie en cours : le niveau, les coups joués, les échecs et le code de la grille. Sur le web, l'image
+  jointe montre enfin la grille, et plus seulement le menu.
+
 ## 1.2.0 — 26/12/2026 : le bouton « Donner mon avis »
 
 - **Nouveau bouton « Donner mon avis »**, en bas du menu, dans les six langues : il ouvre une page où dire ce qu'on
