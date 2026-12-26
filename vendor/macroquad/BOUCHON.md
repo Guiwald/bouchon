@@ -2,7 +2,7 @@
 
 `macroquad` est la bibliothèque graphique du jeu (auteur : Fedor Logachev, licence MIT/Apache-2.0, dépôt
 <https://github.com/not-fl3/macroquad>). Ce dossier est une copie de la version 0.4.16 publiée sur crates.io, sans
-les exemples. `[patch.crates-io]`, dans le `Cargo.toml` du jeu, la substitue à l'originale. Pour revenir à la
+les exemples ni les tests (`js/` sert à `scripts/build_web.sh`). `[patch.crates-io]`, dans le `Cargo.toml` du jeu, la substitue à l'originale. Pour revenir à la
 version publiée, retirer cette ligne et ce dossier.
 
 ## Correctif (décembre 2026) : l'atlas des lettres
