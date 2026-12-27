@@ -222,9 +222,16 @@ fn demo_level() -> LevelDef {
     LevelDef { w: 6, h: 7, vehicles, garages, slots: 5, locked: 2, queue, tier: 1, ..Default::default() }
 }
 
-/// Langue au démarrage : celle choisie par le joueur, sinon celle du système, sinon le français.
+/// Langue au démarrage : celle choisie par le joueur, sinon celle du système.
 fn initial_lang(save: &SaveData) -> Lang {
-    Lang::from_code(&save.lang).or_else(|| save::system_locale().and_then(|l| Lang::from_code(&l))).unwrap_or(Lang::Fr)
+    start_lang(&save.lang, save::system_locale().as_deref())
+}
+
+/// `saved` : le choix du joueur (vide s'il n'a rien choisi). Un système dans une langue que le jeu n'a pas démarre en
+/// anglais ; si on ne connaît pas sa langue, en français.
+fn start_lang(saved: &str, system: Option<&str>) -> Lang {
+    let system = system.filter(|l| !l.trim().is_empty());
+    Lang::from_code(saved).unwrap_or_else(|| system.map_or(Lang::Fr, |l| Lang::from_code(l).unwrap_or(Lang::En)))
 }
 
 #[macroquad::main(window_conf)]
@@ -964,4 +971,23 @@ fn levels(ctx: &mut Ctx, page: &mut usize, view: Rect, mouse: Vec2, click: Optio
         ctx.audio.play(Sfx::Click);
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn start_lang_falls_back_to_english_for_other_systems() {
+        assert_eq!(start_lang("", Some("de-DE")), Lang::En);
+        assert_eq!(start_lang("", Some("pt_PT")), Lang::En);
+        assert_eq!(start_lang("", Some("fr-FR")), Lang::Fr);
+        assert_eq!(start_lang("", Some("ca-ES")), Lang::Va);
+        // Langue du système inconnue : le français, comme avant.
+        assert_eq!(start_lang("", None), Lang::Fr);
+        assert_eq!(start_lang("", Some("")), Lang::Fr);
+        // Le choix du joueur passe toujours avant.
+        assert_eq!(start_lang("fr", Some("de-DE")), Lang::Fr);
+        assert_eq!(start_lang("ga", Some("en-US")), Lang::Ga);
+    }
 }

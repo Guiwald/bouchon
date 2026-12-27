@@ -73,7 +73,7 @@ Jouable dans le navigateur (WebAssembly) et sur Android (APK).
   Un calendrier garde chaque jour depuis le n° 1 (01/12/2026), rejouable ; « Partager » copie un texte sans
   rien dévoiler du niveau (numéro, date, code du niveau, étoiles, essais). Le défi suit la date locale.
 - **Six langues** : français, anglais, italien, castillan, valencien et irlandais (gaeilge). La langue du
-  navigateur est choisie au premier lancement ; on la change depuis le menu.
+  navigateur est choisie au premier lancement (l'anglais si le jeu ne l'a pas) ; on la change depuis le menu.
 
 Chaque niveau est **prouvé résoluble** sans bonus, avec les seules places ouvertes, par un solveur.
 
