@@ -11,7 +11,7 @@ use bouchon::solver::{shuffle_choice, solve_state, Move, Solve};
 use crate::gfx::*;
 use crate::i18n::{fill, tr, Lang, T};
 use crate::defi_ui::SharePanel;
-use crate::save::{WinGift, AID_BOOSTER, AID_HINT, AID_UNDO, BOOSTERS, BOOSTER_UNLOCK};
+use crate::save::{SaveData, WinGift, AID_BOOSTER, AID_HINT, AID_UNDO, BOOSTERS, BOOSTER_UNLOCK};
 use crate::sfx::Sfx;
 use crate::Ctx;
 
@@ -364,6 +364,32 @@ struct SitHop {
     from: Vec2,
     color: u8,
     t: f32,
+}
+
+/// Plus aucun coup à jouer : une fois tous les voyageurs montés, la partie est gagnée.
+fn victoire_acquise(st: &GameState) -> bool {
+    let mut st = st.clone();
+    st.board_all();
+    st.is_won()
+}
+
+/// Compte dans la sauvegarde une victoire quittée avant son écran, comme la fin de partie de `Play::update`. Faux si ce
+/// genre de partie ne se compte pas (tutoriel, démonstration).
+fn compter_victoire(save: &mut SaveData, kind: PlayKind, stars: u8, aids: u8, code: &str) -> bool {
+    match kind {
+        PlayKind::Campaign(i) => {
+            save.campaign_won(i, stars);
+        }
+        PlayKind::Endless(n) if n > 0 => {
+            save.endless_won(n, stars);
+        }
+        PlayKind::Defi(day) => {
+            save.defi_won(day, stars, aids, code);
+        }
+        _ => return false,
+    }
+    save.record_win();
+    true
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -926,6 +952,18 @@ impl Play {
             }
         }
         PlayAction::None
+    }
+
+    /// À appeler quand le joueur quitte la partie ou la recommence. Entre le dernier coup et l'écran « Bravo », les
+    /// derniers voyageurs montent encore : la victoire est acquise, mais `update` ne l'a pas enregistrée. On le fait ici.
+    /// Une fois l'écran affiché, c'est déjà fait. Une défaite n'enregistre rien : rien à rattraper.
+    pub fn sauver_victoire(&self, ctx: &mut Ctx) {
+        if self.outcome.is_none()
+            && victoire_acquise(&self.st)
+            && compter_victoire(&mut ctx.save, self.kind, self.potential_stars(), self.aids(), &bouchon::defi::code(&self.level))
+        {
+            ctx.save.store();
+        }
     }
 
     /// Un écran du tutoriel.
@@ -3411,6 +3449,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// La victoire est acquise dès le dernier coup, avant que les voyageurs montent ; jamais avant ce coup, ni si
+    /// quelqu'un n'a pas de siège.
+    #[test]
+    fn la_victoire_est_acquise_des_le_dernier_coup() {
+        let mut st = GameState::new(&level(3, 3));
+        assert!(!victoire_acquise(&st));
+        assert!(matches!(st.tap(0), TapResult::Exit { .. }));
+        assert!(!st.is_won(), "personne n'est encore monté");
+        assert!(victoire_acquise(&st));
+        assert!(!st.is_won(), "la partie elle-même n'avance pas");
+
+        let mut st = GameState::new(&LevelDef { queue: vec![1; 4], ..level(3, 3) });
+        st.tap(0);
+        assert!(!victoire_acquise(&st), "aucun voyageur de la couleur du véhicule");
+    }
+
+    /// Une victoire quittée tôt compte comme une victoire affichée ; le tutoriel et la démonstration ne comptent pas.
+    #[test]
+    fn une_victoire_quittee_tot_est_comptee() {
+        let mut s = SaveData::default();
+        assert!(compter_victoire(&mut s, PlayKind::Campaign(0), 3, 0, ""));
+        assert_eq!((s.wins, s.stars_earned, s.level_stars(0)), (1, 3, 3));
+
+        s.defi_attempt(27);
+        assert!(compter_victoire(&mut s, PlayKind::Defi(27), 3, 0, "3725"));
+        let d = s.defi_day(27).unwrap();
+        assert!(d.won() && d.first_try());
+        assert_eq!(s.wins, 2);
+
+        let n = s.endless();
+        assert!(compter_victoire(&mut s, PlayKind::Endless(n), 2, 0, ""));
+        assert_eq!((s.wins, s.endless()), (3, n + 1));
+
+        assert!(!compter_victoire(&mut s, PlayKind::Tutorial(0), 3, 0, ""));
+        assert!(!compter_victoire(&mut s, PlayKind::Endless(0), 3, 0, ""));
+        assert_eq!(s.wins, 3);
     }
 
     #[test]

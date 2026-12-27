@@ -342,6 +342,9 @@ async fn main() {
                 if back && action == PlayAction::None {
                     action = p.back(&mut ctx);
                 }
+                if matches!(action, PlayAction::Home | PlayAction::Retry) {
+                    p.sauver_victoire(&mut ctx);
+                }
                 p.draw(&ctx, view, mouse);
                 match action {
                     PlayAction::None => {}
