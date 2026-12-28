@@ -9,6 +9,15 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
+## 1.2.3 — pas encore publiée : la victoire quittée trop tôt
+
+- **Une victoire compte dès le dernier coup.** Quitter ou recommencer la partie avant l'écran « Bravo » la faisait
+  perdre, et au défi du jour la réussite du premier coup aussi.
+- **Un geste interrompu par le téléphone ne reste plus « appuyé »** : le volume ne change plus tout seul au toucher
+  suivant, et l'aperçu d'un véhicule tenu s'efface.
+- **Au premier lancement, le jeu est en anglais** si la langue de l'appareil n'est pas dans le jeu (il démarrait en
+  français). Une langue choisie dans le jeu reste choisie.
+
 ## 1.2.2 — 26/12/2026 : l'image du jeu jointe sous Android
 
 - **Sous Android, l'image du jeu se joint toute seule à l'avis**, comme sur le web : une case déjà cochée, à décocher
