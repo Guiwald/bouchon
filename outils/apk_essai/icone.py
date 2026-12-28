@@ -171,6 +171,17 @@ def coche(p):
     p.polygone([(-0.60, 0.02), (-0.42, -0.16), (-0.14, 0.12), (0.42, -0.46), (0.60, -0.28), (-0.14, 0.48)], "blanc")
 
 
+def coupe(p):
+    """Une coupe à deux anses : la victoire."""
+    for x in (-0.36, 0.36):
+        p.ellipse(x, -0.24, 0.26, 0.24, "or")
+        p.ellipse(x, -0.24, 0.14, 0.12, "fond")
+    p.polygone([(-0.40, -0.54), (0.40, -0.54)] + bezier((0.40, -0.54), (0.40, -0.02), (0.22, 0.14), (0.0, 0.16))
+               + bezier((0.0, 0.16), (-0.22, 0.14), (-0.40, -0.02), (-0.40, -0.54)), "or")
+    p.rect(-0.07, 0.10, 0.07, 0.42, "or")
+    p.rect(-0.32, 0.40, 0.32, 0.56, "or", rayon=0.04)
+
+
 @dataclass
 class Theme:
     nom: str  # pour l'aperçu
@@ -203,6 +214,12 @@ THEMES = {
         disque=(194, 65, 12),  # orange foncé
         dessin=coche,
         encres={"blanc": Encre(WHITE, 0)},
+    ),
+    "victoire": Theme(
+        nom="victoire",
+        disque=(157, 23, 77),  # framboise
+        dessin=coupe,
+        encres={"or": Encre((255, 208, 64, 255), 0), "fond": Encre((157, 23, 77, 255), 255)},
     ),
     "tournee": Theme(
         nom="Tournée",
