@@ -9,7 +9,7 @@ Chaque version sort en même temps :
 
 Le chemin vers la 1.0 est décrit dans `docs/v1.0.md`.
 
-## 1.2.3 — pas encore publiée : la victoire quittée trop tôt
+## 1.2.3 — 01/01/2027 : la victoire quittée trop tôt
 
 - **Une victoire compte dès le dernier coup.** Quitter ou recommencer la partie avant l'écran « Bravo » la faisait
   perdre, et au défi du jour la réussite du premier coup aussi.
